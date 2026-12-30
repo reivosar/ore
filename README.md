@@ -64,6 +64,37 @@ This is the test for every feature.
 - An answer is an object, so it can take the next message.
 - A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
 
+## Types
+
+Basic types:
+
+| Type | Holds | Example |
+|---|---|---|
+| `String` | text | `"ore"` |
+| `Number` | any number, whole or not | `3`, `0.1` |
+| `Bool` | true or false | `true` |
+| `Date` | a date and time | `2026-12-31` |
+| `List` | things in order | `[1, 2, 3]` |
+| `Map` | names and their values | `{name: "ore", age: 1}` |
+
+Types that apps need all the time:
+
+| Type | Holds | What it does |
+|---|---|---|
+| `ID` | a UUIDv7 | made automatically, and sorts in the order of creation |
+| `Email` | a mail address | refuses text that is not an address |
+| `URL` | a web address | refuses text that is not an address |
+| `Money` | an amount and its currency | refuses to add yen to dollars |
+| `Duration` | a length of time | adds to a `Date` |
+| `File` | a file or a folder | knows its name, size, and dates |
+| `Secret` | a password or a key | never shown on screen or written to history |
+
+- A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
+- A value that does not fit its type is stopped before running. A value from outside is stopped at the door.
+- `0.1 + 0.2` is exactly `0.3`.
+- Types that exist for the machine are gone: no `char`, `byte`, `short`, `int`, `long`, `float`, or `double`.
+- No arrays, sets, or tuples to choose between. No `null`, no `void`.
+
 ## Every object lives alone
 
 - Objects share nothing. The only way to affect another object is to send it a message.
@@ -89,7 +120,6 @@ ore aims for the safety of Rust and takes the work out of it.
 - Borrowing and lifetimes are never written. There is nothing to protect.
 - Sharing state needs no locks. Ask the object that owns it.
 - Waiting needs no special marks. Code that waits reads the same as code that does not.
-- Text is one type, and so is a number, until there is a reason to care.
 - Passing a failure on to the sender takes one word.
 - The price is speed. ore gives some up so that people do not have to think about memory.
 
