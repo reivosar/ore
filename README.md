@@ -13,6 +13,21 @@ A programming language where everything is a message.
 - The receiver decides how to answer. The sender never reaches inside it.
 - An answer is an object, so it can take the next message.
 
+## Every object lives alone
+
+- Objects share nothing. The only way to affect another object is to send it a message.
+- An object handles one message at a time, so its state is never half changed.
+- Many objects work at once. One that is slow does not hold up the others.
+- A message is sent the same way whether the receiver is in the same program or on another machine.
+
+## Let it fail
+
+- When something goes wrong, the object stops instead of carrying on with a broken state.
+- A failure stays inside the object that failed. The rest keeps running.
+- Another object watches it, and starts it again from a known good state.
+- Code describes what should happen. It is not buried under defensive checks.
+- A failure is always reported. Restarting is not hiding.
+
 ## The outside world sends messages too
 
 - A line typed in the terminal, a button pressed on a page, and an HTTP request are the same message, arriving through different doors.
@@ -38,5 +53,6 @@ A programming language where everything is a message.
 ## Where it comes from
 
 - Smalltalk: everything is a message.
+- Erlang: objects live alone, and failure is expected.
 - The shell: type a line, get an answer.
 - Haskell: a name stands for an expression.
