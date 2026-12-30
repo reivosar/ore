@@ -141,20 +141,20 @@ page show [user, orders]
 
 Dependency injection is how the language works, not a library on top of it.
 
-`@bean` puts an object into the container, under the name in the parentheses:
+`@share` puts an object into the container, under the name in the parentheses:
 
 ```
-@bean(mail)
+@share(mail)
 smtpmail {
   send(text String): ...
 }
 ```
 
-`@di` takes that name out of the container:
+`@use` takes that name out of the container:
 
 ```
 order {
-  @di(mail)
+  @use(mail)
   place(item String): mail send item
 }
 ```
@@ -162,7 +162,7 @@ order {
 A stand-in marked `test` takes the same name during tests. `order` does not change:
 
 ```
-@bean(mail, test)
+@share(mail, test)
 fakemail {
   send(text String): "sent " + text
 }
@@ -170,7 +170,7 @@ fakemail {
 
 - `@` marks an instruction to ore. Everything without it is a message.
 - An object says which other objects it needs, by name. It never creates them or goes looking for them.
-- There is one container, and only what is marked `@bean` is in it. Nothing is found by guessing.
+- There is one container, and only what is marked `@share` is in it. Nothing is found by guessing.
 - Without a name in the parentheses, the object goes in under its own name.
 - ore does the handing over. There are no configuration files and no wiring code.
 - The container can be asked what is in it, and which file each thing came from.
@@ -239,7 +239,7 @@ old: files where age > 30 days
 - A batch does not start again while the last run is still going.
 - A batch that fails is reported, and it knows which items were already done.
 - These parts follow the same rules as everything else: they are objects, they take messages, and a test can replace them.
-- What only some apps need stays out, and is added with `@bean`.
+- What only some apps need stays out, and is added with `@share`.
 
 ## Logs with one mark
 
@@ -247,7 +247,7 @@ old: files where age > 30 days
 
 ```
 order {
-  @di(mail)
+  @use(mail)
 
   @log
   place(item String): mail send item
@@ -265,7 +265,7 @@ order {
 - A failure is always written down, with or without `@log`.
 - There are no levels such as INFO or DEBUG. Mark what you want to see.
 - `@log(item)` writes only `item`, for messages that carry something private. A `Secret` is always shown as `***`.
-- Logs go to the screen. An object marked `@bean(log)` can send them to a file or a service instead.
+- Logs go to the screen. An object marked `@share(log)` can send them to a file or a service instead.
 
 ## SQL when it is needed
 
@@ -317,7 +317,7 @@ db search {words: ["%red%", "%apple%"], match: "or"}
 - Conditions can be left out only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Names of tables and columns are checked against the database before running.
 - The SQL behind any line can be shown before it is sent.
-- SQLite is built in. An object marked `@bean(db)` can put another database in its place.
+- SQLite is built in. An object marked `@share(db)` can put another database in its place.
 
 ## AI is one of the objects
 
