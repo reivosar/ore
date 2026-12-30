@@ -214,7 +214,33 @@ ore aims for the safety of Rust and takes the work out of it.
 
 - A line typed in the terminal, a button pressed on a page, an HTTP request, and a call from an AI are the same message, arriving through different doors.
 - An API is an object that is open to the outside. It is not a separate layer to write.
-- Storage, input checking, and pages come with the language.
+
+## What an app needs is already there
+
+| Need | In ore |
+|---|---|
+| API | open an object to the outside |
+| Pages | show an object on a screen |
+| Storage | an object keeps its state after ore stops |
+| Input checking | types and rules, checked at the door |
+| Batches | run a line at set times |
+| Login | know who sent a message |
+| Mail | send one, or put a stand-in in its place |
+| Settings and secrets | given from outside, never written in the code |
+| Logs | the history of messages |
+
+A batch is an ordinary line with a time in front of it:
+
+```
+old: files where age > 30 days
+@every(1 day) old delete
+```
+
+- The line can be tried by hand first. Nothing changes when it becomes a batch.
+- A batch does not start again while the last run is still going.
+- A batch that fails is reported, and it knows which items were already done.
+- These parts follow the same rules as everything else: they are objects, they take messages, and a test can replace them.
+- What only some apps need stays out, and is added as a part.
 
 ## AI is one of the objects
 
