@@ -27,7 +27,17 @@ A programming language where everything is a message.
 - A failure that can be expected is part of the answer, and ignoring it is a mistake. A failure nobody expected stops the object.
 - Every piece of state has exactly one owner: the object that holds it. Others get answers, never a way in.
 - Safe is the default. Anything unsafe has to be written out, where a reader can see it.
-- The safety of Rust, without its learning curve: people never write ownership or lifetimes.
+
+## The hard parts of Rust, made easy
+
+ore aims for the safety of Rust and takes the work out of it.
+
+- Borrowing and lifetimes are never written. Objects share nothing, so there is nothing to borrow.
+- Sharing state needs no locks. Ask the object that owns it.
+- Waiting needs no special marks. Code that waits reads the same as code that does not.
+- Text is one type, and so is a number, until there is a reason to care.
+- Passing a failure on to the sender takes one word.
+- The price is speed. ore gives some up so that people do not have to think about memory.
 
 ## Let it fail
 
@@ -83,6 +93,6 @@ A programming language where everything is a message.
 
 - Smalltalk: everything is a message.
 - Erlang: objects live alone, and failure is expected.
-- Rust: mistakes are caught before running, and state has one owner.
+- Rust: mistakes are caught before running, and state has one owner. ore wants this to be easy to write.
 - The shell: type a line, get an answer.
 - Haskell: a name stands for an expression.
