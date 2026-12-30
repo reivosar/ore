@@ -227,7 +227,7 @@ ore aims for the safety of Rust and takes the work out of it.
 | Login | know who sent a message |
 | Mail | send one, or put a stand-in in its place |
 | Settings and secrets | given from outside, never written in the code |
-| Logs | the history of messages |
+| Logs | mark what to watch with `@log` |
 
 A batch is an ordinary line with a time in front of it:
 
@@ -241,6 +241,32 @@ old: files where age > 30 days
 - A batch that fails is reported, and it knows which items were already done.
 - These parts follow the same rules as everything else: they are objects, they take messages, and a test can replace them.
 - What only some apps need stays out, and is added as a part.
+
+## Logs with one mark
+
+`@log` writes down every message that arrives:
+
+```
+order {
+  @di(mail)
+
+  @log
+  place(item String): mail send item
+}
+```
+
+`order place "apple"` leaves this line:
+
+```
+2026-12-31 10:15:02  order place "apple"  ->  "sent apple"  12ms
+```
+
+- It records the time, the message, the answer, and how long it took. Nobody has to write the text.
+- On one operation, it covers that operation. Above an object, it covers all of them.
+- A failure is always written down, with or without `@log`.
+- There are no levels such as INFO or DEBUG. Mark what you want to see.
+- `@log(item)` writes only `item`, for messages that carry something private. A `Secret` is always shown as `***`.
+- Logs go to the screen. An object marked `@part(log)` can send them to a file or a service instead.
 
 ## SQL when it is needed
 
