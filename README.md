@@ -32,14 +32,13 @@ big: files where size > 1000000
 api open big
 ```
 
-Keep a number that many can add to safely:
+Ask the database the same way:
 
 ```
-counter keeps 0
-counter add 3
+db orders where price > 1000
 ```
 
-[The same three in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
+[The first two in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
 
 ## A beginner can write it, and it can still do more
 
@@ -111,7 +110,7 @@ A type exists only if it has operations of its own. If all it does is check a fo
 ## Every object lives alone
 
 - Objects share nothing. The only way to affect another object is to send it a message.
-- An object handles one message at a time, so its state is never half changed.
+- An object handles one message at a time, so nothing is ever half changed.
 - Many objects work at once. One that is slow does not hold up the others.
 - A message is sent the same way whether the receiver is in the same program or on another machine.
 
@@ -186,7 +185,7 @@ fakemail {
 - Mistakes that can be found before running are found before running, all of them at once.
 - There is no null. "Nothing there" is an answer the sender has to handle.
 - A failure that can be expected is part of the answer, and ignoring it is a mistake. A failure nobody expected stops the object.
-- Every piece of state has exactly one owner: the object that holds it. Others get answers, never a way in.
+- Only the database and files can change. Everything else stays as it was made.
 - Safe is the default. Anything unsafe has to be written out, where a reader can see it.
 
 ## The hard parts of Rust, made easy
@@ -195,18 +194,18 @@ ore aims for the safety of Rust and takes the work out of it.
 
 - Values never change. Changing something makes a new value, and the old one stays as it was.
 - So ownership of values is not a question. Anyone can hold a value, because no one can alter it.
-- Only an object can move from one state to the next, and only by answering a message sent to it.
+- What has to change lives in the database or a file, and changes only by a message sent there.
 - Borrowing and lifetimes are never written. There is nothing to protect.
-- Sharing state needs no locks. Ask the object that owns it.
+- Sharing needs no locks. A value cannot change, so any number of objects can read it.
 - Waiting needs no special marks. Code that waits reads the same as code that does not.
 - Passing a failure on to the sender takes one word.
 - The price is speed. ore gives some up so that people do not have to think about memory.
 
 ## Let it fail
 
-- When something goes wrong, the object stops instead of carrying on with a broken state.
+- When something goes wrong, the object stops instead of carrying on.
 - A failure stays inside the object that failed. The rest keeps running.
-- Another object watches it, and starts it again from a known good state.
+- Another object watches it, and starts it again. Nothing is lost, because what matters is in the database or a file.
 - Code describes what should happen. It is not buried under defensive checks.
 - A failure is always reported. Restarting is not hiding.
 
@@ -221,7 +220,7 @@ ore aims for the safety of Rust and takes the work out of it.
 |---|---|
 | API | open an object to the outside |
 | Pages | show an object on a screen |
-| Storage | an object keeps its state after ore stops |
+| Storage | send a message to `db` |
 | Input checking | types and rules, checked at the door |
 | Batches | run a line at set times |
 | Login | know who sent a message |
@@ -270,11 +269,15 @@ order {
 
 ## SQL when it is needed
 
-Stored records are asked the same way as files. ore turns the line into SQL, and the database does the work:
+`db` is the database, and `db orders` is the table `orders` in it. It is asked the same way as files. ore turns the line into SQL, and the database does the work:
 
 ```
-orders where price > 1000 | sort price
+db orders where price > 1000 | sort price
+db orders add order
+db orders update id {status: "paid"}
 ```
+
+What comes back is a value, so it does not change. An update answers with the new record, and the one already in hand stays as it was. Tables are made with ordinary `create table`.
 
 For anything harder, write SQL in a `.sql` file. Saved as `sales.sql`, it becomes a message to the database:
 
@@ -351,11 +354,13 @@ Running on other platforms is for later. The first version runs on ore's own run
 ## Names
 
 - A name is a label for an expression, not a box to put things in.
+- A name is given once. Giving it again in the same place is a mistake, found before running.
+- A name made inside `{ }` can be used only there.
 
 ## Where it comes from
 
 - The shell: the root. Type a line, get an answer, join it to the next.
 - Smalltalk: everything is a message.
 - Erlang: objects live alone, and failure is expected.
-- Rust: mistakes are caught before running, and state has one owner. ore wants this to be easy to write.
+- Rust: mistakes are caught before running, and values do not change. ore wants this to be easy to write.
 - Haskell: a name stands for an expression.

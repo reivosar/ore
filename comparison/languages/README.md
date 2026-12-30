@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|---|
 | 1. List the files over 1 MB | 1 | 4 | 21 | 16 | 7 | 13 |
 | 2. Open that list as an API | 2 | 17 | 36 | 28 | 22 | 27 |
-| 3. Keep a number that many can add to safely | 3 | 12 | 10 | 9 | 6 | 8 |
+| 3. Keep a number that many can add to safely | - | 12 | 10 | 9 | 6 | 8 |
 
 ## Words and symbols
 
@@ -16,10 +16,10 @@
 |---|---|---|---|---|---|---|
 | 1. List the files over 1 MB | 5 | 44 | 110 | 131 | 60 | 123 |
 | 2. Open that list as an API | 10 | 140 | 235 | 263 | 154 | 253 |
-| 3. Keep a number that many can add to safely | 9 | 71 | 46 | 88 | 65 | 64 |
+| 3. Keep a number that many can add to safely | - | 71 | 46 | 88 | 65 | 64 |
 
 From the first task to the second, ore keeps the same line, gives it a name, and opens it. The others need a server around it.
-In the third task the gap is small. Go is already short here.
+ore has no answer to the third task. In ore only the database and files can change, so there is no number kept in memory.
 
 ## 1. List the files over 1 MB
 
@@ -307,11 +307,7 @@ public class Api {
 
 ### ore (draft)
 
-```
-counter keeps 0
-counter add 3
-counter add 3
-```
+Not possible, on purpose. What changes is kept in the database or a file.
 
 ### Python
 
