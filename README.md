@@ -242,6 +242,37 @@ old: files where age > 30 days
 - These parts follow the same rules as everything else: they are objects, they take messages, and a test can replace them.
 - What only some apps need stays out, and is added as a part.
 
+## SQL when it is needed
+
+Stored records are asked the same way as files. ore turns the line into SQL, and the database does the work:
+
+```
+orders where price > 1000 | sort price
+```
+
+For anything harder, write SQL. 2-way SQL comes with the language, so a `.sql` file runs as it is in any database tool:
+
+```sql
+select name, sum(price) as total
+from orders
+where created >= /*start*/'2026-01-01'
+  and shop = /*shop?*/'tokyo'
+group by name
+```
+
+Saved as `sales.sql`, it becomes a message to the database:
+
+```
+db sales {start: 2026-12-01}
+```
+
+- A comment such as `/*start*/` names a value. ore uses the value given, and a database tool uses the sample after the comment.
+- `/*shop?*/` may be left out. Its condition then disappears. This works only in `select`, so a forgotten value can never widen an `update` or a `delete`.
+- Values are always sent apart from the SQL text, so input can never become SQL.
+- Names of tables and columns are checked against the database before running.
+- The SQL behind any line can be shown before it is sent.
+- SQLite is built in. Another database can take its place as a part.
+
 ## AI is one of the objects
 
 - An AI is an object. Asking it something is sending a message, like any other.
