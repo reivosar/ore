@@ -73,7 +73,7 @@ If something is hard to test, the language is wrong, not the person.
 - Everything is an object: a number, a piece of text, a record, a file, a page, an API.
 - There is one thing to do: send a message to an object and get an answer.
 - `3 + 4` sends `+ 4` to `3`. Arithmetic is not a special case.
-- Choosing and repeating are messages too, not special syntax.
+- Choosing and repeating are messages too, not special syntax: `vip then { 100 } else { 10 }`, `[1, 2, 3] each(n) { n * 2 }`.
 - The receiver decides how to answer. The sender never reaches inside it.
 - An answer is an object, so it can take the next message.
 - A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
@@ -256,10 +256,16 @@ For anything harder, write SQL. 2-way SQL comes with the language: a `.sql` file
 select name, sum(price) as total
 from orders
 where created >= :start
-  and shop = :shop    -- when shop given
-  and price >= 1000   -- when vip
+  /* shop given then { */
+  and shop = :shop
+  /* } */
+  /* vip then { */
+  and price >= 1000
+  /* } */
 group by name
-order by total desc   -- when sort = "total", otherwise: order by name
+/* sort = "total" then { */
+order by total desc
+/* } else { "order by name" } */
 ```
 
 Saved as `sales.sql`, it becomes a message to the database:
@@ -269,11 +275,13 @@ db sales {start: 2026-12-01, vip: true, sort: "total"}
 ```
 
 - `:start` is a value to be given. No sample values are written into the SQL.
-- Logic goes in a comment at the end of a line. The line stays when the condition holds, and disappears when it does not.
-- `otherwise:` gives the line to use instead. It sits inside the comment, so the file is still plain SQL.
-- When a line opens a parenthesis, everything up to the closing one stays or goes with it.
-- `in (:ids)` takes a `List`. A `where` or an `and` left hanging is cleaned up.
-- Conditions work only in `select`, so a forgotten value can never widen an `update` or a `delete`.
+- Inside `/* */` is ordinary ore. There is no second language to learn. Notes for people go after `--`.
+- The SQL between `{` and `}` is what the block answers. It can be many lines, and blocks can sit inside blocks.
+- `/* shops each(s) { */ or shop = :s /* } */` repeats the SQL for each item. An empty list stops here instead of leaving broken SQL.
+- To a database tool these are only comments, so the file is still plain SQL.
+- A piece of SQL inside a comment has to be written out as a `String`. A value from outside is refused there.
+- `in (:ids)` takes a `List`. A `where`, `and`, or `or` left hanging is cleaned up.
+- Blocks work only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Anything more tangled than this belongs in ore, which can choose between two files.
 - Values are always sent apart from the SQL text, so input can never become SQL.
 - Names of tables and columns are checked against the database before running.
