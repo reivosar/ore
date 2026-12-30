@@ -30,10 +30,30 @@ A programming language where everything is a message.
 
 ## The outside world sends messages too
 
-- A line typed in the terminal, a button pressed on a page, and an HTTP request are the same message, arriving through different doors.
+- A line typed in the terminal, a button pressed on a page, an HTTP request, and a call from an AI are the same message, arriving through different doors.
 - An API is an object that is open to the outside. It is not a separate layer to write.
 - Storage, input checking, and pages come with the language.
 - Native commands stay out of sight. People write only in the words of the language.
+
+## AI is one of the objects
+
+- An AI is an object. Asking it something is sending a message, like any other.
+- The sender states the shape of the answer it wants. An answer that does not fit is refused, not passed along.
+- Every object can say which messages it understands. An AI can use any ore program without extra glue.
+- An AI can write ore. The whole language fits on one page, there is one way to say each thing, and every error says how to fix it.
+
+## Every message leaves a trace
+
+- Messages are recorded: who sent what, to whom, and what came back.
+- "Why is it like this?" always has an answer, whether a person or an AI did it.
+- State can be taken back to any earlier point. What has already left for the outside world cannot, and ore says so.
+- A message can be rehearsed first, to see what it would change.
+
+## Nothing is allowed by default
+
+- An object can only send messages to the objects it has been given.
+- This holds for people, programs, and AI alike.
+- A message that cannot be undone can be made to wait for a person's approval.
 
 ## Answers come at once
 
