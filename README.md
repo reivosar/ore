@@ -87,7 +87,7 @@ If something is hard to test, the language is wrong, not the person.
 
 ## Types
 
-A type exists only if it has operations of its own. If all it does is check a format, it is not a type.
+A built-in type exists only if it has operations of its own. If all it does is check a format, it is not a type.
 
 | Type | Holds | Operations of its own |
 |---|---|---|
@@ -186,7 +186,7 @@ Inside a folder, everything can be used by name. From outside, nothing in it can
 - If two folders share the same name, it is reported before running. `@use(notice mail)` says which one.
 - ore can write the first draft of an interface from an object that already works.
 - A part made by someone else is one more folder, under the same rules.
-- An app that fits in one folder needs none of this.
+- An app in one folder needs an interface only to open an object with `api open`, or to use `@share`.
 
 ## Every object lives alone
 
