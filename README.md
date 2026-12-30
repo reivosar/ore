@@ -119,7 +119,13 @@ A type exists only if it has operations of its own. If all it does is check a fo
 
 Dependency injection is how the language works, not a library on top of it.
 
-The word is `di`. An object uses it to say what it needs:
+The word is `di`. Outside an object, it puts something into the container under a name:
+
+```
+di mail: smtpmail
+```
+
+Inside an object, it takes that name out of the container:
 
 ```
 order {
@@ -128,18 +134,19 @@ order {
 }
 ```
 
-The same word swaps one for another, for the whole app:
+A test puts something else in under the same name. `order` does not change:
 
 ```
 di mail: fakemail
 ```
 
 - An object says which other objects it needs, by name. It never creates them or goes looking for them.
-- ore hands them over. There is no container, no annotation, and no wiring code.
+- There is one container, and everything in it was put there by a line you can read. Nothing is found by guessing.
+- ore does the handing over. There are no annotations and no wiring code.
 - What an object can touch is visible in one place, before reading the rest of it.
 - Swapping one for another takes one line: a real mailer in use, a stand-in in a test.
 - Whatever answers the same messages fits. No interface has to be declared.
-- If something needed is missing, or two objects wait for each other, it is reported before running.
+- If a name is not in the container, or two objects wait for each other, it is reported before running.
 - A line typed at the prompt needs none of this. It appears when an object is made.
 
 ## Wrong programs do not start
