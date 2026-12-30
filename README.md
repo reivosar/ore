@@ -15,6 +15,32 @@ This is the root. Everything below exists to serve it.
 - It is a new shell, not a new bash. Native commands and their options stay out of sight, and old scripts do not run in it.
 - Anything that makes the prompt slower or heavier does not get in.
 
+## What it looks like
+
+This is a draft. None of it runs yet.
+
+List the files over 1 MB:
+
+```
+files where size > 1000000
+```
+
+Give the line a name, and open it as an API:
+
+```
+big: files where size > 1000000
+api open big
+```
+
+Keep a number that many can add to safely:
+
+```
+counter keeps 0
+counter add 3
+```
+
+[The same three in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
+
 ## A beginner can write it, and it can still do more
 
 This is the test for every feature.
