@@ -15,6 +15,19 @@ This is the root. Everything below exists to serve it.
 - It is a new shell, not a new bash. Native commands and their options stay out of sight, and old scripts do not run in it.
 - Anything that makes the prompt slower or heavier does not get in.
 
+## A beginner can write it, and it can still do more
+
+This is the test for every feature.
+
+- A beginner can write something useful right away.
+- Doing more means sending more messages, not learning more syntax.
+- What is learned on the first day stays true. Nothing has to be unlearned later.
+- An idea appears only when it is needed. Isolation, failure handling, and history work without being mentioned.
+- A feature that makes the first step harder is left out, however powerful it is.
+- Simple means little to remember, not few characters to type.
+- One way to read each line: the writer, the reader, and the machine take the same meaning.
+- Syntax that needs a lecture does not get in.
+
 ## Everything is a message
 
 - Everything is an object: a number, a piece of text, a record, a file, a page, an API.
@@ -91,12 +104,6 @@ ore aims for the safety of Rust and takes the work out of it.
 ## Names
 
 - A name is a label for an expression, not a box to put things in.
-
-## Simplicity
-
-- Simple means little to remember, not few characters to type.
-- One way to read each line: the writer, the reader, and the machine take the same meaning.
-- Syntax that needs a lecture does not get in.
 
 ## Where it comes from
 
