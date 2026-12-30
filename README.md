@@ -255,9 +255,9 @@ For anything harder, write SQL in a `.sql` file. Saved as `sales.sql`, it become
 ```sql
 select name, sum(price) as total
 from orders
-where created >= :start
-  and shop in (:shops)
-  /* area given then { */ and area = :area /* } */
+where created >= /* start */
+  and shop in /* shops */
+  /* area given then { */ and area = /* area */ /* } */
 group by name
 ```
 
@@ -267,21 +267,22 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 What the caller can do, the caller does. Sorting, shaping values, and filtering the answer stay outside. Only three things go in the SQL:
 
-1. **A value.** `:start` is given by the caller. A `List` fills `in (:shops)`.
+1. **A value.** `/* start */` is replaced by what the caller gives. A `List` works with `in /* shops */`.
 2. **A condition that may be left out.** The SQL between `{` and `}` is used only when the test in the comment is true.
 3. **Conditions joined by `and` or `or`.** The caller can choose which:
 
 ```sql
 select name, price
 from orders
-where ( /* words each(w) { */ name like :w /* } join match */ )
+where ( /* words each(w) { */ name like /* w */ /* } join match */ )
 ```
 
 ```
 db search {words: ["%red%", "%apple%"], match: "or"}
 ```
 
-- The comments hold ordinary ore, and the file is plain SQL (2-way SQL). A database tool can run it as it is.
+- Everything ore adds is in `/* */`, and what is inside is ordinary ore. Notes for people go after `--`.
+- A sample may follow a value: `/* start */ '2026-01-01'`. ore ignores it. With samples written in, a database tool can run the file as it is (2-way SQL). Without them, only ore can.
 - `match` can only be `"and"` or `"or"`. Values are always sent apart from the SQL text, so input can never become SQL.
 - An empty list stops with a message, instead of leaving broken SQL.
 - Conditions can be left out only in `select`, so a forgotten value can never widen an `update` or a `delete`.
