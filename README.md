@@ -47,7 +47,7 @@ This is the test for every feature.
 - A beginner can write something useful right away.
 - Doing more means sending more messages, not learning more syntax.
 - What is learned on the first day stays true. Nothing has to be unlearned later.
-- An idea appears only when it is needed. Isolation, failure handling, and history work without being mentioned.
+- An idea appears only when it is needed. Isolation and failure handling work without being mentioned.
 - A feature that makes the first step harder is left out, however powerful it is.
 - Simple means little to remember, not few characters to type.
 - One way to read each line: the writer, the reader, and the machine take the same meaning.
@@ -65,7 +65,7 @@ If something is hard to test, the language is wrong, not the person.
 - Tests never touch the real outside world unless told to.
 - Every test starts fresh. The order they run in does not matter.
 - When something changes, the tests it affects run at once.
-- A failure in real use can be replayed from the history and kept as a test.
+- A failure in real use is written down with its message, so it can be sent again and kept as a test.
 
 ## Everything is a message
 
@@ -77,6 +77,13 @@ If something is hard to test, the language is wrong, not the person.
 - An answer is an object, so it can take the next message.
 - A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
 - There is no inheritance. Objects that answer the same message can be used the same way, without a common parent.
+
+### How a line is read
+
+- A word that takes a value takes everything to its right, up to `|` or a closing bracket: `where price > 1000` asks for `price > 1000`.
+- A word that takes no value takes nothing: in `order price * 2`, `order price` comes first.
+- `then` and `else` are read last: `stock > 0 then { ... }` tests `stock > 0`.
+- After `then`, `else`, `each`, and the `:` of an operation, `{ }` holds steps to run. Given as a value, it is a `Map`.
 
 ## Types
 
@@ -121,19 +128,70 @@ Order {
   discount(rate Number): price * (1 - rate)
 }
 
-apple: Order {name: "apple", price: 1200, items: []}
+apple: Order(name: "apple", price: 1200, items: [])
 apple taxed
 apple discount 10%
 ```
 
 - A line without `:` is an attribute. A line with `:` is an operation, written the same way as in any object.
+- `Order { }` makes the type. `Order( )` makes one of them.
 - Attributes do not change. An operation that needs a different value answers with a new one.
 - `items` needs no type, because the name says it: a list of `Item`. See [Conventions instead of settings](#conventions-instead-of-settings).
+
+### Interfaces
+
+A type whose operations have no body is an interface. There is no word for it, and none for fitting it:
+
+```
+Payment {
+  pay(amount Number) Bool
+}
+
+card {
+  pay(amount Number): ...
+}
+
+checkout {
+  place(order, method Payment): method pay (order price)
+}
+```
+
+- `card` answers `pay`, so it can be given wherever a `Payment` is asked for.
+- The type after the parentheses is the type of the answer.
+- An operation that is missing, or whose types differ, is reported before running.
+
+## Folders are the boundary
+
+Where a file is decides what it belongs to. There is no `package` line and no `import`.
+
+```
+myapp/
+  shop/
+    order.ore
+    checkout.ore
+    sales.sql
+  notice/
+    mail.ore
+    smtpmail.ore
+```
+
+Inside a folder, everything can be used by name. From outside, nothing in it can be seen, except through an interface.
+
+- `@share(mail)` needs the interface `Mail`. Without it, nothing starts.
+- Outside, only what `Mail` lists can be used. Whatever else `smtpmail` can do stays hidden.
+- `api open` follows the same rule: `api open checkout` needs `Checkout`, and opens only what it lists. A single named line has nothing to hide, so it needs none.
+- A type that appears in an interface shows its attributes outside, and nothing more.
+- A table belongs to the folder that holds its type. No other folder can ever change it.
+- `@share(orders)` on the type `Order` lets other folders read the table `orders` in their SQL. The attributes of `Order` are its interface.
+- If two folders share the same name, it is reported before running. `@use(notice mail)` says which one.
+- ore can write the first draft of an interface from an object that already works.
+- A part made by someone else is one more folder, under the same rules.
+- An app that fits in one folder needs none of this.
 
 ## Every object lives alone
 
 - Objects share nothing. The only way to affect another object is to send it a message.
-- An object handles one message at a time, so nothing is ever half changed.
+- An object holds nothing that changes, so it can answer many messages at once.
 - Many objects work at once. One that is slow does not hold up the others.
 - A message is sent the same way whether the receiver is in the same program or on another machine.
 
@@ -142,8 +200,8 @@ apple discount 10%
 Named answers that only read are worked out at the same time. ore waits only where an answer is used:
 
 ```
-user: "https://example.com/user" fetch
-orders: "https://example.com/orders" fetch
+user User: "https://example.com/user" fetch
+orders [Order]: "https://example.com/orders" fetch
 page show [user, orders]
 ```
 
@@ -153,21 +211,26 @@ page show [user, orders]
 @async mail send "Thank you"
 ```
 
+- What comes from outside has its type written, and is checked on arrival.
 - There is no `await`, and no split between functions that wait and functions that do not.
 - Lines without a name run from top to bottom, each one finished before the next.
 - A line that changes something runs in the order it is written, even with a name, and the lines after it wait. ore knows which lines those are, so there is nothing to mark.
 - Waiting never blocks other objects.
 - An object is not an OS process or an OS thread. ore runs many of them on a few threads, as Go does with goroutines and Java with virtual threads.
-- A failure in something named shows up where its answer is used.
-- A failure behind `@async` is never lost. It is reported, and it stays in the history.
+- A failure in a named line that only reads shows up where its answer is used. A failure in a line that changes something shows up right there.
+- A failure behind `@async` is never lost. It is reported and written down.
 
 ## Dependencies are given, not fetched
 
 Dependency injection is how the language works, not a library on top of it.
 
-`@share` puts an object into the container, under the name in the parentheses:
+`@share` puts an object into the container, under the name in the parentheses. The interface says what it can be asked:
 
 ```
+Mail {
+  send(text String) String
+}
+
 @share(mail)
 smtpmail {
   send(text String): ...
@@ -193,14 +256,15 @@ fakemail {
 ```
 
 - `@` marks an instruction to ore. Everything without it is a message.
-- An object says which other objects it needs, by name. It never creates them or goes looking for them.
+- An object says by name what it needs from outside its folder, and also `db`, `files`, and the network. It never creates them or goes looking for them.
 - There is one container, and only what is marked `@share` is in it. Nothing is found by guessing.
 - Without a name in the parentheses, the object goes in under its own name.
 - ore does the handing over. There are no configuration files and no wiring code.
 - The container can be asked what is in it, and which file each thing came from.
 - What an object can touch is visible in one place, before reading the rest of it.
 - Swapping one for another takes one line: a real mailer in use, a stand-in in a test.
-- Whatever answers the same messages fits. No interface has to be declared.
+- Whatever answers what the interface lists fits. It does not have to say so.
+- ore brings the interfaces of its own objects, such as `log` and `db`.
 - If a name is not in the container, if two objects claim the same name, or if two wait for each other, it is reported before running.
 - A line typed at the prompt needs none of this. It appears when an object is made.
 
@@ -230,6 +294,7 @@ stock > 0 then { db orders add order } else { fail "sold out" }
 
 - When it goes well, the value is used as it is. There is nothing to unwrap.
 - Without `else`, the failure goes to the sender by itself. No symbol marks it.
+- A failure undoes what the operation changed in the database. See [All or nothing](#all-or-nothing).
 - It never disappears. A failure that nobody handles is shown at the prompt, or returned by the API.
 - ore knows before running which operations can fail, and can be asked.
 
@@ -307,7 +372,7 @@ checkout {
 
 - It records the time, the message, the answer, and how long it took. Nobody has to write the text.
 - On one operation, it covers that operation. Above an object, it covers all of them.
-- A failure is always written down, with or without `@log`.
+- A failure is always written down, with or without `@log`. `@log(item)` limits what is written there too.
 - There are no levels such as INFO or DEBUG. Mark what you want to see.
 - `@log(item)` writes only `item`, for messages that carry something private. A `Secret` is always shown as `***`.
 - Logs go to the screen. An object marked `@share(log)` can send them to a file or a service instead.
@@ -323,6 +388,18 @@ db orders update id {status: "paid"}
 ```
 
 What comes back is a value, so it does not change. An update answers with the new record, and the one already in hand stays as it was. Tables are made with ordinary `create table`.
+
+Inside an object, `db` has to be asked for with `@use(db)`.
+
+### All or nothing
+
+What one operation changes in the database happens as a whole, or not at all. This includes what the objects it calls change.
+
+- Changes that arrive at the same time wait for each other, so the last item in stock is sold once.
+- What cannot be undone, such as mail, goes out after the changes are settled.
+- So its answer cannot decide those changes. Trying to use it that way is reported before running.
+
+### Writing SQL
 
 For anything harder, write SQL in a `.sql` file. Saved as `sales.sql`, it becomes a message to the database:
 
@@ -362,6 +439,8 @@ db search {words: ["%red%", "%apple%"], match: "or"}
 - Conditions can be left out only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Names of tables and columns are checked against the database before running.
 - The SQL behind any line can be shown before it is sent.
+- A table and a `.sql` file with the same name are reported before running.
+- Numbers stay exact in the database too. ore stores and totals them itself, because SQLite alone does not.
 - SQLite is built in. An object marked `@share(db)` can put another database in its place.
 
 ## Conventions instead of settings
@@ -378,7 +457,7 @@ A name decides what would otherwise be written down. If there is a type `Order`,
 | `sales.sql` | answers with a list of `Sale`, if there is such a type |
 | `member` as an attribute of `Order` | the column `member_id`, joined to the table `members` |
 | columns `id`, `created`, `updated` | filled in by ore |
-| `api open checkout` | `place` is at `/checkout/place`: `GET` if it only reads, `POST` if it changes something |
+| `api open checkout` in the folder `shop` | `place` is at `/shop/checkout/place`: `GET` if it only reads, `POST` if it changes something |
 | `checkout.test.ore` | the tests of `checkout.ore`, found and run by themselves |
 
 An API answers a failure with the matching status:
@@ -395,6 +474,7 @@ An API answers a failure with the matching status:
 - Common irregular plurals such as `people` are known. For others, write the type.
 - An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
 - A name given to an answer is free. In `big: db orders where price > 1000`, the type comes from `db orders`, not from `big`.
+- Moving a file to another folder changes its URL.
 - Anything can be asked what it is tied to: its table, its URL, and its tests.
 - What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.
 
@@ -405,16 +485,10 @@ An API answers a failure with the matching status:
 - Every object can say which messages it understands. An AI can use any ore program without extra glue.
 - An AI can write ore. The whole language fits on one page, there is one way to say each thing, and every error says how to fix it.
 
-## Every message leaves a trace
-
-- Messages are recorded: who sent what, to whom, and what came back.
-- "Why is it like this?" always has an answer, whether a person or an AI did it.
-- State can be taken back to any earlier point. What has already left for the outside world cannot, and ore says so.
-- A message can be rehearsed first, to see what it would change.
-
 ## Nothing is allowed by default
 
-- An object can only send messages to the objects it has been given.
+- An object can only send messages inside its folder, to what it asked for with `@use`, and to what it was handed.
+- A message can be rehearsed first, to see what it would change.
 - This holds for people, programs, and AI alike.
 - A message that cannot be undone can be made to wait for a person's approval.
 
@@ -435,6 +509,7 @@ Running on other platforms is for later. The first version runs on ore's own run
 - A name is a label for an expression, not a box to put things in.
 - A name is given once. Giving it again in the same place is a mistake, found before running.
 - A name made inside `{ }` can be used only there.
+- A name inside an operation that is never used is reported before running.
 
 ## Where it comes from
 
