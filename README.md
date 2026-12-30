@@ -66,29 +66,26 @@ This is the test for every feature.
 
 ## Types
 
-Basic types:
+A type exists only if it has operations of its own. If all it does is check a format, it is not a type.
 
-| Type | Holds | Example |
+| Type | Holds | Operations of its own |
 |---|---|---|
-| `String` | text | `"ore"` |
-| `Number` | any number, whole or not | `3`, `0.1` |
-| `Bool` | true or false | `true` |
-| `Date` | a date and time | `2026-12-31` |
-| `List` | things in order | `[1, 2, 3]` |
-| `Map` | names and their values | `{name: "ore", age: 1}` |
+| `String` | text | join, split, search, replace |
+| `Number` | any number, whole or not | calculate, round |
+| `Bool` | true or false | and, or, not |
+| `Date` | a date and time | move forward or back, find the weekday |
+| `Duration` | a length of time | add to a `Date`, convert to hours or days |
+| `Period` | a start and an end | tell whether it includes a date or overlaps another |
+| `List` | things in order | filter, sort, group, total |
+| `Map` | names and their values | look up, merge |
+| `ID` | a UUIDv7 | make a new one, sort by creation, tell when it was made |
+| `URL` | a web address | fetch, take apart |
+| `Money` | an amount and its currency | add within one currency, split without losing a cent |
+| `Secret` | a password or a key | compare without showing it |
 
-Types that apps need all the time:
-
-| Type | Holds | What it does |
-|---|---|---|
-| `ID` | a UUIDv7 | made automatically, and sorts in the order of creation |
-| `Email` | a mail address | refuses text that is not an address |
-| `URL` | a web address | refuses text that is not an address |
-| `Money` | an amount and its currency | refuses to add yen to dollars |
-| `Duration` | a length of time | adds to a `Date` |
-| `File` | a file or a folder | knows its name, size, and dates |
-| `Secret` | a password or a key | never shown on screen or written to history |
-
+- A file is not a value. It lives somewhere and changes, so it is an object: read it, write it, move it, delete it.
+- A format is a rule on a `String`, not a type: `email String: only email`.
+- A unit is a way to write a `Number`, not a type: `1 MB` is `1000000`, and `10%` is `0.1`.
 - A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
 - A value that does not fit its type is stopped before running. A value from outside is stopped at the door.
 - `0.1 + 0.2` is exactly `0.3`.
