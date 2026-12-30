@@ -1,8 +1,19 @@
 # ore
 
-A programming language where everything is a message.
+A shell, extended until you can build apps in it.
 
 > Status: philosophy only. There is no implementation, and the syntax is undecided.
+
+## ore is a shell
+
+This is the root. Everything below exists to serve it.
+
+- You work at a prompt. Send a message, see the answer. There is no setup and no ceremony.
+- What people do in a shell, they do in ore: work with files, run things, look around, and join small steps into bigger ones.
+- A pipe sends the next message to the answer. Objects flow through it, not text to be cut apart.
+- A line that works can be kept, given a name, and opened as a page or an API, without being rewritten.
+- It is a new shell, not a new bash. Native commands and their options stay out of sight, and old scripts do not run in it.
+- Anything that makes the prompt slower or heavier does not get in.
 
 ## Everything is a message
 
@@ -12,6 +23,7 @@ A programming language where everything is a message.
 - Choosing and repeating are messages too, not special syntax.
 - The receiver decides how to answer. The sender never reaches inside it.
 - An answer is an object, so it can take the next message.
+- A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
 
 ## Every object lives alone
 
@@ -52,7 +64,6 @@ ore aims for the safety of Rust and takes the work out of it.
 - A line typed in the terminal, a button pressed on a page, an HTTP request, and a call from an AI are the same message, arriving through different doors.
 - An API is an object that is open to the outside. It is not a separate layer to write.
 - Storage, input checking, and pages come with the language.
-- Native commands stay out of sight. People write only in the words of the language.
 
 ## AI is one of the objects
 
@@ -74,11 +85,6 @@ ore aims for the safety of Rust and takes the work out of it.
 - This holds for people, programs, and AI alike.
 - A message that cannot be undone can be made to wait for a person's approval.
 
-## Answers come at once
-
-- Send a message, see the answer. There is no setup and no ceremony.
-- A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
-
 ## Names
 
 - A name is a label for an expression, not a box to put things in.
@@ -91,8 +97,8 @@ ore aims for the safety of Rust and takes the work out of it.
 
 ## Where it comes from
 
+- The shell: the root. Type a line, get an answer, join it to the next.
 - Smalltalk: everything is a message.
 - Erlang: objects live alone, and failure is expected.
 - Rust: mistakes are caught before running, and state has one owner. ore wants this to be easy to write.
-- The shell: type a line, get an answer.
 - Haskell: a name stands for an expression.
