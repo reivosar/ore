@@ -63,6 +63,7 @@ This is the test for every feature.
 - The receiver decides how to answer. The sender never reaches inside it.
 - An answer is an object, so it can take the next message.
 - A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
+- There is no inheritance. Objects that answer the same message can be used the same way, without a common parent.
 
 ## Types
 
