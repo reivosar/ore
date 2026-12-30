@@ -118,6 +118,21 @@ A type exists only if it has operations of its own. If all it does is check a fo
 
 Dependency injection is how the language works, not a library on top of it.
 
+The word is `di`. An object uses it to say what it needs:
+
+```
+order {
+  di mail
+  place item: mail send item
+}
+```
+
+The same word swaps one for another, for the whole app:
+
+```
+di mail: fakemail
+```
+
 - An object says which other objects it needs, by name. It never creates them or goes looking for them.
 - ore hands them over. There is no container, no annotation, and no wiring code.
 - What an object can touch is visible in one place, before reading the rest of it.
