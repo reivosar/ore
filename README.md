@@ -119,10 +119,10 @@ A type exists only if it has operations of its own. If all it does is check a fo
 
 Dependency injection is how the language works, not a library on top of it.
 
-`@component` puts an object into the container, under the name in the parentheses:
+`@di` puts an object into the container, under the name in the parentheses:
 
 ```
-@component(mail)
+@di(mail)
 smtpmail {
   send(text String): ...
 }
@@ -140,14 +140,14 @@ order {
 A stand-in marked `test` takes the same name during tests. `order` does not change:
 
 ```
-@component(mail, test)
+@di(mail, test)
 fakemail {
   send(text String): "sent " + text
 }
 ```
 
 - An object says which other objects it needs, by name. It never creates them or goes looking for them.
-- There is one container, and only what is marked `@component` is in it. Nothing is found by guessing.
+- There is one container, and only what is marked `@di` is in it. Nothing is found by guessing.
 - Without a name in the parentheses, the object goes in under its own name.
 - ore does the handing over. There are no configuration files and no wiring code.
 - The container can be asked what is in it, and which file each thing came from.
