@@ -114,6 +114,18 @@ A type exists only if it has operations of its own. If all it does is check a fo
 - Many objects work at once. One that is slow does not hold up the others.
 - A message is sent the same way whether the receiver is in the same program or on another machine.
 
+## Dependencies are given, not fetched
+
+Dependency injection is how the language works, not a library on top of it.
+
+- An object says which other objects it needs, by name. It never creates them or goes looking for them.
+- ore hands them over. There is no container, no annotation, and no wiring code.
+- What an object can touch is visible in one place, before reading the rest of it.
+- Swapping one for another takes one line: a real mailer in use, a stand-in in a test.
+- Whatever answers the same messages fits. No interface has to be declared.
+- If something needed is missing, or two objects wait for each other, it is reported before running.
+- A line typed at the prompt needs none of this. It appears when an object is made.
+
 ## Wrong programs do not start
 
 - Mistakes that can be found before running are found before running, all of them at once.
