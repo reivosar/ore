@@ -119,13 +119,16 @@ A type exists only if it has operations of its own. If all it does is check a fo
 
 Dependency injection is how the language works, not a library on top of it.
 
-The word is `di`. Outside an object, it puts something into the container under a name:
+`@component` puts an object into the container, under the name in the parentheses:
 
 ```
-di mail: smtpmail
+@component(mail)
+smtpmail {
+  send(text String): ...
+}
 ```
 
-Inside an object, it takes that name out of the container:
+`di` takes that name out of the container:
 
 ```
 order {
@@ -134,19 +137,24 @@ order {
 }
 ```
 
-A test puts something else in under the same name. `order` does not change:
+A stand-in marked `test` takes the same name during tests. `order` does not change:
 
 ```
-di mail: fakemail
+@component(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
 ```
 
 - An object says which other objects it needs, by name. It never creates them or goes looking for them.
-- There is one container, and everything in it was put there by a line you can read. Nothing is found by guessing.
-- ore does the handing over. There are no annotations and no wiring code.
+- There is one container, and only what is marked `@component` is in it. Nothing is found by guessing.
+- Without a name in the parentheses, the object goes in under its own name.
+- ore does the handing over. There are no configuration files and no wiring code.
+- The container can be asked what is in it, and which file each thing came from.
 - What an object can touch is visible in one place, before reading the rest of it.
 - Swapping one for another takes one line: a real mailer in use, a stand-in in a test.
 - Whatever answers the same messages fits. No interface has to be declared.
-- If a name is not in the container, or two objects wait for each other, it is reported before running.
+- If a name is not in the container, if two objects claim the same name, or if two wait for each other, it is reported before running.
 - A line typed at the prompt needs none of this. It appears when an object is made.
 
 ## Wrong programs do not start
