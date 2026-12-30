@@ -238,10 +238,12 @@ ore aims for the safety of Rust and takes the work out of it.
 
 ## The platform can be changed
 
-This is for later. The first version runs on one platform only.
+ore is one executable file. It needs no JVM, no Node.js, and nothing else installed.
+
+Running on other platforms is for later. The first version runs on ore's own runtime only.
 
 - ore is defined by how it behaves, not by what it runs on.
-- The same program can run on ore's own runtime, on the JVM, or on Go, without being changed.
+- The same program can run on another platform, such as Go, without being changed.
 - A platform has to supply only a few things: lightweight threads, time, files, and the network.
 - Nothing from the platform shows through in the language.
 - One set of tests decides whether a platform runs ore correctly.
