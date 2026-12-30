@@ -107,6 +107,29 @@ A type exists only if it has operations of its own. If all it does is check a fo
 - Types that exist for the machine are gone: no `char`, `byte`, `short`, `int`, `long`, `float`, or `double`.
 - No arrays, sets, or tuples to choose between. No `null`, no `void`.
 
+### Types of your own
+
+A type has attributes and operations:
+
+```
+Order {
+  name String
+  price Number
+  items
+
+  taxed: price * 1.1
+  discount(rate Number): price * (1 - rate)
+}
+
+apple: Order {name: "apple", price: 1200, items: []}
+apple taxed
+apple discount 10%
+```
+
+- A line without `:` is an attribute. A line with `:` is an operation, written the same way as in any object.
+- Attributes do not change. An operation that needs a different value answers with a new one.
+- `items` needs no type, because the name says it: a list of `Item`. See [Conventions instead of settings](#conventions-instead-of-settings).
+
 ## Every object lives alone
 
 - Objects share nothing. The only way to affect another object is to send it a message.
@@ -116,7 +139,7 @@ A type exists only if it has operations of its own. If all it does is check a fo
 
 ## Asynchronous by default
 
-Named answers are worked out at the same time. ore waits only where an answer is used:
+Named answers that only read are worked out at the same time. ore waits only where an answer is used:
 
 ```
 user: "https://example.com/user" fetch
@@ -131,7 +154,8 @@ page show [user, orders]
 ```
 
 - There is no `await`, and no split between functions that wait and functions that do not.
-- Lines without a name act on the world, so they run from top to bottom, each one finished before the next.
+- Lines without a name run from top to bottom, each one finished before the next.
+- A line that changes something runs in the order it is written, even with a name, and the lines after it wait. ore knows which lines those are, so there is nothing to mark.
 - Waiting never blocks other objects.
 - An object is not an OS process or an OS thread. ore runs many of them on a few threads, as Go does with goroutines and Java with virtual threads.
 - A failure in something named shows up where its answer is used.
@@ -153,13 +177,13 @@ smtpmail {
 `@use` takes that name out of the container:
 
 ```
-order {
+checkout {
   @use(mail)
   place(item String): mail send item
 }
 ```
 
-A stand-in marked `test` takes the same name during tests. `order` does not change:
+A stand-in marked `test` takes the same name during tests. `checkout` does not change:
 
 ```
 @share(mail, test)
@@ -183,10 +207,31 @@ fakemail {
 ## Wrong programs do not start
 
 - Mistakes that can be found before running are found before running, all of them at once.
-- There is no null. "Nothing there" is an answer the sender has to handle.
-- A failure that can be expected is part of the answer, and ignoring it is a mistake. A failure nobody expected stops the object.
+- There is no null. "Nothing there" is a failure like any other.
+- A failure that can be expected is part of the answer. A failure nobody expected stops the object.
 - Only the database and files can change. Everything else stays as it was made.
 - Safe is the default. Anything unsafe has to be written out, where a reader can see it.
+
+## Failures are answers
+
+Whatever can fail answers with either a value or a failure. This is Either, built in, without having to write or know the word.
+
+`else` handles a failure:
+
+```
+db orders find id | else(e) { "not found" }
+```
+
+`fail` makes one:
+
+```
+stock > 0 then { db orders add order } else { fail "sold out" }
+```
+
+- When it goes well, the value is used as it is. There is nothing to unwrap.
+- Without `else`, the failure goes to the sender by itself. No symbol marks it.
+- It never disappears. A failure that nobody handles is shown at the prompt, or returned by the API.
+- ore knows before running which operations can fail, and can be asked.
 
 ## The hard parts of Rust, made easy
 
@@ -198,7 +243,7 @@ ore aims for the safety of Rust and takes the work out of it.
 - Borrowing and lifetimes are never written. There is nothing to protect.
 - Sharing needs no locks. A value cannot change, so any number of objects can read it.
 - Waiting needs no special marks. Code that waits reads the same as code that does not.
-- Passing a failure on to the sender takes one word.
+- Passing a failure on to the sender takes nothing at all. It happens unless the failure is handled.
 - The price is speed. ore gives some up so that people do not have to think about memory.
 
 ## Let it fail
@@ -246,7 +291,7 @@ old: files where age > 30 days
 `@log` writes down every message that arrives:
 
 ```
-order {
+checkout {
   @use(mail)
 
   @log
@@ -254,10 +299,10 @@ order {
 }
 ```
 
-`order place "apple"` leaves this line:
+`checkout place "apple"` leaves this line:
 
 ```
-2026-12-31 10:15:02  order place "apple"  ->  "sent apple"  12ms
+2026-12-31 10:15:02  checkout place "apple"  ->  "sent apple"  12ms
 ```
 
 - It records the time, the message, the answer, and how long it took. Nobody has to write the text.
@@ -318,6 +363,40 @@ db search {words: ["%red%", "%apple%"], match: "or"}
 - Names of tables and columns are checked against the database before running.
 - The SQL behind any line can be shown before it is sent.
 - SQLite is built in. An object marked `@share(db)` can put another database in its place.
+
+## Conventions instead of settings
+
+A name decides what would otherwise be written down. If there is a type `Order`, then `order` is one of them and `orders` is a list of them.
+
+| What is written | What it means |
+|---|---|
+| `db orders` | the table `orders`, holding `Order` |
+| `db orders find id` | one `Order` |
+| `db orders where price > 1000` | a list of `Order` |
+| `items` as an attribute | a list of `Item` |
+| `place(order)` | takes one `Order` |
+| `sales.sql` | answers with a list of `Sale`, if there is such a type |
+| `member` as an attribute of `Order` | the column `member_id`, joined to the table `members` |
+| columns `id`, `created`, `updated` | filled in by ore |
+| `api open checkout` | `place` is at `/checkout/place`: `GET` if it only reads, `POST` if it changes something |
+| `checkout.test.ore` | the tests of `checkout.ore`, found and run by themselves |
+
+An API answers a failure with the matching status:
+
+| Failure | Status |
+|---|---|
+| input that does not fit | 400 |
+| not found | 404 |
+| `fail` | 422 |
+| not expected | 500 |
+
+- A type is written only when the name does not say it, as in `price Number`, or says something else, as in `buyer Member` and `winners [Member]`. `[Member]` is a list of `Member`.
+- A name that decides nothing and has no type is reported before running.
+- Common irregular plurals such as `people` are known. For others, write the type.
+- An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
+- A name given to an answer is free. In `big: db orders where price > 1000`, the type comes from `db orders`, not from `big`.
+- Anything can be asked what it is tied to: its table, its URL, and its tests.
+- What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.
 
 ## AI is one of the objects
 
