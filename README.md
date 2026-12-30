@@ -256,30 +256,23 @@ For anything harder, write SQL. 2-way SQL comes with the language: a `.sql` file
 select name, sum(price) as total
 from orders
 where created >= :start
-  /* shop given then { */
-  and shop = :shop
-  /* } */
-  /* vip then { */
-  and price >= 1000
-  /* } */
+  /* shop given then { */ and shop = :shop /* } */
 group by name
-/* sort = "total" then { */
-order by total desc
-/* } else { "order by name" } */
 ```
 
 Saved as `sales.sql`, it becomes a message to the database:
 
 ```
-db sales {start: 2026-12-01, vip: true, sort: "total"}
+db sales {start: 2026-12-01} | sort total
 ```
 
 - `:start` is a value to be given. No sample values are written into the SQL.
 - Inside `/* */` is ordinary ore. There is no second language to learn. Notes for people go after `--`.
-- The SQL between `{` and `}` is what the block answers. It can be many lines, and blocks can sit inside blocks.
+- The SQL between `{` and `}` is used only when the block runs.
 - `/* shops each(s) { */ or shop = :s /* } */` repeats the SQL for each item. An empty list stops here instead of leaving broken SQL.
 - To a database tool these are only comments, so the file is still plain SQL.
-- A piece of SQL inside a comment has to be written out as a `String`. A value from outside is refused there.
+- Sorting and further filtering are done after the SQL, with `|`. ore adds them to the query, so the database still does the work.
+- Keep the logic in SQL small. If a file fills up with comments, write two files.
 - `in (:ids)` takes a `List`. A `where`, `and`, or `or` left hanging is cleaned up.
 - Blocks work only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Anything more tangled than this belongs in ore, which can choose between two files.
