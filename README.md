@@ -268,12 +268,12 @@ db sales {start: 2026-12-01} | sort total
 
 - `:start` is a value to be given. No sample values are written into the SQL.
 - Inside `/* */` is ordinary ore. There is no second language to learn. Notes for people go after `--`.
-- The SQL between `{` and `}` is used only when the block runs.
+- The SQL between `{` and `}` is used only when the block runs. Blocks can sit inside blocks, and one left open is reported with the line it starts on.
 - `/* shops each(s) { */ or shop = :s /* } */` repeats the SQL for each item. An empty list stops here instead of leaving broken SQL.
 - To a database tool these are only comments, so the file is still plain SQL.
 - Sorting and further filtering are done after the SQL, with `|`. ore adds them to the query, so the database still does the work.
 - Keep the logic in SQL small. If a file fills up with comments, write two files.
-- `in (:ids)` takes a `List`. A `where`, `and`, or `or` left hanging is cleaned up.
+- `in (:ids)` takes a `List`. A `where`, `and`, or `or` left hanging is cleaned up, inside a subquery too.
 - Blocks work only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Anything more tangled than this belongs in ore, which can choose between two files.
 - Values are always sent apart from the SQL text, so input can never become SQL.
