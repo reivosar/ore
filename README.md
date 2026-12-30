@@ -46,7 +46,9 @@ big: files where size > 1 MB
 api open big
 ```
 
-Now the same list is answered over HTTP. There is no server to write.
+Now a browser or another program can ask for `/big`, and it gets the same list as JSON.
+
+ore answers these requests itself. You do not write a server, install one, or start one. `api open big` is all there is.
 
 ```mermaid
 flowchart LR
