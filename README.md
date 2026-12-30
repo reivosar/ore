@@ -54,6 +54,20 @@ This is the test for every feature.
 - One way to read each line: the writer, the reader, and the machine take the same meaning.
 - Syntax that needs a lecture does not get in.
 
+## Easy to test
+
+If something is hard to test, the language is wrong, not the person.
+
+- A test is a line and the answer it should give. Trying something at the prompt and testing it are the same act.
+- A line that gave the right answer can be kept as a test, as it is.
+- Tests come with the language. There is no framework to choose and nothing to set up.
+- Anything can be replaced by a stand-in that answers the same messages. No mocking tools are needed.
+- The clock, chance, files, and the network are objects too, so a test can stand in for them.
+- Tests never touch the real outside world unless told to.
+- Every test starts fresh. The order they run in does not matter.
+- When something changes, the tests it affects run at once.
+- A failure in real use can be replayed from the history and kept as a test.
+
 ## Everything is a message
 
 - Everything is an object: a number, a piece of text, a record, a file, a page, an API.
