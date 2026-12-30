@@ -20,6 +20,15 @@ A programming language where everything is a message.
 - Many objects work at once. One that is slow does not hold up the others.
 - A message is sent the same way whether the receiver is in the same program or on another machine.
 
+## Wrong programs do not start
+
+- Mistakes that can be found before running are found before running, all of them at once.
+- There is no null. "Nothing there" is an answer the sender has to handle.
+- A failure that can be expected is part of the answer, and ignoring it is a mistake. A failure nobody expected stops the object.
+- Every piece of state has exactly one owner: the object that holds it. Others get answers, never a way in.
+- Safe is the default. Anything unsafe has to be written out, where a reader can see it.
+- The safety of Rust, without its learning curve: people never write ownership or lifetimes.
+
 ## Let it fail
 
 - When something goes wrong, the object stops instead of carrying on with a broken state.
@@ -74,5 +83,6 @@ A programming language where everything is a message.
 
 - Smalltalk: everything is a message.
 - Erlang: objects live alone, and failure is expected.
+- Rust: mistakes are caught before running, and state has one owner.
 - The shell: type a line, get an answer.
 - Haskell: a name stands for an expression.
