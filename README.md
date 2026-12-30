@@ -101,6 +101,7 @@ A type exists only if it has operations of its own. If all it does is check a fo
 - A file is not a value. It lives somewhere and changes, so it is an object: read it, write it, move it, delete it.
 - A format is a rule on a `String`, not a type: `email String: only email`.
 - A unit is a way to write a `Number`, not a type: `1 MB` is `1000000`, and `10%` is `0.1`.
+- A capital letter means a type: `String`, `Money`. A small letter means a thing: `price`, `mail`, `order`.
 - A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
 - A value that does not fit its type is stopped before running. A value from outside is stopped at the door.
 - `0.1 + 0.2` is exactly `0.3`.
@@ -123,7 +124,7 @@ The word is `di`. An object uses it to say what it needs:
 ```
 order {
   di mail
-  place item: mail send item
+  place(item String): mail send item
 }
 ```
 
