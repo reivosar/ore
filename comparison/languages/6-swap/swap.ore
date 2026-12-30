@@ -12,9 +12,9 @@ fakemail {
   send(text String): "sent " + text
 }
 
-checkout {
+shop {
   @use(mail)
   place(item String): mail send item
 }
 
-checkout place "apple"
+shop place "apple"

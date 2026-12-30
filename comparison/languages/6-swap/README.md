@@ -1,6 +1,6 @@
 # 6. Replace mail in a test
 
-`checkout` sends mail. In use it gets the real one, and in a test it gets a stand-in. `checkout` itself does not change.
+`shop` sends mail. In use it gets the real one, and in a test it gets a stand-in. `shop` itself does not change.
 
 [All tasks](../README.md)
 
@@ -26,17 +26,17 @@ fakemail {
   send(text String): "sent " + text
 }
 
-checkout {
+shop {
   @use(mail)
   place(item String): mail send item
 }
 
-checkout place "apple"
+shop place "apple"
 ```
 
 - `@share(mail)` and `@use(mail)` are the only connection. Nobody writes the line that puts them together.
 - `@share(mail, test)` is chosen by itself while tests run.
-- The other five build `checkout` twice by hand, once with each mail. Real apps often add a library for that, such as Spring in Java.
+- The other five build `shop` twice by hand, once with each mail. Real apps often add a library for that, such as Spring in Java.
 
 ## To be fair
 
@@ -64,7 +64,7 @@ class FakeMail:
         return "sent " + text
 
 
-class Checkout:
+class Shop:
     def __init__(self, mail: Mail):
         self.mail = mail
 
@@ -72,8 +72,8 @@ class Checkout:
         return self.mail.send(item)
 
 
-print(Checkout(RealMail()).place("apple"))
-print(Checkout(FakeMail()).place("apple"))
+print(Shop(RealMail()).place("apple"))
+print(Shop(FakeMail()).place("apple"))
 ```
 
 ## Go
@@ -95,15 +95,15 @@ type FakeMail struct{}
 
 func (FakeMail) Send(text string) string { return "sent " + text }
 
-type Checkout struct {
+type Shop struct {
 	mail Mail
 }
 
-func (c Checkout) Place(item string) string { return c.mail.Send(item) }
+func (c Shop) Place(item string) string { return c.mail.Send(item) }
 
 func main() {
-	fmt.Println(Checkout{mail: RealMail{}}.Place("apple"))
-	fmt.Println(Checkout{mail: FakeMail{}}.Place("apple"))
+	fmt.Println(Shop{mail: RealMail{}}.Place("apple"))
+	fmt.Println(Shop{mail: FakeMail{}}.Place("apple"))
 }
 ```
 
@@ -130,19 +130,19 @@ impl Mail for FakeMail {
     }
 }
 
-struct Checkout<M: Mail> {
+struct Shop<M: Mail> {
     mail: M,
 }
 
-impl<M: Mail> Checkout<M> {
+impl<M: Mail> Shop<M> {
     fn place(&self, item: &str) -> String {
         self.mail.send(item)
     }
 }
 
 fn main() {
-    println!("{}", Checkout { mail: RealMail }.place("apple"));
-    println!("{}", Checkout { mail: FakeMail }.place("apple"));
+    println!("{}", Shop { mail: RealMail }.place("apple"));
+    println!("{}", Shop { mail: FakeMail }.place("apple"));
 }
 ```
 
@@ -165,12 +165,12 @@ defmodule FakeMail do
   def send(text), do: "sent " <> text
 end
 
-defmodule Checkout do
+defmodule Shop do
   def place(item, mail), do: mail.send(item)
 end
 
-IO.puts(Checkout.place("apple", RealMail))
-IO.puts(Checkout.place("apple", FakeMail))
+IO.puts(Shop.place("apple", RealMail))
+IO.puts(Shop.place("apple", FakeMail))
 ```
 
 ## Java
@@ -193,15 +193,15 @@ public class Swap {
         }
     }
 
-    record Checkout(Mail mail) {
+    record Shop(Mail mail) {
         String place(String item) {
             return mail.send(item);
         }
     }
 
     public static void main(String[] args) {
-        System.out.println(new Checkout(new RealMail()).place("apple"));
-        System.out.println(new Checkout(new FakeMail()).place("apple"));
+        System.out.println(new Shop(new RealMail()).place("apple"));
+        System.out.println(new Shop(new FakeMail()).place("apple"));
     }
 }
 ```

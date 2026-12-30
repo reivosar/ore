@@ -14,13 +14,13 @@ type FakeMail struct{}
 
 func (FakeMail) Send(text string) string { return "sent " + text }
 
-type Checkout struct {
+type Shop struct {
 	mail Mail
 }
 
-func (c Checkout) Place(item string) string { return c.mail.Send(item) }
+func (c Shop) Place(item string) string { return c.mail.Send(item) }
 
 func main() {
-	fmt.Println(Checkout{mail: RealMail{}}.Place("apple"))
-	fmt.Println(Checkout{mail: FakeMail{}}.Place("apple"))
+	fmt.Println(Shop{mail: RealMail{}}.Place("apple"))
+	fmt.Println(Shop{mail: FakeMail{}}.Place("apple"))
 }

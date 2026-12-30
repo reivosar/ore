@@ -151,7 +151,7 @@ card {
   pay(amount Number): ...
 }
 
-checkout {
+shop {
   place(order, method Payment): method pay (order price)
 }
 ```
@@ -166,24 +166,47 @@ Where a file is decides what it belongs to. There is no `package` line and no `i
 
 ```
 myapp/
+  index.ore      api open shop
   shop/
+    index.ore    the interface Shop, and shop
     order.ore
-    checkout.ore
     sales.sql
-  notice/
-    mail.ore
-    smtpmail.ore
+  mail/
+    index.ore    the interface Mail, and smtpmail
 ```
 
 Inside a folder, everything can be used by name. From outside, nothing in it can be seen, except through an interface.
 
+### index.ore is the entrance
+
+What a folder shows to the outside is written in its `index.ore`. This is `shop/index.ore`:
+
+```
+Shop {
+  place(order) String
+}
+
+@share
+shop {
+  @use(mail)
+  place(order): mail send (order name)
+}
+```
+
+- `@share` and the interfaces go in `index.ore`. Anywhere else, `@share` is reported before running.
+- The other files hold what stays inside, each named after what is in it, such as `order.ore`.
+- `ore myapp` runs `myapp/index.ore`, and keeps running while an API or a batch is open.
+- An app of one file is a folder with only an `index.ore`.
+
+### What can be seen
+
 - `@share(mail)` needs the interface `Mail`. Without it, nothing starts.
 - Outside, only what `Mail` lists can be used. Whatever else `smtpmail` can do stays hidden.
-- `api open` follows the same rule: `api open checkout` needs `Checkout`, and opens only what it lists. A single named line has nothing to hide, so it needs none.
-- A type that appears in an interface shows its attributes outside, and nothing more.
+- `api open` follows the same rule: `api open shop` needs `Shop`, and opens only what it lists. A single named line has nothing to hide, so it needs none.
+- A type that appears in an interface shows its attributes outside, and nothing more. The type itself can stay in its own file.
 - A table belongs to the folder that holds its type. No other folder can ever change it.
-- `@share(orders)` on the type `Order` lets other folders read the table `orders` in their SQL. The attributes of `Order` are its interface.
-- If two folders share the same name, it is reported before running. `@use(notice mail)` says which one.
+- `@share(orders)` on the type `Order`, written in `index.ore`, lets other folders read the table `orders` in their SQL. The attributes of `Order` are its interface.
+- If two folders share the same name, it is reported before running. `@use(backup mail)` takes the one in the folder `backup`.
 - ore can write the first draft of an interface from an object that already works.
 - A part made by someone else is one more folder, under the same rules.
 - An app in one folder needs an interface only to open an object with `api open`, or to use `@share`.
@@ -240,13 +263,13 @@ smtpmail {
 `@use` takes that name out of the container:
 
 ```
-checkout {
+shop {
   @use(mail)
   place(item String): mail send item
 }
 ```
 
-A stand-in marked `test` takes the same name during tests. `checkout` does not change:
+A stand-in marked `test` takes the same name during tests. `shop` does not change:
 
 ```
 @share(mail, test)
@@ -356,7 +379,7 @@ old: files where age > 30 days
 `@log` writes down every message that arrives:
 
 ```
-checkout {
+shop {
   @use(mail)
 
   @log
@@ -364,10 +387,10 @@ checkout {
 }
 ```
 
-`checkout place "apple"` leaves this line:
+`shop place "apple"` leaves this line:
 
 ```
-2026-12-31 10:15:02  checkout place "apple"  ->  "sent apple"  12ms
+2026-12-31 10:15:02  shop place "apple"  ->  "sent apple"  12ms
 ```
 
 - It records the time, the message, the answer, and how long it took. Nobody has to write the text.
@@ -457,8 +480,8 @@ A name decides what would otherwise be written down. If there is a type `Order`,
 | `sales.sql` | answers with a list of `Sale`, if there is such a type |
 | `member` as an attribute of `Order` | the column `member_id`, joined to the table `members` |
 | columns `id`, `created`, `updated` | filled in by ore |
-| `api open checkout` in the folder `shop` | `place` is at `/shop/checkout/place`: `GET` if it only reads, `POST` if it changes something |
-| `checkout.test.ore` | the tests of `checkout.ore`, found and run by themselves |
+| `api open shop` | `place` is at `/shop/place`: `GET` if it only reads, `POST` if it changes something |
+| `index.test.ore`, `order.test.ore` | the tests of `index.ore` and `order.ore`, found and run by themselves |
 
 An API answers a failure with the matching status:
 
@@ -474,7 +497,7 @@ An API answers a failure with the matching status:
 - Common irregular plurals such as `people` are known. For others, write the type.
 - An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
 - A name given to an answer is free. In `big: db orders where price > 1000`, the type comes from `db orders`, not from `big`.
-- Moving a file to another folder changes its URL.
+- Moving or renaming a folder changes its URL.
 - Anything can be asked what it is tied to: its table, its URL, and its tests.
 - What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.
 

@@ -15,14 +15,14 @@ public class Swap {
         }
     }
 
-    record Checkout(Mail mail) {
+    record Shop(Mail mail) {
         String place(String item) {
             return mail.send(item);
         }
     }
 
     public static void main(String[] args) {
-        System.out.println(new Checkout(new RealMail()).place("apple"));
-        System.out.println(new Checkout(new FakeMail()).place("apple"));
+        System.out.println(new Shop(new RealMail()).place("apple"));
+        System.out.println(new Shop(new FakeMail()).place("apple"));
     }
 }

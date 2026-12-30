@@ -14,9 +14,9 @@ defmodule FakeMail do
   def send(text), do: "sent " <> text
 end
 
-defmodule Checkout do
+defmodule Shop do
   def place(item, mail), do: mail.send(item)
 end
 
-IO.puts(Checkout.place("apple", RealMail))
-IO.puts(Checkout.place("apple", FakeMail))
+IO.puts(Shop.place("apple", RealMail))
+IO.puts(Shop.place("apple", FakeMail))

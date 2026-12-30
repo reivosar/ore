@@ -2,7 +2,36 @@
 
 **The ease of a shell, the safety of Rust, and everything an app needs, in one language.**
 
-> Status: design only. There is no implementation, and nothing below runs yet.
+## What it can and cannot do
+
+**Today it can do nothing.** ore is a design. There is no implementation, and no line on this page has ever run. The lists below are what it is designed for.
+
+| It is made to | How |
+|---|---|
+| Work with files and data at a prompt | type a line, see the answer |
+| Open an API | `api open shop` |
+| Read and write a database | `db orders where price > 1000`, or a `.sql` file |
+| Run a job every day | `@every(1 day)` |
+| Send mail, know who is logged in, show pages | built in |
+| Test without touching the real thing | a stand-in marked `test` |
+| Wait for several things at once | nothing to write |
+| Ask an AI, and be used by one | an AI is an object like any other |
+
+| It will not | Because |
+|---|---|
+| Run `ls`, `git`, or bash scripts | it is a new shell, not a new bash |
+| Keep a changing number in memory | only the database and files change |
+| Suit games, video, heavy calculation, or drivers | it gives up speed so that nobody has to think about memory |
+| Offer inheritance or `null` | interfaces and failures do that work |
+| Create or change tables by itself | that could lose data |
+| Run in a browser, on the JVM, or on Node.js | the first version runs only on its own |
+
+| Not decided yet |
+|---|
+| How to write pages, login, and tests |
+| How to get parts made by others, and how to fix their versions |
+| Whether libraries from other languages can be used |
+| How long to wait before giving up |
 
 ## Why ore
 
@@ -113,8 +142,9 @@ Once there is a type `Order`, these need no further explanation to ore:
 | `order` | one `Order` |
 | `orders` | a list of `Order` |
 | `db orders` | the table that holds them |
-| `shop/checkout.ore` | opened with `api open checkout`, its `place` is at `/shop/checkout/place` |
-| `shop/checkout.test.ore` | its tests |
+| `shop/index.ore` | what the folder `shop` shows to the outside |
+| `/shop/place` | where `place` of `shop` is, after `api open shop` |
+| `shop/index.test.ore` | the tests of `shop/index.ore` |
 
 A type is written only when the name does not say it, such as `price Number`. What could lose data or open a door is never decided by a name.
 
@@ -153,7 +183,7 @@ What one operation changes in the database happens as a whole, or not at all. If
 
 ## Build an app from parts
 
-`checkout` needs to send mail. It says so with `@use`, and whatever is marked `@share` with the same name is handed to it:
+`shop` needs to send mail. It says so with `@use`, and whatever is marked `@share` with the same name is handed to it:
 
 ```
 Mail {
@@ -165,7 +195,7 @@ smtpmail {
   send(text String): ...
 }
 
-checkout {
+shop {
   @use(mail)
   place(item String): mail send item
 }
@@ -173,7 +203,7 @@ checkout {
 
 `Mail` has no bodies, only what can be asked. That makes it an interface.
 
-In a test, a stand-in takes the place of the real one, and `checkout` does not change:
+In a test, a stand-in takes the place of the real one, and `shop` does not change:
 
 ```
 @share(mail, test)
@@ -184,16 +214,29 @@ fakemail {
 
 ## A folder is a wall, an interface is the door
 
-Put the files in folders, and each folder is closed. Nothing inside can be seen from outside, except what an interface lists.
+Put the files in folders, and each folder is closed. What it shows to the outside is written in its `index.ore`. Everything else stays inside.
+
+```
+myapp/
+  index.ore      api open shop
+  shop/
+    index.ore    the interface Shop, and shop
+    order.ore
+    sales.sql
+  mail/
+    index.ore    the interface Mail, and smtpmail
+```
+
+To see what a folder offers, read one file. To run the app, name its folder: `ore myapp` starts from `myapp/index.ore`.
 
 ```mermaid
 flowchart LR
-  subgraph shop["shop/"]
-    C["checkout"]
-    X["everything else<br/>not seen from outside"]
+  subgraph F1["shop/"]
+    C["shop"]
+    X["order.ore, sales.sql<br/>not seen from outside"]
   end
   I{{"Mail<br/>send(text String) String"}}
-  subgraph notice["notice/"]
+  subgraph F2["mail/"]
     S["smtpmail"]
     Z["everything else<br/>not seen from outside"]
   end

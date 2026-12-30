@@ -15,7 +15,7 @@ class FakeMail:
         return "sent " + text
 
 
-class Checkout:
+class Shop:
     def __init__(self, mail: Mail):
         self.mail = mail
 
@@ -23,5 +23,5 @@ class Checkout:
         return self.mail.send(item)
 
 
-print(Checkout(RealMail()).place("apple"))
-print(Checkout(FakeMail()).place("apple"))
+print(Shop(RealMail()).place("apple"))
+print(Shop(FakeMail()).place("apple"))

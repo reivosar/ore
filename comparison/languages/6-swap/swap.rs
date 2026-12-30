@@ -18,17 +18,17 @@ impl Mail for FakeMail {
     }
 }
 
-struct Checkout<M: Mail> {
+struct Shop<M: Mail> {
     mail: M,
 }
 
-impl<M: Mail> Checkout<M> {
+impl<M: Mail> Shop<M> {
     fn place(&self, item: &str) -> String {
         self.mail.send(item)
     }
 }
 
 fn main() {
-    println!("{}", Checkout { mail: RealMail }.place("apple"));
-    println!("{}", Checkout { mail: FakeMail }.place("apple"));
+    println!("{}", Shop { mail: RealMail }.place("apple"));
+    println!("{}", Shop { mail: FakeMail }.place("apple"));
 }
