@@ -1,10 +1,32 @@
 # ore
 
-A shell, extended until you can build apps in it.
+**The ease of a shell, the safety of Rust, and everything an app needs, in one language.**
 
 > Status: design only. There is no implementation, and nothing below runs yet.
 
-You type a line and see the answer, as in any shell. The same line can then become an API, a nightly batch, or part of an app, without being rewritten. The aim is that a beginner can write something on the first day, and still not run into a wall later.
+## Why ore
+
+The shell is the simplest way to tell a computer what to do. Type a line, and the answer comes back. Nothing to set up, nothing to declare.
+
+But a shell line does not grow. Its answers are text that has to be cut apart, its mistakes are easy to miss, and it has nothing to build an app with. So when a line turns out to be useful, it is thrown away and written again in another language, with a server, a framework, and settings around it. Listing the large files in a folder takes 4 lines of Python. Opening that same list as an API takes [17](comparison/languages/README.md). The work did not change. Only what surrounds it did.
+
+The ideas for building safely are already there, but each asks a lot before it gives anything back. Rust catches mistakes before a program runs, and first asks you to learn ownership. Erlang keeps one failure from bringing down the rest, and is hard to write for most newcomers.
+
+ore began with one question:
+
+> Can a language stay simple enough to write on the first day, and still do more and more?
+
+Its answer is to start from the shell and take the hard parts away, instead of explaining them:
+
+| What is hard elsewhere | What ore does |
+|---|---|
+| Rewriting a script as an app | the same line becomes an API, a batch, or a test |
+| Ownership and locks | values never change, so there is nothing to guard |
+| Handling every failure | a failure goes to the sender by itself |
+| Frameworks and settings | what an app needs is built in, and names do the work of settings |
+| Keeping a growing app in order | a folder is closed, and opens only through an interface |
+
+A beginner should not have to know that any of this is there. It should be there when they need it.
 
 - [Every rule, in words](docs/spec.md)
 - [The same tasks in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
