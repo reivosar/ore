@@ -2,82 +2,44 @@
 
 **The ease of a shell, the safety of Rust, and everything an app needs, in one language.**
 
-## What it can and cannot do
+## Why ore exists
 
-**Today it can do nothing.** ore is a design. There is no implementation, and no line on this page has ever run. The lists below are what it is designed for.
+The shell is the simplest way to tell a computer what to do. You type a line, and the answer comes back. There is nothing to set up and nothing to declare. Anyone can do something useful with it on the first day.
 
-| It is made to | How |
-|---|---|
-| Work with files and data at a prompt | type a line, see the answer |
-| Open an API | `api open shop` |
-| Read and write a database | `db orders where price > 1000`, or a `.sql` file |
-| Run a job every day | `@every(1 day)` |
-| Send mail, know who is logged in, show pages | built in |
-| Test without touching the real thing | a stand-in marked `test` |
-| Wait for several things at once | nothing to write |
-| Ask an AI, and be used by one | an AI is an object like any other |
+But a shell line does not grow. Say you wrote one that lists the large files in a folder, and a colleague wants to see that list in a browser. The line is no help any more. You open another language, choose a framework, write a server, and write the same work again inside it. In Python, listing the files takes 4 lines, and opening that list as an API takes [17](comparison/languages/README.md). The work did not change. Only what surrounds it did.
 
-| It will not | Because |
-|---|---|
-| Run `ls`, `git`, or bash scripts | it is a new shell, not a new bash |
-| Keep a changing number in memory | only the database and files change |
-| Suit games, video, heavy calculation, or drivers | it gives up speed so that nobody has to think about memory |
-| Offer inheritance or `null` | interfaces and failures do that work |
-| Create or change tables by itself | that could lose data |
-| Run in a browser, on the JVM, or on Node.js | the first version runs only on its own |
+You could start in a stronger language instead. Then the weight comes first. Rust catches mistakes before a program runs, but asks you to learn ownership before you have made anything. Erlang keeps one failure from bringing down the rest, but few people find it easy to write. Java can hold a large app together, but even a small one starts with a lot of words.
 
-| Not decided yet |
-|---|
-| How to write pages, login, and tests |
-| How to get parts made by others, and how to fix their versions |
-| Whether libraries from other languages can be used |
-| How long to wait before giving up |
-
-## Why ore
-
-The shell is the simplest way to tell a computer what to do. Type a line, and the answer comes back. Nothing to set up, nothing to declare.
-
-But a shell line does not grow. Its answers are text that has to be cut apart, its mistakes are easy to miss, and it has nothing to build an app with. So when a line turns out to be useful, it is thrown away and written again in another language, with a server, a framework, and settings around it. Listing the large files in a folder takes 4 lines of Python. Opening that same list as an API takes [17](comparison/languages/README.md). The work did not change. Only what surrounds it did.
-
-The ideas for building safely are already there, but each asks a lot before it gives anything back. Rust catches mistakes before a program runs, and first asks you to learn ownership. Erlang keeps one failure from bringing down the rest, and is hard to write for most newcomers.
-
-ore began with one question:
+So there is a gap. What is easy to start does not grow, and what grows is not easy to start. ore began with one question:
 
 > Can a language stay simple enough to write on the first day, and still do more and more?
 
-Its answer is to start from the shell and take the hard parts away, instead of explaining them:
+ore tries to answer yes, by taking the hard parts away instead of explaining them. Taking something away always costs something. The rest of this page goes through five ideas, one at a time: what we thought, what ore has because of it, and what it cannot do because of it.
 
-| What is hard elsewhere | What ore does |
-|---|---|
-| Rewriting a script as an app | the same line becomes an API, a batch, or a test |
-| Ownership and locks | values never change, so there is nothing to guard |
-| Handling every failure | a failure goes to the sender by itself |
-| Frameworks and settings | what an app needs is built in, and names do the work of settings |
-| Keeping a growing app in order | a folder is closed, and opens only through an interface |
+One thing first. **ore is a design. There is no implementation, and none of the code below has ever run.**
 
-A beginner should not have to know that any of this is there. It should be there when they need it.
+## 1. Start from the shell
 
-- [Every rule, in words](docs/spec.md)
-- [The same tasks in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
-
-## Start with one line
+If the shell is the easiest place to start, a new language should start there too, and the first line you write should never have to be thrown away.
 
 ```
 files where size > 1 MB
 ```
 
-This lists the files over 1 MB. It reads from left to right: `files` is an object, and `where size > 1 MB` is a message sent to it.
+This lists the files over 1 MB. `files` is an object, and `where size > 1 MB` is a message sent to it. That is the whole grammar: send a message to an object, get an answer. The answer is an object as well, so it can take the next message.
 
-Put a name in front, and the line can be used again:
+```
+files where size > 1 MB | sort size
+```
+
+Now back to the colleague with the browser. Give the line a name, and open it:
 
 ```
 big: files where size > 1 MB
 api open big
 ```
 
-Now a browser or another program can ask for `/big`, and it gets the same list as JSON.
-
-ore answers these requests itself. You do not write a server, install one, or start one. `api open big` is all there is.
+Anyone who asks for `/big` gets the list as JSON. ore answers the request itself, so there is no server to write, install, or start. The first line is still there, exactly as it was typed. The same line can also run every night, or be kept as a test.
 
 ```mermaid
 flowchart LR
@@ -87,87 +49,46 @@ flowchart LR
   B -->|"keep the answer"| E["a test"]
 ```
 
-## Everything is a message
+It also does not matter who sends the message. A person at the prompt, a button on a page, a request over HTTP, and an AI all send the same one. An object can say what it understands, so an AI can use an ore program without anything extra being written for it.
 
-There is only one thing to learn: send a message to an object, and get an answer. The answer is an object too, so it can take the next message after `|`.
+**What this costs.** For a line to grow like this, its answers have to be objects, not text. The commands you know answer in text, so ore leaves them out. `ls` and `git` do not run in it, and neither do bash scripts. ore is a new shell, not a better bash.
 
-```
-db orders where price > 1000 | sort price
-```
+## 2. Let nothing change
 
-| Part | What it is |
-|---|---|
-| `db` | the database |
-| `orders` | the table `orders` in it |
-| `where price > 1000` | only the orders over 1000 |
-| `\| sort price` | sort that answer by price |
+Much of what makes programming hard comes from values that change. Someone else changed it. Two threads changed it at once. Rust answers with ownership, and other languages answer with locks. Both work, and both have to be learned.
 
-Choosing and repeating are messages as well:
-
-```
-vip then { 100 } else { 10 }
-[1, 2, 3] each(n) { n * 2 }
-```
-
-## Make your own type
-
-```
-Order {
-  name String
-  price Number
-
-  taxed: price * 1.1
-  discount(rate Number): price * (1 - rate)
-}
-
-apple: Order(name: "apple", price: 1200)
-```
-
-A line without `:` is something the order has. A line with `:` is something it can do.
-
-| Line | Answer |
-|---|---|
-| `apple price` | 1200 |
-| `apple taxed` | 1320 |
-| `apple discount 10%` | 1080 |
-
-A capital letter means a type, and a small letter means a thing.
-
-## Names do the work of settings
-
-Once there is a type `Order`, these need no further explanation to ore:
-
-| Name | Meaning |
-|---|---|
-| `order` | one `Order` |
-| `orders` | a list of `Order` |
-| `db orders` | the table that holds them |
-| `shop/index.ore` | what the folder `shop` shows to the outside |
-| `/shop/place` | where `place` of `shop` is, after `api open shop` |
-| `shop/index.test.ore` | the tests of `shop/index.ore` |
-
-A type is written only when the name does not say it, such as `price Number`. What could lose data or open a door is never decided by a name.
-
-## Only the database and files change
-
-A name is given once and never changes. So nobody can change a value behind your back, and values can be shared freely.
+We thought there was a shorter way. If a value can never change, there is nothing to guard. So in ore a name is given once, and it stays that way. Only the database and files change, because changing is what they are for.
 
 ```
 order: db orders find id
 paid: db orders update id {status: "paid"}
 ```
 
-After these two lines, the order in the database is paid. `paid` is the new order. `order` is still what it was when it was read.
+After these two lines, the order in the database is paid, and `paid` is that new order. `order` is still what it was when it was read. Nobody can change it behind your back.
 
-## When something goes wrong
+Something else comes for free. Lines that only read cannot get in each other's way, so ore runs them at the same time:
 
-A failure is an answer like any other. Handle it with `else` where you know what to do:
+```
+user User: "https://example.com/user" fetch
+orders [Order]: "https://example.com/orders" fetch
+page show [user, orders]
+```
+
+The first two run together, and the third waits for both. There is no `await` to write. Lines that change something keep the order they are written in.
+
+**What this costs.** You cannot keep a counter in memory and add to it. A number that changes has to live in the database. Making new values instead of changing old ones is also slower. ore is the wrong choice for games, video, or heavy calculation.
+
+## 3. Let failure travel by itself
+
+Every program has to deal with things going wrong, and there are two usual ways. Either you check after every step, and the work disappears among the checks. Or you check nothing, and find out when it breaks.
+
+But most code cannot do anything about a failure. Only one place knows what to do, and only that place should have to say it:
 
 ```
 db orders find id | else(e) { "not found" }
 ```
 
-Leave `else` out, and the failure goes to whoever sent the message. It is never lost, and there is no `null`.
+Everywhere else, nothing is written, and the failure goes to whoever sent the message. If nobody handles it, it is shown at the prompt, or the API answers 404. It is never lost. "Nothing there" is a failure like any other, so ore has no `null`.
 
 ```mermaid
 flowchart LR
@@ -179,11 +100,70 @@ flowchart LR
   S --> A["returned by the API: 404"]
 ```
 
-What one operation changes in the database happens as a whole, or not at all. If adding the order fails, the stock is put back, and no mail goes out.
+A failure halfway through must not leave a mess either. What one operation changes in the database happens as a whole, or not at all. If the order cannot be saved, the stock is put back.
 
-## Build an app from parts
+**What this costs.** You cannot tell from the code alone which lines can fail. ore knows, and you can ask it, but Go and Rust show it on the page. And what has left for the outside world cannot be taken back. That is why mail goes out last, after everything else has gone well.
 
-`shop` needs to send mail. It says so with `@use`, and whatever is marked `@share` with the same name is handed to it:
+## 4. Bring what every app needs
+
+Most apps need the same things: a database, an API, input checking, a nightly job, logs, tests. In most languages you choose a library for each one, and then write settings to join them together. None of that is the app you wanted to make.
+
+So ore brings them with it. And to keep settings from coming back in another form, it lets names do that work. Write a type:
+
+```
+Order {
+  name String
+  price Number
+
+  taxed: price * 1.1
+}
+```
+
+A line without `:` is something an order has. A line with `:` is something it can do. From the name `Order` alone, ore knows that `order` is one of them, that `orders` is a list of them, and that `db orders` is the table that holds them:
+
+```
+db orders where price > 1000 | sort price
+```
+
+When one line is not enough, write SQL in a file such as `sales.sql`. Whatever depends on the caller goes in comments, and what is in the comments is ordinary ore:
+
+```sql
+select name, sum(price) as total
+from orders
+where created >= /* start */
+  and shop in /* shops */
+  /* area given then { */ and area = /* area */ /* } */
+group by name
+```
+
+```
+db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
+```
+
+`area` was not given here, so its condition is left out.
+
+What is not the work itself, but an instruction about how to treat it, is written with `@`. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
+
+**What this costs.** A convention is not written in the code, so you have to know it, or ask ore. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`. And what ore does not bring, you cannot add yet. Whether it can use libraries from other languages is not decided.
+
+## 5. Keep it from falling apart
+
+Easy languages tend to fail late. The first hundred lines are pleasant, and then everything touches everything, and nobody dares to change it. A language that promises to grow has to have an answer to that.
+
+In ore the answer is the folder. A folder is closed. Nothing in it can be seen from outside, except what its `index.ore` shows.
+
+```
+myapp/
+  index.ore      api open shop
+  shop/
+    index.ore    what shop shows to the outside
+    order.ore
+    sales.sql
+  mail/
+    index.ore    what mail shows to the outside
+```
+
+What it shows is an interface: a list of what can be asked, with nothing about how it is done. This is `mail/index.ore`:
 
 ```
 Mail {
@@ -194,40 +174,16 @@ Mail {
 smtpmail {
   send(text String): ...
 }
+```
 
+`@share` hands `smtpmail` to the others under the name `mail`. The shop asks for that name with `@use`, and never learns what is behind it:
+
+```
 shop {
   @use(mail)
-  place(item String): mail send item
+  place(order): mail send (order name)
 }
 ```
-
-`Mail` has no bodies, only what can be asked. That makes it an interface.
-
-In a test, a stand-in takes the place of the real one, and `shop` does not change:
-
-```
-@share(mail, test)
-fakemail {
-  send(text String): "sent " + text
-}
-```
-
-## A folder is a wall, an interface is the door
-
-Put the files in folders, and each folder is closed. What it shows to the outside is written in its `index.ore`. Everything else stays inside.
-
-```
-myapp/
-  index.ore      api open shop
-  shop/
-    index.ore    the interface Shop, and shop
-    order.ore
-    sales.sql
-  mail/
-    index.ore    the interface Mail, and smtpmail
-```
-
-To see what a folder offers, read one file. To run the app, name its folder: `ore myapp` starts from `myapp/index.ore`.
 
 ```mermaid
 flowchart LR
@@ -244,59 +200,33 @@ flowchart LR
   S -->|"@share(mail)"| I
 ```
 
-So the inside of a folder can be rewritten freely. As long as the interface stays the same, nothing outside breaks. Tables belong to a folder too, and no other folder can change them.
-
-## Waiting takes care of itself
+So the inside of `mail/` can be rewritten from top to bottom, and the shop will not notice. Testing becomes easy for the same reason. Put a stand-in behind the same name, and no mail is sent:
 
 ```
-user User: "https://example.com/user" fetch
-orders [Order]: "https://example.com/orders" fetch
-page show [user, orders]
+@share(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
 ```
 
-The first two lines only read, so they run at the same time. The third needs both answers, so it waits. There is no `await`. Lines that change something always run in the order they are written.
+When it is time to run the whole thing, name the folder: `ore myapp`.
 
-## SQL, when a line is not enough
+**What this costs.** An interface is something more to write, even when there is only one thing behind it. That is why an app in a single folder needs one only when it opens an object as an API, or shares it. There is also no inheritance. Things that can be asked the same way can be used the same way, and that has to be enough.
 
-Write it in a file such as `sales.sql`. The logic goes in comments, and it is ordinary ore:
+## Where it stands
 
-```sql
-select name, sum(price) as total
-from orders
-where created >= /* start */
-  and shop in /* shops */
-  /* area given then { */ and area = /* area */ /* } */
-group by name
-```
+Nothing runs yet. Some of the harder questions are still open, too:
 
-```
-db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
-```
+- how to write pages, login, and tests
+- how to get parts made by others, and how to fix their versions
+- whether libraries from other languages can be used
+- how long to wait for an answer before giving up
 
-`area` was not given, so its condition is left out. Values are sent apart from the SQL, so input can never become SQL.
+When it does run, ore will be one executable file, with nothing else to install. It will not run in a browser, on the JVM, or on Node.js, at least not at first.
 
-## The five marks
+None of the ideas here are new. The line at a prompt comes from the shell, and messages come from Smalltalk. Expecting failure comes from Erlang, catching mistakes before running from Rust, and names that stand for expressions from Haskell. What ore wants to find out is whether they can all be there without a beginner having to notice.
 
-`@` is an instruction to ore. Everything without it is a message.
+## Read more
 
-| Mark | Meaning |
-|---|---|
-| `@share(mail)` | others can use this as `mail` |
-| `@use(mail)` | use what is shared as `mail` |
-| `@log` | write down each message, its answer, and how long it took |
-| `@async` | do not wait for this |
-| `@every(1 day)` | run this every day |
-
-## What comes with it
-
-APIs, pages, a database, input checking, batches, login, mail, settings and secrets, logs, and tests. ore is one executable file, and nothing else has to be installed.
-
-## Where the ideas come from
-
-| From | Idea |
-|---|---|
-| Shell | type a line, get an answer. This is the root |
-| Smalltalk | everything is a message |
-| Erlang | failure is expected, and stays where it happened |
-| Rust | mistakes are caught before running |
-| Haskell | a name stands for an expression |
+- [Every rule, in words](docs/spec.md)
+- [Eight small tasks in ore, Python, Go, Rust, Elixir, and Java](comparison/languages/README.md), including where the others are better
