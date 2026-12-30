@@ -208,7 +208,7 @@ shop {
 - `@share(orders)` on the type `Order`, written in `index.ore`, lets other folders read the table `orders` in their SQL. The attributes of `Order` are its interface.
 - If two folders share the same name, it is reported before running. `@use(backup mail)` takes the one in the folder `backup`.
 - ore can write the first draft of an interface from an object that already works.
-- A part made by someone else is one more folder, under the same rules.
+- A folder made by someone else can be copied in. It is then yours, under the same rules. ore never fetches one.
 - An app in one folder needs an interface only to open an object with `api open`, or to use `@share`.
 
 ## Every object lives alone
@@ -372,7 +372,17 @@ old: files where age > 30 days
 - A batch does not start again while the last run is still going.
 - A batch that fails is reported, and it knows which items were already done.
 - These parts follow the same rules as everything else: they are objects, they take messages, and a test can replace them.
-- What only some apps need stays out, and is added with `@share`.
+- What only some apps need stays out, is written in ore, and is added with `@share`.
+
+### Nothing else is needed
+
+An app is ore and its own files. This is a rule, not a convenience: whoever runs an app should be able to know, and control, everything in it.
+
+- Nothing is downloaded to build an app or to run it. There is no package manager.
+- Libraries from other languages cannot be used.
+- What ore itself is made of, such as SQLite, is kept to a few parts. They are inside the one file, and ore can be asked for their names and versions.
+- A hole in any of them is fixed by a new version of ore, so there is one thing to update.
+- A new part goes into ore only when most apps need it.
 
 ## Logs with one mark
 

@@ -10,11 +10,19 @@ But a shell line does not grow. Say you wrote one that lists the large files in 
 
 You could start in a stronger language instead. Then the weight comes first. Rust catches mistakes before a program runs, but asks you to learn ownership before you have made anything. Erlang keeps one failure from bringing down the rest, but few people find it easy to write. Java can hold a large app together, but even a small one starts with a lot of words.
 
-So there is a gap. What is easy to start does not grow, and what grows is not easy to start. ore began with one question:
+So there is a gap. What is easy to start does not grow, and what grows is not easy to start.
+
+There is a second problem, and it is harder to see. Look at what that framework brought with it. Installing Express, a small web framework for JavaScript, brings 67 other packages. Almost nobody reads them. They were written by people you do not know, any one of them can have a hole, and when a hole is found, you wait for someone else to close it. You are responsible for the app, but most of the code in it is not under your control.
+
+We came to think that this has to be turned around. Whoever runs an app should be able to control all of it. For that, there has to be a language that needs nothing but itself.
+
+So ore began with two questions:
 
 > Can a language stay simple enough to write on the first day, and still do more and more?
+>
+> And can it do that without depending on anything else?
 
-ore tries to answer yes, by taking the hard parts away instead of explaining them. Taking something away always costs something. The rest of this page goes through five ideas, one at a time: what we thought, what ore has because of it, and what it cannot do because of it.
+ore tries to answer yes to both, by taking the hard parts away instead of explaining them, and by bringing what is needed instead of fetching it. Taking something away always costs something. The rest of this page goes through five ideas, one at a time: what we thought, what ore has because of it, and what it cannot do because of it.
 
 One thing first. **ore is a design. There is no implementation, and none of the code below has ever run.**
 
@@ -104,11 +112,13 @@ A failure halfway through must not leave a mess either. What one operation chang
 
 **What this costs.** You cannot tell from the code alone which lines can fail. ore knows, and you can ask it, but Go and Rust show it on the page. And what has left for the outside world cannot be taken back. That is why mail goes out last, after everything else has gone well.
 
-## 4. Bring what every app needs
+## 4. Bring what every app needs, and need nothing else
 
-Most apps need the same things: a database, an API, input checking, a nightly job, logs, tests. In most languages you choose a library for each one, and then write settings to join them together. None of that is the app you wanted to make.
+Most apps need the same things: a database, an API, input checking, a nightly job, logs, tests. In most languages you choose a library for each one, and each of those brings its own. Then you write settings to join them together, and keep watching all of them for holes. None of that is the app you wanted to make.
 
-So ore brings them with it. And to keep settings from coming back in another form, it lets names do that work. Write a type:
+An app in ore is ore and your own files. There is nothing to download, no package manager, and no list of versions to keep up with. When a hole is found, there is one thing to update.
+
+For that to work, ore has to bring everything itself. And to keep settings from coming back in another form, it lets names do that work. Write a type:
 
 ```
 Order {
@@ -144,7 +154,9 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 What is not the work itself, but an instruction about how to treat it, is written with `@`. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
 
-**What this costs.** A convention is not written in the code, so you have to know it, or ask ore. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`. And what ore does not bring, you cannot add yet. Whether it can use libraries from other languages is not decided.
+**What this costs.** A convention is not written in the code, so you have to know it, or ask ore. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`.
+
+Needing nothing else costs more. Libraries from other languages cannot be used, however good they are. What ore does not bring, you write yourself. ore is not made of nothing, either: SQLite, for one, is inside it. Such parts have to stay few, and ore has to say which they are. And a hole in any of them is ore's to close. There is nobody else to wait for, and nobody else to blame.
 
 ## 5. Keep it from falling apart
 
@@ -218,13 +230,11 @@ When it is time to run the whole thing, name the folder: `ore myapp`.
 Nothing runs yet. Some of the harder questions are still open, too:
 
 - how to write pages, login, and tests
-- how to get parts made by others, and how to fix their versions
-- whether libraries from other languages can be used
 - how long to wait for an answer before giving up
 
 When it does run, ore will be one executable file, with nothing else to install. It will not run in a browser, on the JVM, or on Node.js, at least not at first.
 
-None of the ideas here are new. The line at a prompt comes from the shell, and messages come from Smalltalk. Expecting failure comes from Erlang, catching mistakes before running from Rust, and names that stand for expressions from Haskell. What ore wants to find out is whether they can all be there without a beginner having to notice.
+None of the ideas here are new. The line at a prompt comes from the shell, and messages come from Smalltalk. Expecting failure comes from Erlang, catching mistakes before running from Rust, and names that stand for expressions from Haskell. What ore wants to find out is whether they can all be there in one place, with nothing else to install, and without a beginner having to notice.
 
 ## Read more
 
