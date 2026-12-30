@@ -44,7 +44,10 @@ This is the root. Everything below exists to serve it.
 
 ore aims for the safety of Rust and takes the work out of it.
 
-- Borrowing and lifetimes are never written. Objects share nothing, so there is nothing to borrow.
+- Values never change. Changing something makes a new value, and the old one stays as it was.
+- So ownership of values is not a question. Anyone can hold a value, because no one can alter it.
+- Only an object can move from one state to the next, and only by answering a message sent to it.
+- Borrowing and lifetimes are never written. There is nothing to protect.
 - Sharing state needs no locks. Ask the object that owns it.
 - Waiting needs no special marks. Code that waits reads the same as code that does not.
 - Text is one type, and so is a number, until there is a reason to care.
