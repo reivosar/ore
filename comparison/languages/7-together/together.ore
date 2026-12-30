@@ -1,0 +1,11 @@
+stock {
+  @use(clock)
+  count(item String): {
+    clock wait 200 ms
+    3
+  }
+}
+
+apples: stock count "apple"
+pears: stock count "pear"
+apples + pears

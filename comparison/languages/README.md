@@ -1,135 +1,60 @@
 # The same thing in six languages
 
-**The ore code is a draft. There is no implementation, so it has never been run.** The other five were run and gave the same answers.
+Eight small tasks, each written in ore, Python, Go, Rust, Elixir, and Java. Each task has its own page with all the code.
+
+**The ore code is a draft. There is no implementation, so it has never been run, and its counts are only as good as the draft.** The other five were run and gave the same answers.
 
 ## Lines
 
-| | ore | Python | Go | Rust | Elixir | Java |
+| Task | ore | Python | Go | Rust | Elixir | Java |
 |---|---|---|---|---|---|---|
-| 1. List the files over 1 MB | 1 | 4 | 21 | 16 | 7 | 13 |
-| 2. Open that list as an API | 2 | 17 | 36 | 28 | 22 | 27 |
-| 3. Keep a number that many can add to safely | - | 12 | 10 | 9 | 6 | 8 |
+| [1. List the files over 1 MB](1-list/README.md) | 1 | 4 | 21 | 16 | 7 | 13 |
+| [2. Open that list as an API](2-api/README.md) | 2 | 17 | 36 | 28 | 22 | 27 |
+| [3. Keep a number that many can add to safely](3-state/README.md) | - | 12 | 10 | 9 | 6 | 8 |
+| [4. A type with operations](4-type/README.md) | 10 | 13 | 18 | 19 | 14 | 16 |
+| [5. Something is not there](5-failure/README.md) | 6 | 8 | 31 | 14 | 14 | 13 |
+| [6. Replace mail in a test](6-swap/README.md) | 16 | 16 | 17 | 27 | 18 | 24 |
+| [7. Do two slow things at once](7-together/README.md) | 10 | 8 | 16 | 11 | 9 | 14 |
+| [8. Delete old files every day](8-batch/README.md) | 2 | 8 | 33 | 22 | 12 | 16 |
 
 ## Words and symbols
 
-| | ore | Python | Go | Rust | Elixir | Java |
+| Task | ore | Python | Go | Rust | Elixir | Java |
 |---|---|---|---|---|---|---|
-| 1. List the files over 1 MB | 5 | 44 | 110 | 131 | 60 | 123 |
-| 2. Open that list as an API | 10 | 140 | 235 | 263 | 154 | 253 |
-| 3. Keep a number that many can add to safely | - | 71 | 46 | 88 | 65 | 64 |
+| [1. List the files over 1 MB](1-list/README.md) | 5 | 44 | 110 | 131 | 60 | 123 |
+| [2. Open that list as an API](2-api/README.md) | 10 | 140 | 235 | 263 | 154 | 253 |
+| [3. Keep a number that many can add to safely](3-state/README.md) | - | 71 | 46 | 88 | 65 | 64 |
+| [4. A type with operations](4-type/README.md) | 49 | 89 | 109 | 137 | 115 | 113 |
+| [5. Something is not there](5-failure/README.md) | 50 | 61 | 176 | 140 | 113 | 144 |
+| [6. Replace mail in a test](6-swap/README.md) | 71 | 142 | 138 | 190 | 122 | 144 |
+| [7. Do two slow things at once](7-together/README.md) | 38 | 63 | 100 | 114 | 74 | 119 |
+| [8. Delete old files every day](8-batch/README.md) | 16 | 66 | 168 | 175 | 101 | 122 |
 
-From the first task to the second, ore keeps the same line, gives it a name, and opens it. The others need a server around it.
-ore has no answer to the third task. In ore only the database and files can change, so there is no number kept in memory.
+Empty lines are not counted. A word, a number, or a single symbol counts as one.
 
-## 1. List the files over 1 MB
+## What has to be written
 
-### ore (draft)
+| To do this | ore | Python | Go | Rust | Elixir | Java |
+|---|---|---|---|---|---|---|
+| Pass a failure on | nothing | nothing, and nothing shows it | `if err != nil` | `?` | `with` | `Optional`, or an exception |
+| Do two things at once | nothing | `async`, `await`, `gather` | `go` and a channel | `thread::spawn` and `join` | `Task.async` and `Task.await` | an executor and `get` |
+| Say what a stand-in must do | an interface | nothing, or a `Protocol` | an `interface` | a `trait` and `impl` | a `@callback` and `@behaviour` | an `interface` and `implements` |
+| Put the parts together | nothing | by hand | by hand | by hand | by hand | by hand, or a library |
+| Stop a value from changing | nothing | `frozen=True` | not possible for fields | nothing | nothing | `record`, `final` |
+| Open it as an API | `api open` | a server and a route | a server and a route | a library and a route | a library and a route | a server and a route |
 
-```
-files where size > 1000000
-```
+## ore and Python, side by side
 
-### Python
+### Open that list as an API
 
-```python
-from pathlib import Path
-
-for file in sorted(Path(".").iterdir()):
-    if file.is_file() and file.stat().st_size > 1_000_000:
-        print(file.name)
-```
-
-### Go
-
-```go
-package main
-
-import (
-	"fmt"
-	"log"
-	"os"
-)
-
-func main() {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		log.Fatal(err)
-	}
-	for _, entry := range entries {
-		info, err := entry.Info()
-		if err != nil {
-			log.Fatal(err)
-		}
-		if info.Mode().IsRegular() && info.Size() > 1_000_000 {
-			fmt.Println(info.Name())
-		}
-	}
-}
-```
-
-### Rust
-
-```rust
-use std::{fs, io};
-
-fn main() -> io::Result<()> {
-    let mut names = Vec::new();
-    for entry in fs::read_dir(".")? {
-        let entry = entry?;
-        let info = entry.metadata()?;
-        if info.is_file() && info.len() > 1_000_000 {
-            names.push(entry.file_name().to_string_lossy().into_owned());
-        }
-    }
-    names.sort();
-    for name in names {
-        println!("{name}");
-    }
-    Ok(())
-}
-```
-
-### Elixir
-
-```elixir
-File.ls!()
-|> Enum.filter(fn name ->
-  info = File.stat!(name)
-  info.type == :regular and info.size > 1_000_000
-end)
-|> Enum.sort()
-|> Enum.each(&IO.puts/1)
-```
-
-### Java
-
-```java
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-public class List {
-    public static void main(String[] args) throws IOException {
-        try (var files = Files.list(Path.of("."))) {
-            files.filter(file -> Files.isRegularFile(file) && file.toFile().length() > 1_000_000)
-                .map(file -> file.getFileName().toString())
-                .sorted()
-                .forEach(System.out::println);
-        }
-    }
-}
-```
-
-## 2. Open that list as an API
-
-### ore (draft)
+ore (draft):
 
 ```
 big: files where size > 1000000
 api open big
 ```
 
-### Python
+Python:
 
 ```python
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -157,244 +82,120 @@ class Handler(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("127.0.0.1", 8101), Handler).serve_forever()
 ```
 
-### Go
+[The other languages](2-api/README.md)
 
-```go
-package main
+### Something is not there
 
-import (
-	"fmt"
-	"log"
-	"net/http"
-	"os"
-	"strings"
-)
+ore (draft):
 
-func big() ([]string, error) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, entry := range entries {
-		info, err := entry.Info()
-		if err != nil {
-			return nil, err
-		}
-		if info.Mode().IsRegular() && info.Size() > 1_000_000 {
-			names = append(names, info.Name())
-		}
-	}
-	return names, nil
+```
+prices: {apple: 1200, pear: 300}
+
+shop {
+  taxed(item String): (prices find item) * 1.1
 }
 
-func main() {
-	http.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) {
-		names, err := big()
-		if err != nil {
-			http.Error(w, "server error", http.StatusInternalServerError)
-			return
-		}
-		fmt.Fprint(w, strings.Join(names, "\n"))
-	})
-	log.Fatal(http.ListenAndServe("127.0.0.1:8102", nil))
-}
+shop taxed "apple"
+shop taxed "melon" | else(e) { "not found" }
 ```
 
-### Rust
-
-```rust
-use std::{fs, io};
-use tiny_http::{Response, Server};
-
-fn big() -> io::Result<Vec<String>> {
-    let mut names = Vec::new();
-    for entry in fs::read_dir(".")? {
-        let entry = entry?;
-        let info = entry.metadata()?;
-        if info.is_file() && info.len() > 1_000_000 {
-            names.push(entry.file_name().to_string_lossy().into_owned());
-        }
-    }
-    names.sort();
-    Ok(names)
-}
-
-fn main() {
-    let server = Server::http("127.0.0.1:8103").unwrap();
-    for request in server.incoming_requests() {
-        let response = if request.url() != "/big" {
-            Response::from_string("not found").with_status_code(404)
-        } else {
-            match big() {
-                Ok(names) => Response::from_string(names.join("\n")),
-                Err(_) => Response::from_string("server error").with_status_code(500),
-            }
-        };
-        let _ = request.respond(response);
-    }
-}
-```
-
-### Elixir
-
-```elixir
-Mix.install([:bandit])
-
-defmodule Api do
-  use Plug.Router
-
-  plug :match
-  plug :dispatch
-
-  get "/big" do
-    send_resp(conn, 200, Enum.join(big(), "\n"))
-  end
-
-  match _ do
-    send_resp(conn, 404, "not found")
-  end
-
-  defp big do
-    File.ls!()
-    |> Enum.filter(fn name ->
-      info = File.stat!(name)
-      info.type == :regular and info.size > 1_000_000
-    end)
-    |> Enum.sort()
-  end
-end
-
-{:ok, _} = Bandit.start_link(plug: Api, ip: {127, 0, 0, 1}, port: 8104)
-Process.sleep(:infinity)
-```
-
-### Java
-
-```java
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.stream.Collectors;
-
-public class Api {
-    static String big() throws IOException {
-        try (var files = Files.list(Path.of("."))) {
-            return files.filter(file -> Files.isRegularFile(file) && file.toFile().length() > 1_000_000)
-                .map(file -> file.getFileName().toString())
-                .sorted()
-                .collect(Collectors.joining("\n"));
-        }
-    }
-
-    public static void main(String[] args) throws IOException {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 8105), 0);
-        server.createContext("/big", exchange -> {
-            var body = big().getBytes();
-            exchange.sendResponseHeaders(200, body.length);
-            try (var out = exchange.getResponseBody()) {
-                out.write(body);
-            }
-        });
-        server.start();
-    }
-}
-```
-
-## 3. Keep a number that many can add to safely
-
-### ore (draft)
-
-Not possible, on purpose. What changes is kept in the database or a file.
-
-### Python
+Python:
 
 ```python
-from threading import Lock
+prices = {"apple": 1200, "pear": 300}
 
 
-class Counter:
-    def __init__(self):
-        self.total = 0
-        self.lock = Lock()
-
-    def add(self, n):
-        with self.lock:
-            self.total += n
-            return self.total
+def taxed(item):
+    return prices[item] * 110 // 100
 
 
-counter = Counter()
-print(counter.add(3))
-print(counter.add(3))
+print(taxed("apple"))
+try:
+    print(taxed("melon"))
+except KeyError:
+    print("not found")
 ```
 
-### Go
+[The other languages](5-failure/README.md)
 
-```go
-package main
+### Do two slow things at once
 
-import (
-	"fmt"
-	"sync/atomic"
-)
+ore (draft):
 
-func main() {
-	var counter atomic.Int64
-	fmt.Println(counter.Add(3))
-	fmt.Println(counter.Add(3))
-}
 ```
-
-### Rust
-
-```rust
-use std::sync::atomic::{AtomicI64, Ordering};
-
-static COUNTER: AtomicI64 = AtomicI64::new(0);
-
-fn add(n: i64) -> i64 {
-    COUNTER.fetch_add(n, Ordering::Relaxed) + n
+stock {
+  @use(clock)
+  count(item String): {
+    clock wait 200 ms
+    3
+  }
 }
 
-fn main() {
-    println!("{}", add(3));
-    println!("{}", add(3));
-}
+apples: stock count "apple"
+pears: stock count "pear"
+apples + pears
 ```
 
-### Elixir
+Python:
 
-```elixir
-{:ok, counter} = Agent.start_link(fn -> 0 end)
+```python
+import asyncio
 
-add = fn n ->
-  Agent.get_and_update(counter, fn total -> {total + n, total + n} end)
-end
 
-IO.puts(add.(3))
-IO.puts(add.(3))
+async def count(item):
+    await asyncio.sleep(0.2)
+    return 3
+
+
+async def main():
+    apples, pears = await asyncio.gather(count("apple"), count("pear"))
+    print(apples + pears)
+
+
+asyncio.run(main())
 ```
 
-### Java
+[The other languages](7-together/README.md)
 
-```java
-import java.util.concurrent.atomic.AtomicLong;
+### Delete old files every day
 
-public class State {
-    public static void main(String[] args) {
-        var counter = new AtomicLong();
-        System.out.println(counter.addAndGet(3));
-        System.out.println(counter.addAndGet(3));
-    }
-}
+ore (draft):
+
 ```
+old: files where age > 30 days
+@every(1 day) old delete
+```
+
+Python:
+
+```python
+import time
+from pathlib import Path
+
+DAY = 24 * 60 * 60
+
+while True:
+    for file in Path(".").iterdir():
+        if file.is_file() and time.time() - file.stat().st_mtime > 30 * DAY:
+            file.unlink()
+    time.sleep(DAY)
+```
+
+[The other languages](8-batch/README.md)
+
+## Where the others are better
+
+- They exist. ore does not run yet.
+- Python and Elixir need fewer lines than ore in the seventh task, and Python needs as many in the sixth.
+- Go, Rust, and Java are compiled and fast. ore gives up some speed on purpose.
+- A number that changes in memory is easy in all five. ore has no way to write it.
+- What ore does by convention is not written anywhere in the code. A reader has to know the rule or ask ore. The other five show it.
+- They have libraries, tools, and years of answers to look up.
 
 ## Notes
 
-- Python, Go, and Java use only what comes with the language. Rust uses `tiny_http` and Elixir uses `bandit` for the second task.
+- Python, Go, and Java use only what comes with the language. In the second task, Rust uses `tiny_http` and Elixir uses `bandit`.
 - One author wrote every version. An expert could make some of them shorter.
+- A database is not compared, because most of the five need an extra library to reach one.
 - Measured on 2026-12-31 with Python 3.15.2, Go 1.26.9, Rust 1.75.0, Elixir 1.18.3, and Java 21.0.6.
 - The Go server built with Go 1.22.4 did not start on the macOS used here. With 1.26.9 the same code ran.

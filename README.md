@@ -4,89 +4,163 @@ A shell, extended until you can build apps in it.
 
 > Status: design only. There is no implementation, and nothing below runs yet.
 
-Every rule in words: [docs/spec.md](docs/spec.md)
+You type a line and see the answer, as in any shell. The same line can then become an API, a nightly batch, or part of an app, without being rewritten. The aim is that a beginner can write something on the first day, and still not run into a wall later.
 
-## One line grows into an app
+- [Every rule, in words](docs/spec.md)
+- [The same tasks in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
+
+## Start with one line
+
+```
+files where size > 1 MB
+```
+
+This lists the files over 1 MB. It reads from left to right: `files` is an object, and `where size > 1 MB` is a message sent to it.
+
+Put a name in front, and the line can be used again:
+
+```
+big: files where size > 1 MB
+api open big
+```
+
+Now the same list is answered over HTTP. There is no server to write.
 
 ```mermaid
 flowchart LR
   A["files where size > 1 MB"] -->|"give it a name"| B["big: files where size > 1 MB"]
-  B -->|"open it"| C["api open big"]
-  B -->|"run it every day"| D["@every(1 day) big delete"]
+  B -->|"api open big"| C["an API"]
+  B -->|"@every(1 day) big delete"| D["a nightly batch"]
   B -->|"keep the answer"| E["a test"]
 ```
 
-The line is never rewritten. [The same thing in Python, Go, Rust, Elixir, and Java](comparison/languages/README.md)
-
 ## Everything is a message
 
-```mermaid
-flowchart LR
-  P["a line at the prompt"] --> M(["checkout place order"])
-  B["a button on a page"] --> M
-  H["an HTTP request"] --> M
-  I["an AI"] --> M
-  M --> O["checkout"]
-  O --> R["an answer"]
-```
-
-## An answer takes the next message
+There is only one thing to learn: send a message to an object, and get an answer. The answer is an object too, so it can take the next message after `|`.
 
 ```
 db orders where price > 1000 | sort price
 ```
 
-```mermaid
-flowchart LR
-  D[("db")] -->|"orders"| T["all orders"]
-  T -->|"where price > 1000"| W["some orders"]
-  W -->|"sort price"| S["the same orders, sorted"]
+| Part | What it is |
+|---|---|
+| `db` | the database |
+| `orders` | the table `orders` in it |
+| `where price > 1000` | only the orders over 1000 |
+| `\| sort price` | sort that answer by price |
+
+Choosing and repeating are messages as well:
+
+```
+vip then { 100 } else { 10 }
+[1, 2, 3] each(n) { n * 2 }
 ```
 
+## Make your own type
+
+```
+Order {
+  name String
+  price Number
+
+  taxed: price * 1.1
+  discount(rate Number): price * (1 - rate)
+}
+
+apple: Order(name: "apple", price: 1200)
+```
+
+A line without `:` is something the order has. A line with `:` is something it can do.
+
+| Line | Answer |
+|---|---|
+| `apple price` | 1200 |
+| `apple taxed` | 1320 |
+| `apple discount 10%` | 1080 |
+
+A capital letter means a type, and a small letter means a thing.
+
+## Names do the work of settings
+
+Once there is a type `Order`, these need no further explanation to ore:
+
+| Name | Meaning |
+|---|---|
+| `order` | one `Order` |
+| `orders` | a list of `Order` |
+| `db orders` | the table that holds them |
+| `shop/checkout.ore` | opened with `api open checkout`, its `place` is at `/shop/checkout/place` |
+| `shop/checkout.test.ore` | its tests |
+
+A type is written only when the name does not say it, such as `price Number`. What could lose data or open a door is never decided by a name.
+
 ## Only the database and files change
+
+A name is given once and never changes. So nobody can change a value behind your back, and values can be shared freely.
 
 ```
 order: db orders find id
 paid: db orders update id {status: "paid"}
 ```
 
+After these two lines, the order in the database is paid. `paid` is the new order. `order` is still what it was when it was read.
+
+## When something goes wrong
+
+A failure is an answer like any other. Handle it with `else` where you know what to do:
+
+```
+db orders find id | else(e) { "not found" }
+```
+
+Leave `else` out, and the failure goes to whoever sent the message. It is never lost, and there is no `null`.
+
 ```mermaid
 flowchart LR
-  subgraph DB["db: changes"]
-    direction LR
-    N["status: new"] ==>|"update"| Y["status: paid"]
-  end
-  N -->|"find"| O["order<br/>status: new, for good"]
-  Y -->|"answer"| Q["paid<br/>status: paid, for good"]
+  Q["db orders find id"] -->|"found"| V["the order"]
+  Q -->|"failed"| H{"is there an else?"}
+  H -->|"yes"| E["the answer of else"]
+  H -->|"no"| S["goes to the sender"]
+  S --> P["shown at the prompt"]
+  S --> A["returned by the API: 404"]
 ```
 
-## A name decides the rest
+What one operation changes in the database happens as a whole, or not at all. If adding the order fails, the stock is put back, and no mail goes out.
+
+## Build an app from parts
+
+`checkout` needs to send mail. It says so with `@use`, and whatever is marked `@share` with the same name is handed to it:
 
 ```
-Order {
-  name String
-  price Number
-  member
+Mail {
+  send(text String) String
+}
 
-  taxed: price * 1.1
+@share(mail)
+smtpmail {
+  send(text String): ...
+}
+
+checkout {
+  @use(mail)
+  place(item String): mail send item
 }
 ```
 
-```mermaid
-flowchart LR
-  T["type Order"] --> A["order<br/>one of them"]
-  T --> B["orders<br/>a list of them"]
-  T --> C[("table orders")]
-  C -->|"member, by member_id"| D[("table members")]
-```
+`Mail` has no bodies, only what can be asked. That makes it an interface.
 
-```mermaid
-flowchart LR
-  F["shop/checkout.ore"] --> U["/shop/checkout/place"]
-  F --> T["shop/checkout.test.ore"]
+In a test, a stand-in takes the place of the real one, and `checkout` does not change:
+
+```
+@share(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
 ```
 
 ## A folder is a wall, an interface is the door
+
+Put the files in folders, and each folder is closed. Nothing inside can be seen from outside, except what an interface lists.
 
 ```mermaid
 flowchart LR
@@ -103,16 +177,9 @@ flowchart LR
   S -->|"@share(mail)"| I
 ```
 
-In a test, only the other side of the door changes:
+So the inside of a folder can be rewritten freely. As long as the interface stays the same, nothing outside breaks. Tables belong to a folder too, and no other folder can change them.
 
-```mermaid
-flowchart LR
-  C["checkout"] -->|"@use(mail)"| I{{"Mail"}}
-  S["smtpmail"] -->|"@share(mail)"| I
-  F["fakemail"] -.->|"@share(mail, test)"| I
-```
-
-## Lines that only read run together
+## Waiting takes care of itself
 
 ```
 user User: "https://example.com/user" fetch
@@ -120,44 +187,11 @@ orders [Order]: "https://example.com/orders" fetch
 page show [user, orders]
 ```
 
-```mermaid
-flowchart LR
-  S(["start"]) --> A["user fetch"]
-  S --> B["orders fetch"]
-  A --> P["page show"]
-  B --> P
-```
+The first two lines only read, so they run at the same time. The third needs both answers, so it waits. There is no `await`. Lines that change something always run in the order they are written.
 
-A line that changes something runs in the order it is written.
+## SQL, when a line is not enough
 
-## A failure is an answer
-
-```
-db orders find id | else(e) { "not found" }
-```
-
-```mermaid
-flowchart LR
-  Q["db orders find id"] -->|"found"| V["the order"]
-  Q -->|"failed"| H{"is there an else?"}
-  H -->|"yes"| E["the answer of else"]
-  H -->|"no"| S["goes to the sender"]
-  S --> P["shown at the prompt"]
-  S --> A["returned by the API: 404"]
-```
-
-## All or nothing
-
-```mermaid
-flowchart LR
-  A["take one from stock"] --> B["add the order"]
-  B --> C{"did it all go well?"}
-  C -->|"yes"| D["changes are settled"]
-  D --> M["mail goes out"]
-  C -->|"no"| U["changes are undone<br/>no mail"]
-```
-
-## SQL with the logic in comments
+Write it in a file such as `sales.sql`. The logic goes in comments, and it is ordinary ore:
 
 ```sql
 select name, sum(price) as total
@@ -168,46 +202,34 @@ where created >= /* start */
 group by name
 ```
 
-```mermaid
-flowchart LR
-  C["db sales<br/>start, shops"] --> O["ore"]
-  F["sales.sql"] --> O
-  O -->|"SQL, and the values apart from it"| D[("db")]
-  D --> S["a list of Sale"]
+```
+db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 ```
 
-## Five marks
+`area` was not given, so its condition is left out. Values are sent apart from the SQL, so input can never become SQL.
 
-```mermaid
-flowchart LR
-  M["@<br/>an instruction to ore"] --> S["@share(mail)<br/>others can use it as mail"]
-  M --> U["@use(mail)<br/>use what is shared as mail"]
-  M --> L["@log<br/>write it down"]
-  M --> A["@async<br/>do not wait for it"]
-  M --> E["@every(1 day)<br/>run it every day"]
-```
+## The five marks
 
-Everything without `@` is a message.
+`@` is an instruction to ore. Everything without it is a message.
 
-## Already there
+| Mark | Meaning |
+|---|---|
+| `@share(mail)` | others can use this as `mail` |
+| `@use(mail)` | use what is shared as `mail` |
+| `@log` | write down each message, its answer, and how long it took |
+| `@async` | do not wait for this |
+| `@every(1 day)` | run this every day |
 
-```mermaid
-flowchart LR
-  O(["ore<br/>one executable file"]) --> W["to the outside"]
-  O --> K["to keep things"]
-  O --> R["to run it"]
-  W --> W1["API, pages, mail, login"]
-  K --> K1["database, files, settings, secrets"]
-  R --> R1["tests, batches, logs, input checking"]
-```
+## What comes with it
 
-## Where it comes from
+APIs, pages, a database, input checking, batches, login, mail, settings and secrets, logs, and tests. ore is one executable file, and nothing else has to be installed.
 
-```mermaid
-flowchart LR
-  S["Shell<br/>type a line, get an answer"] ==> O(["ore"])
-  T["Smalltalk<br/>everything is a message"] --> O
-  E["Erlang<br/>failure is expected"] --> O
-  R["Rust<br/>mistakes are caught before running"] --> O
-  H["Haskell<br/>a name stands for an expression"] --> O
-```
+## Where the ideas come from
+
+| From | Idea |
+|---|---|
+| Shell | type a line, get an answer. This is the root |
+| Smalltalk | everything is a message |
+| Erlang | failure is expected, and stays where it happened |
+| Rust | mistakes are caught before running |
+| Haskell | a name stands for an expression |

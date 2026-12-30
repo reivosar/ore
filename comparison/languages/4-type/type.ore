@@ -1,0 +1,12 @@
+Order {
+  name String
+  price Number
+
+  taxed: price * 1.1
+  discount(rate Number): price * (1 - rate)
+}
+
+apple: Order(name: "apple", price: 1200)
+apple taxed
+apple discount 10%
+apple price

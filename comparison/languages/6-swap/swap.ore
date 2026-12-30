@@ -1,0 +1,20 @@
+Mail {
+  send(text String) String
+}
+
+@share(mail)
+realmail {
+  send(text String): "mailed " + text
+}
+
+@share(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
+
+checkout {
+  @use(mail)
+  place(item String): mail send item
+}
+
+checkout place "apple"
