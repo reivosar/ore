@@ -250,33 +250,41 @@ Stored records are asked the same way as files. ore turns the line into SQL, and
 orders where price > 1000 | sort price
 ```
 
-For anything harder, write SQL. 2-way SQL comes with the language: a `.sql` file is plain SQL, so ore and a database tool can both run it.
+For anything harder, write SQL in a `.sql` file. Saved as `sales.sql`, it becomes a message to the database:
 
 ```sql
 select name, sum(price) as total
 from orders
 where created >= :start
-  /* shop given then { */ and shop = :shop /* } */
+  and shop in (:shops)
+  /* area given then { */ and area = :area /* } */
 group by name
 ```
 
-Saved as `sales.sql`, it becomes a message to the database:
-
 ```
-db sales {start: 2026-12-01} | sort total
+db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 ```
 
-- `:start` is a value to be given. No sample values are written into the SQL.
-- Inside `/* */` is ordinary ore. There is no second language to learn. Notes for people go after `--`.
-- The SQL between `{` and `}` is used only when the block runs. Blocks can sit inside blocks, and one left open is reported with the line it starts on.
-- `/* shops each(s) { */ or shop = :s /* } */` repeats the SQL for each item. An empty list stops here instead of leaving broken SQL.
-- To a database tool these are only comments, so the file is still plain SQL.
-- Sorting and further filtering are done after the SQL, with `|`. ore adds them to the query, so the database still does the work.
-- Keep the logic in SQL small. If a file fills up with comments, write two files.
-- `in (:ids)` takes a `List`. A `where`, `and`, or `or` left hanging is cleaned up, inside a subquery too.
-- Blocks work only in `select`, so a forgotten value can never widen an `update` or a `delete`.
-- Anything more tangled than this belongs in ore, which can choose between two files.
-- Values are always sent apart from the SQL text, so input can never become SQL.
+What the caller can do, the caller does. Sorting, shaping values, and filtering the answer stay outside. Only three things go in the SQL:
+
+1. **A value.** `:start` is given by the caller. A `List` fills `in (:shops)`.
+2. **A condition that may be left out.** The SQL between `{` and `}` is used only when the test in the comment is true.
+3. **Conditions joined by `and` or `or`.** The caller can choose which:
+
+```sql
+select name, price
+from orders
+where ( /* words each(w) { */ name like :w /* } join match */ )
+```
+
+```
+db search {words: ["%red%", "%apple%"], match: "or"}
+```
+
+- The comments hold ordinary ore, and the file is plain SQL (2-way SQL). A database tool can run it as it is.
+- `match` can only be `"and"` or `"or"`. Values are always sent apart from the SQL text, so input can never become SQL.
+- An empty list stops with a message, instead of leaving broken SQL.
+- Conditions can be left out only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Names of tables and columns are checked against the database before running.
 - The SQL behind any line can be shown before it is sent.
 - SQLite is built in. Another database can take its place as a part.
