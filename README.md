@@ -256,18 +256,25 @@ For anything harder, write SQL. 2-way SQL comes with the language: a `.sql` file
 select name, sum(price) as total
 from orders
 where created >= :start
-  and shop = :shop  -- optional
+  and shop = :shop    -- when shop given
+  and price >= 1000   -- when vip
 group by name
+order by total desc   -- when sort = "total", otherwise: order by name
 ```
 
 Saved as `sales.sql`, it becomes a message to the database:
 
 ```
-db sales {start: 2026-12-01}
+db sales {start: 2026-12-01, vip: true, sort: "total"}
 ```
 
 - `:start` is a value to be given. No sample values are written into the SQL.
-- A line marked `-- optional` disappears when its value is not given. This works only in `select`, so a forgotten value can never widen an `update` or a `delete`.
+- Logic goes in a comment at the end of a line. The line stays when the condition holds, and disappears when it does not.
+- `otherwise:` gives the line to use instead. It sits inside the comment, so the file is still plain SQL.
+- When a line opens a parenthesis, everything up to the closing one stays or goes with it.
+- `in (:ids)` takes a `List`. A `where` or an `and` left hanging is cleaned up.
+- Conditions work only in `select`, so a forgotten value can never widen an `update` or a `delete`.
+- Anything more tangled than this belongs in ore, which can choose between two files.
 - Values are always sent apart from the SQL text, so input can never become SQL.
 - Names of tables and columns are checked against the database before running.
 - The SQL behind any line can be shown before it is sent.
