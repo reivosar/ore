@@ -134,6 +134,7 @@ page show [user, orders]
 - There is no `await`, and no split between functions that wait and functions that do not.
 - Lines without a name act on the world, so they run from top to bottom, each one finished before the next.
 - Waiting never blocks other objects.
+- An object is not an OS process or an OS thread. ore runs many of them on a few threads, as Go does with goroutines and Java with virtual threads.
 - A failure in something named shows up where its answer is used.
 - A failure behind `@async` is never lost. It is reported, and it stays in the history.
 
