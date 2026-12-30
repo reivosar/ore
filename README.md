@@ -115,6 +115,28 @@ A type exists only if it has operations of its own. If all it does is check a fo
 - Many objects work at once. One that is slow does not hold up the others.
 - A message is sent the same way whether the receiver is in the same program or on another machine.
 
+## Asynchronous by default
+
+Named answers are worked out at the same time. ore waits only where an answer is used:
+
+```
+user: "https://example.com/user" fetch
+orders: "https://example.com/orders" fetch
+page show [user, orders]
+```
+
+`@async` sends a message and moves on without waiting for the answer:
+
+```
+@async mail send "Thank you"
+```
+
+- There is no `await`, and no split between functions that wait and functions that do not.
+- Lines without a name act on the world, so they run from top to bottom, each one finished before the next.
+- Waiting never blocks other objects.
+- A failure in something named shows up where its answer is used.
+- A failure behind `@async` is never lost. It is reported, and it stays in the history.
+
 ## Dependencies are given, not fetched
 
 Dependency injection is how the language works, not a library on top of it.
