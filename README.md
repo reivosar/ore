@@ -236,6 +236,16 @@ ore aims for the safety of Rust and takes the work out of it.
 - This holds for people, programs, and AI alike.
 - A message that cannot be undone can be made to wait for a person's approval.
 
+## The platform can be changed
+
+This is for later. The first version runs on one platform only.
+
+- ore is defined by how it behaves, not by what it runs on.
+- The same program can run on ore's own runtime, on the JVM, or on Go, without being changed.
+- A platform has to supply only a few things: lightweight threads, time, files, and the network.
+- Nothing from the platform shows through in the language.
+- One set of tests decides whether a platform runs ore correctly.
+
 ## Names
 
 - A name is a label for an expression, not a box to put things in.
