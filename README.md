@@ -250,13 +250,13 @@ Stored records are asked the same way as files. ore turns the line into SQL, and
 orders where price > 1000 | sort price
 ```
 
-For anything harder, write SQL. 2-way SQL comes with the language, so a `.sql` file runs as it is in any database tool:
+For anything harder, write SQL. 2-way SQL comes with the language: a `.sql` file is plain SQL, so ore and a database tool can both run it.
 
 ```sql
 select name, sum(price) as total
 from orders
-where created >= /*start*/'2026-01-01'
-  and shop = /*shop?*/'tokyo'
+where created >= :start
+  and shop = :shop  -- optional
 group by name
 ```
 
@@ -266,8 +266,8 @@ Saved as `sales.sql`, it becomes a message to the database:
 db sales {start: 2026-12-01}
 ```
 
-- A comment such as `/*start*/` names a value. ore uses the value given, and a database tool uses the sample after the comment.
-- `/*shop?*/` may be left out. Its condition then disappears. This works only in `select`, so a forgotten value can never widen an `update` or a `delete`.
+- `:start` is a value to be given. No sample values are written into the SQL.
+- A line marked `-- optional` disappears when its value is not given. This works only in `select`, so a forgotten value can never widen an `update` or a `delete`.
 - Values are always sent apart from the SQL text, so input can never become SQL.
 - Names of tables and columns are checked against the database before running.
 - The SQL behind any line can be shown before it is sent.
