@@ -128,11 +128,11 @@ smtpmail {
 }
 ```
 
-`di` takes that name out of the container:
+`@di` takes that name out of the container:
 
 ```
 order {
-  di mail
+  @di(mail)
   place(item String): mail send item
 }
 ```
@@ -146,6 +146,7 @@ fakemail {
 }
 ```
 
+- `@` marks an instruction to ore. Everything without it is a message.
 - An object says which other objects it needs, by name. It never creates them or goes looking for them.
 - There is one container, and only what is marked `@part` is in it. Nothing is found by guessing.
 - Without a name in the parentheses, the object goes in under its own name.
