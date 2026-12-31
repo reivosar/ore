@@ -9,7 +9,7 @@ Count two things that take 0.2 seconds each, and add the counts. It should take 
 | Lines | 10 | 8 | 16 | 11 | 9 | 14 |
 | Words and symbols | 38 | 63 | 100 | 114 | 74 | 119 |
 
-## ore (draft, never run)
+## ore
 
 ```
 stock {

@@ -1,0 +1,329 @@
+=== README: a line, a name, and an API
+--- file index.ore
+big: files where size > 1 KB
+api open big
+--- file small.txt
+1
+--- serve .
+--- ask GET /big
+200 []
+--- ore list.ore
+list.ore is not found
+(exit 1)
+
+=== README: nothing changes
+--- file tables.sql
+create table if not exists orders (id text primary key, name text, status text);
+--- file index.ore
+Order {
+  name String
+  status String
+}
+db tables
+order: db orders add Order(name: "apple", status: "new")
+paid: db orders update (order id) {status: "paid"}
+order status
+paid status
+db orders find (order id) | status
+db orders find "nobody" | else(e) { "not found" }
+--- ore .
+"new"
+"paid"
+"paid"
+"not found"
+
+=== README: two answers from outside at the same time
+--- file web/index.ore
+Order {
+  name String
+  price Number
+}
+user: {name: "Taro", age: 30}
+orders: [{name: "apple", price: 1200}, {name: "pear", price: 0.5}]
+api open user
+api open orders
+--- file client.ore
+Order {
+  name String
+  price Number
+}
+User {
+  name String
+  age Number
+}
+home: "http://127.0.0.1:" + settings find "PORT"
+user User: (home + "/user") fetch
+orders [Order]: (home + "/orders") fetch
+user age + orders size
+orders total price
+orders first | name
+--- serve web
+--- ore client.ore
+32
+1200.5
+"apple"
+
+=== README: a type, its table, and SQL in a file
+--- file tables.sql
+create table if not exists orders (id text primary key, name text, price real, shop text, area text, created text);
+--- file sales.sql
+select name, sum(price) as total
+from orders
+where created >= /* start */
+  and shop in /* shops */
+  /* area given then { */ and area = /* area */ /* } */
+group by name
+--- file index.ore
+Order {
+  name String
+  price Number
+  shop String
+  area String
+
+  taxed: price * 1.1
+}
+db tables
+db orders add Order(name: "apple", price: 0.1, shop: "tokyo", area: "east")
+db orders add Order(name: "apple", price: 0.2, shop: "osaka", area: "west")
+db orders add Order(name: "pear", price: 2000, shop: "tokyo", area: "east")
+db orders add Order(name: "plum", price: 5, shop: "nagoya", area: "east")
+db orders where price > 1000 | first | taxed
+db sales {start: 2020-12-01, shops: ["tokyo", "osaka"]} | sort total | each(s) { [s name, s total] }
+db sales {start: 2020-12-01, shops: ["tokyo", "osaka"], area: "west"} | each(s) { [s name, s total] }
+--- ore .
+Order(name: "apple", price: 0.1, shop: "tokyo", area: "east")
+Order(name: "apple", price: 0.2, shop: "osaka", area: "west")
+Order(name: "pear", price: 2000, shop: "tokyo", area: "east")
+Order(name: "plum", price: 5, shop: "nagoya", area: "east")
+2200
+[["apple", 0.3], ["pear", 2000]]
+[["apple", 0.2]]
+
+=== README: a folder, its interface, and a stand-in
+--- file index.ore
+shop place Order(name: "apple")
+--- file shop/index.ore
+Shop {
+  place(order) String
+}
+@share
+shop {
+  @use(mail)
+  place(order): mail send (order name)
+}
+--- file shop/order.ore
+Order {
+  name String
+}
+--- file mail/index.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+smtpmail {
+  send(text String): "mailed " + text
+}
+@share(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
+--- file shop/index.test.ore
+shop place Order(name: "pear")
+-> "sent pear"
+--- ore test
+1 passed, 0 failed
+
+=== comparison: a type with operations
+--- file type.ore
+Order {
+  name String
+  price Number
+
+  taxed: price * 1.1
+  discount(rate Number): price * (1 - rate)
+}
+
+apple: Order(name: "apple", price: 1200)
+apple taxed
+apple discount 10%
+apple price
+--- ore type.ore
+1320
+1080
+1200
+
+=== comparison: something is not there
+--- file failure.ore
+prices: {apple: 1200, pear: 300}
+
+shop {
+  taxed(item String): (prices find item) * 1.1
+}
+
+shop taxed "apple"
+shop taxed "melon" | else(e) { "not found" }
+--- ore failure.ore
+1320
+"not found"
+
+=== comparison: replace mail in a test
+--- file index.ore
+Mail {
+  send(text String) String
+}
+
+@share(mail)
+realmail {
+  send(text String): "mailed " + text
+}
+
+@share(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
+
+shop {
+  @use(mail)
+  place(item String): mail send item
+}
+
+shop place "apple"
+--- file index.test.ore
+shop place "apple"
+-> "sent apple"
+--- ore .
+"mailed apple"
+--- ore test
+1 passed, 0 failed
+
+=== comparison: two slow things at once
+--- file together.ore
+stock {
+  @use(clock)
+  count(item String): {
+    clock wait 200 ms
+    3
+  }
+}
+
+apples: stock count "apple"
+pears: stock count "pear"
+apples + pears
+--- ore together.ore
+6
+
+=== specification: conditions joined by the caller
+--- file tables.sql
+create table if not exists orders (id text primary key, name text, price real);
+--- file search.sql
+select name, price
+from orders
+where ( /* words each(w) { */ name like /* w */ /* } join match */ )
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+db tables
+db orders add Order(name: "red apple", price: 1)
+db orders add Order(name: "red pear", price: 2)
+db search {words: ["%red%", "%apple%"], match: "or"} | size
+db search {words: ["%red%", "%apple%"], match: "and"} | size
+db search {words: ["%red%"], match: "xor"} | else(e) { "refused" }
+db search {words: [], match: "or"} | else(e) { "refused" }
+--- ore .
+Order(name: "red apple", price: 1)
+Order(name: "red pear", price: 2)
+2
+1
+"refused"
+"refused"
+
+=== specification: a payment is anything that can pay
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+Payment {
+  pay(amount Number) Bool
+}
+card {
+  pay(amount Number): amount < 1000
+}
+shop {
+  place(order, method Payment): method pay (order price)
+}
+shop place Order(name: "apple", price: 500) card
+shop place Order(name: "gold", price: 5000) card
+--- ore .
+true
+false
+
+=== example: a sum opened as an API
+--- file index.ore
+-- ore discount.ore, then open http://localhost:8000/prices/discount?amount=1200&rate=0.1
+Prices {
+  discount(amount Number, rate Number) Number
+}
+
+@share
+prices {
+  discount(amount Number, rate Number): amount * (1 - rate)
+}
+
+api open prices
+--- serve .
+--- ask GET /prices/discount?amount=1200&rate=0.1
+200 1080
+
+=== example: ranks
+--- file rank.ore
+Ranks {
+  of(amount Number) String
+}
+
+@share
+ranks {
+  of(amount Number): amount >= 1000 then { "gold" } else amount >= 300 then { "silver" } else { "bronze" }
+}
+
+[1200, 500, 20] each(n) { ranks of n }
+--- ore rank.ore
+["gold", "silver", "bronze"]
+
+=== example: things to do
+--- file index.ore
+-- ore todo, then send requests to http://localhost:8000/todos
+Todo {
+  text String
+  finished Bool
+}
+
+Todos {
+  every_one() [Todo]
+  open_ones() [Todo]
+  plan(text String) Todo
+  finish(id ID) Todo
+}
+
+@share
+todos {
+  @use(db)
+  every_one: db todos sort created
+  open_ones: db todos where not finished
+  plan(text String): text trim = "" then { fail "there is nothing to do in it" } else { db todos add Todo(text: text, finished: false) }
+  finish(id ID): db todos update id {finished: true}
+}
+
+db tables
+api open todos
+--- file tables.sql
+create table if not exists todos (id text primary key, text text, finished integer, created text);
+--- serve .
+--- ask POST /todos/plan {"text": " "}
+422 {"error":"there is nothing to do in it"}
+--- ask GET /todos/open_ones
+200 []
+--- ask POST /todos/finish {"id": "nobody"}
+400 {"error":"\"nobody\" is not an ID"}

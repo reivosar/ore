@@ -1,0 +1,436 @@
+-- Words, types and names. They stay for as long as the program runs, outside the heap.
+
+-- A table from one address to another: {room, used, places}
+tables {
+  new(room): {
+    t: core c_calloc(1, 24)
+    core store(t, 0, room)
+    core store(t, 16, core c_calloc(room, 16))
+    t
+  }
+  spot(p, mask, i, key): {
+    e: p + 16 * core and(i, mask)
+    core load(e, 0) = key or core load(e, 0) = 0 then { e } else { spot(p, mask, i + 1, key) }
+  }
+  mix(key): core shr(key * 11400714819323198 + 549755813, 20)
+  get(t, key): core load(spot(core load(t, 16), core load(t, 0) - 1, mix(key), key), 8)
+  put(t, key, v): {
+    core load(t, 8) * 2 > core load(t, 0) then { grow(t) } else { 0 }
+    e: spot(core load(t, 16), core load(t, 0) - 1, mix(key), key)
+    core load(e, 0) = 0 then {
+      core store(t, 8, core load(t, 8) + 1)
+      core store(e, 0, key)
+    } else { 0 }
+    core store(e, 8, v)
+  }
+  grow(t): {
+    old: core load(t, 16)
+    n: core load(t, 0)
+    core store(t, 0, n * 2)
+    core store(t, 8, 0)
+    core store(t, 16, core c_calloc(n * 2, 16))
+    again(t, old, n)
+    core c_free(old)
+    0
+  }
+  again(t, p, n): n = 0 then { 0 } else {
+    core load(p, 0) = 0 then { 0 } else { put(t, core load(p, 0), core load(p, 8)) }
+    again(t, p + 16, n - 1)
+  }
+}
+
+words {
+  start: {
+    core s("words room", 8192)
+    core s("words used", 0)
+    core s("words", core c_calloc(8192, 8))
+  }
+  -- the one text that has these bytes
+  intern(p, n): {
+    e: place(core g("words"), core g("words room") - 1, texts hashed(p, n, 5381), p, n)
+    core load(e, 0) != 0 then { core load(e, 0) } else {
+      t: core c_calloc(1, n + 24)
+      core store(t, 0, n * 256 + 3)
+      core c_memcpy(t + 8, p, n)
+      core store(e, 0, t)
+      core s("words used", core g("words used") + 1)
+      core g("words used") * 2 > core g("words room") then { grow } else { 0 }
+      t
+    }
+  }
+  place(w, mask, h, p, n): {
+    e: w + 8 * core and(h, mask)
+    t: core load(e, 0)
+    t = 0 then { e } else core shr(core load(t, 0), 8) = n and core int(core c_memcmp(t + 8, p, n)) = 0 then { e } else { place(w, mask, h + 1, p, n) }
+  }
+  grow: {
+    old: core g("words")
+    n: core g("words room")
+    core s("words", core c_calloc(n * 2, 8))
+    core s("words room", n * 2)
+    again(old, n)
+    core c_free(old)
+    0
+  }
+  again(p, n): n = 0 then { 0 } else {
+    t: core load(p, 0)
+    t = 0 then { 0 } else { core store(place(core g("words"), core g("words room") - 1, texts hash(t), t + 8, texts size(t)), 0, t) }
+    again(p + 8, n - 1)
+  }
+  of(t): intern(t + 8, texts size(t))
+}
+
+-- A type: {its name, attributes, their names, their kinds, whether it is an object, operations, the object itself, whether it was made}
+types {
+  of(id): {
+    t: tables get(core g("types"), id)
+    t != 0 then { t } else { new(id) }
+  }
+  new(id): {
+    t: core c_calloc(1, 64)
+    core store(t, 0, id)
+    core store(t, 16, core c_calloc(1, 8))
+    core store(t, 24, core c_calloc(1, 8))
+    core store(t, 40, tables new(16))
+    tables put(core g("types"), id, t)
+    t
+  }
+  add(list, n, x): {
+    p: core c_realloc(core load(list, 0), 8 * (n + 1))
+    core store(p, 8 * n, x)
+    core store(list, 0, p)
+  }
+  -- an object is one thing, that is never moved
+  object(t): {
+    o: core c_calloc(1, 16)
+    core store(o, 0, 17)
+    core store(o, 8, t)
+    core store(t, 32, 1)
+    core store(t, 48, o)
+  }
+  attribute(t, w): place(core load(t, 16), core load(t, 8), w, 0)
+  place(p, n, w, i): i = n then { 0 - 1 } else core load(p, 8 * i) = w then { i } else { place(p, n, w, i + 1) }
+  -- an operation: {code, how many values, word}
+  op(t, w): tables get(core load(t, 40), w)
+
+  -- the type of any value
+  type(v): core and(v, 1) then { core type("Number") } else v < 16 then { v = 10 then { core type("Done") } else { core type("Bool") } } else {
+    k: core and(core load(v, 0), 255)
+    k = 17 then { core load(v, 8) }
+    else k = 3 then { core type("String") }
+    else k = 5 then { core type("List") }
+    else k = 9 then { core type("Map") }
+    else k = 1 then { core type("Number") }
+    else k = 19 then { core type("Block") }
+    else { core type("Task") }
+  }
+  kind(v): core load(type(v), 0)
+  -- what a value answers to a word: its own operation, or the one every record has
+  answers(v, w): {
+    t: type(v)
+    o: op(t, w)
+    o != 0 or not is record(v) or core load(t, 32) != 0 then { o } else { op(core type("Record"), w) }
+  }
+}
+
+-- A name at the top: {name, state, value, kind of failure, text, code, slots, the next one, 0, who is working on it}
+names {
+  of(id): {
+    l: tables get(core g("names"), id)
+    l != 0 then { l } else { new(id) }
+  }
+  new(id): {
+    l: core c_calloc(1, 80)
+    core store(l, 0, id)
+    core store(l, 56, core g("lazies"))
+    core s("lazies", l)
+    tables put(core g("names"), id, l)
+    l
+  }
+  -- a name that is worked out again for one request has its own place
+  mine(f, l): f = 0 then { l } else core load(f, 0) = l then { core load(f, 8) } else { mine(core load(f, 16), l) }
+  get(l0): {
+    l: mine(core load(core g("now"), 56), l0)
+    state: core load(l, 8)
+    state = 2 then { turn wait_for(core load(l, 16)) }
+    else state = 3 then { fails again(core load(l, 24), core load(l, 32)) }
+    else core load(l, 40) = 0 then { object(core load(l, 0)) }
+    else state = 1 then {
+      core load(l, 72) = core g("now") then { fails about("unexpected", "", core load(l, 0), " needs itself") } else {
+        turn wait_event
+        get(l0)
+      }
+    }
+    else {
+      core store(l, 8, 1)
+      core store(l, 72, core g("now"))
+      v: core invoke(core load(l, 40))
+      v = 0 then {
+        core store(l, 24, core load(core g("now"), 32))
+        core store(l, 32, core load(core g("now"), 40))
+        core store(l, 8, 3)
+      } else {
+        core store(l, 16, v)
+        core store(l, 8, 2)
+      }
+      core s("event", core g("event") + 1)
+      turn wait_for(v)
+    }
+  }
+  object(id): {
+    t: tables get(core g("types"), id)
+    t != 0 and core load(t, 32) != 0 then { core load(t, 48) } else { fails about("unexpected", "", id, " is not there yet") }
+  }
+}
+
+-- Failures. An answer of 0 says that there is one, and the thread keeps what it was.
+fails {
+  again(kind, text): {
+    core store(core g("now"), 32, kind)
+    core store(core g("now"), 40, text)
+    0
+  }
+  -- both are plain words of the runtime
+  with(kind, p): {
+    k: words intern(kind, core c_strlen(kind))
+    t: make text(p, core c_strlen(p))
+    again(k, t)
+  }
+  -- what was written with say
+  told(kind): {
+    k: words intern(kind, core c_strlen(kind))
+    t: say finish
+    again(k, t)
+  }
+  about(kind, before, t, after): {
+    say begin
+    say words(before)
+    say text(t)
+    say words(after)
+    told(kind)
+  }
+  no_bool(v): {
+    say begin
+    say words("true or false is needed here, not ")
+    say text(types kind(v))
+    told("unexpected")
+  }
+  flip(v): v = 6 then { 2 } else v = 2 then { 6 } else {
+    w: core text("not")
+    types answers(v, w) = 0 then { no_bool(v) } else {
+      hold put(v)
+      core ask(w, 1)
+    }
+  }
+  -- the second side of and / or, when the first did not decide it
+  both(a, n, w): {
+    x: core load(a, 0)
+    y: core load(a, 8)
+    r: core text("_reverse")
+    is truth(x) then {
+      is truth(y) then { y } else types answers(y, r) = 0 then { no_bool(y) } else {
+        hold put(y)
+        hold put(w)
+        hold put(x)
+        core ask(r, 3)
+      }
+    } else types answers(x, w) = 0 then { no_bool(x) } else {
+      hold put(x)
+      hold put(y)
+      core ask(w, 2)
+    }
+  }
+  said(v): is text(v) then { again(core text("fail"), v) } else {
+    say begin
+    say words("fail takes a String, not ")
+    say text(types kind(v))
+    told("unexpected")
+  }
+  -- the text of the failure, for else(e). Its kind stays in the note named kind.
+  caught: {
+    now: core g("now")
+    prims note(core text("kind"), core load(now, 32))
+    core load(now, 40)
+  }
+}
+
+-- Finds what answers a message. The values are at the top of the stack, the receiver first.
+finding {
+  find(w, n): {
+    a: core top() - 8 * n
+    core s("args", a)
+    n = 2 and sign(w) then { operate(w, a) } else n = 2 and core load(a, 8) = 10 then { shorter(w, a) } else { plain(w, n, a) }
+  }
+  sign(w): not letter(core byte(w, 8))
+  letter(c): c > 96 and c < 123 or c > 64 and c < 91 or c = 95
+  -- a value that can be left out was left out
+  shorter(w, a): {
+    o: types answers(core load(a, 0), w)
+    o = 0 or core load(o, 8) = 1 then {
+      core set_top(a + 8)
+      plain(w, 1, a)
+    } else { plain(w, 2, a) }
+  }
+  answer(v, a): {
+    core s("answer", v)
+    core set_top(a)
+    1
+  }
+  plain(w, n, a): {
+    v: core load(a, 0)
+    k: is kind(v)
+    i: n = 1 and k = 17 then { types attribute(core load(v, 8), w) } else { 0 - 1 }
+    e: n = 1 and k = 9 then { maps find(v, w) } else { 0 }
+    i > 0 - 1 then { answer(core load(v, 16 + 8 * i), a) }
+    else e != 0 then { answer(core load(e, 8), a) }
+    else {
+      o: types answers(v, w)
+      o != 0 and core load(o, 8) = n then { core load(o, 0) } else { otherwise(w, n, a, v) }
+    }
+  }
+  otherwise(w, n, a, v): {
+    o: types answers(v, core text("_otherwise"))
+    o = 0 then { unknown(v, w) } else {
+      l: make list(a + 8, n - 1)
+      core store(a, 8, w)
+      core store(a, 16, l)
+      core set_top(a + 24)
+      core load(o, 0)
+    }
+  }
+  unknown(v, w): {
+    p: hold put(v)
+    hold put(known(p))
+    say begin
+    say text(types kind(core load(p, 0)))
+    say words(" does not know ")
+    say text(w)
+    say words(". It knows: ")
+    listed(core load(p, 8), 0)
+    core set_top(p)
+    fails told("unexpected")
+  }
+  listed(l, i): i = core load(l, 8) then { 0 } else {
+    i > 0 then { say words(", ") } else { 0 }
+    say text(core load(core load(l, 16) + 16, 8 * i))
+    listed(l, i + 1)
+  }
+
+  -- the words a value understands: names first, then operations in order. The value is at p.
+  known(p): {
+    heap room(40000)
+    b: core c_calloc(4096, 8)
+    v: core load(p, 0)
+    n0: is map(v) then { entries(v, b, 0, 0) } else is record(v) then { copied(core load(core load(v, 8), 16), core load(core load(v, 8), 8), b, 0) } else { 0 }
+    n1: ops(core load(core load(types type(v), 40), 16), core load(core load(types type(v), 40), 0), b, n0)
+    sorted(b + 8 * n0, n1 - n0, 1)
+    l: make raw_list(b, n1)
+    core c_free(b)
+    l
+  }
+  entries(m, b, i, n): i = core load(m, 8) or n > 2000 then { n } else {
+    e: maps entry(core load(m, 24), i)
+    core load(e, 16) = 0 - 1 then {
+      core store(b, 8 * n, core load(e, 0))
+      entries(m, b, i + 1, n + 1)
+    } else { entries(m, b, i + 1, n) }
+  }
+  copied(p, n, b, i): i = n then { n } else {
+    core store(b, 8 * i, core load(p, 8 * i))
+    copied(p, n, b, i + 1)
+  }
+  ops(p, room, b, n): room = 0 then { n } else {
+    w: core load(p, 0)
+    shown: w != 0 and letter(core byte(w, 8)) and core byte(w, 8) != 95
+    shown then { core store(b, 8 * n, w) } else { 0 }
+    ops(p + 16, room - 1, b, n + shown)
+  }
+  sorted(p, n, i): i < n then {
+    sink(p, i)
+    sorted(p, n, i + 1)
+  } else { 0 }
+  sink(p, i): i > 0 and texts order(core load(p, 8 * i), core load(p, 8 * i - 8)) < 0 then {
+    x: core load(p, 8 * i)
+    core store(p, 8 * i, core load(p, 8 * i - 8))
+    core store(p, 8 * i - 8, x)
+    sink(p, i - 1)
+  } else { 0 }
+
+  -- + - * / and comparing
+  operate(w, a): {
+    x: core load(a, 0)
+    y: core load(a, 8)
+    c: core byte(w, 8)
+    wide: texts size(w) = 2
+    is number(x) and is number(y) and c != 61 and c != 33 then {
+      c = 60 or c = 62 then { answer(make truth(ordered(numbers order(x, y), c, wide)), a) } else { result(numbers arith(c, x, y), a) }
+    }
+    else is text(x) and is text(y) and (c = 43 or c = 60 or c = 62) then {
+      c = 43 then { result(texts join(a), a) } else { answer(make truth(ordered(texts order(x, y), c, wide)), a) }
+    }
+    else { special(w, a, x, y, c) }
+  }
+  result(v, a): v = 0 then { 0 } else { answer(v, a) }
+  ordered(o, c, wide): c = 60 then { o < 0 or wide and o = 0 } else { o > 0 or wide and o = 0 }
+  special(w, a, x, y, c): {
+    o: types answers(x, w)
+    r: types answers(y, core text("_reverse"))
+    o != 0 then { core load(o, 0) }
+    else r != 0 then {
+      core store(a, 0, y)
+      core store(a, 8, w)
+      core store(a, 16, x)
+      core set_top(a + 24)
+      core load(r, 0)
+    }
+    else c = 61 then { answer(make truth(compare same(x, y)), a) }
+    else c = 33 then { answer(make truth(compare same(x, y) = 0), a) }
+    else {
+      say begin
+      say text(types kind(x))
+      say words(" does not take ")
+      say text(types kind(y))
+      say words(" with ")
+      say text(w)
+      fails told("unexpected")
+    }
+  }
+
+  -- whether the thing a line is about has this name
+  knows(v, w): {
+    k: is kind(v)
+    k = 9 and maps find(v, w) != 0 then { 1 }
+    else k = 17 and types attribute(core load(v, 8), w) > 0 - 1 then { 1 }
+    else {
+      o: types answers(v, w)
+      o != 0 then { core load(o, 8) = 1 } else { 0 }
+    }
+  }
+  -- the block and n values are at the top of the stack. What it carries comes after them
+  block(n): {
+    a: core top() - 8 * n - 8
+    v: core load(a, 0)
+    is kind(v) = 19 and core load(v, 16) = n then {
+      prims spread(v + 24, core shr(core load(v, 0), 8))
+      core s("args", a + 8)
+      core load(v, 8)
+    } else { no_block(v, n) }
+  }
+  no_block(v, n): is kind(v) != 19 then {
+    say begin
+    say words("a block is needed here, not ")
+    say text(types kind(v))
+    fails told("unexpected")
+  } else {
+    say begin
+    say words("this block takes ")
+    counted(core load(v, 16))
+    say words(", not ")
+    say digits(n)
+    fails told("unexpected")
+  }
+  counted(n): n = 0 then { say words("no value") } else n = 1 then { say words("one value") } else {
+    say digits(n)
+    say words(" values")
+  }
+}

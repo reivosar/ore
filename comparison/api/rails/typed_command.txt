@@ -1,0 +1,1 @@
+rails generate scaffold todo text:string done:boolean

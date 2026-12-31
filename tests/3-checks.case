@@ -1,0 +1,144 @@
+=== all mistakes are told at once, before anything runs
+--- file index.ore
+Order {
+  name String
+  price Number
+  taxed: price * 1.1
+}
+"this never shows"
+order: Order(name: "a", price: "x")
+order foo
+nothing
+Order(name: "a")
+Order(name: "a", price: 1, colour: "red")
+"a" + 1
+--- ore .
+index.ore line 7: price should be a Number, not a String
+index.ore line 8: an Order does not know foo. It knows: name, price, taxed
+index.ore line 9: nothing is not known here
+index.ore line 10: Order needs price
+index.ore line 11: Order has no colour
+index.ore line 12: a String and a Number cannot be joined with +. Write text after the one that is not a String
+(exit 2)
+
+=== inside an operation
+--- file index.ore
+shop {
+  a(n Number): {
+    x: n + 1
+    n
+  }
+  b(n Number): {
+    x: n
+    x: 2
+    x
+  }
+  c(thing): thing
+  d(n Number): n foo
+}
+shop a "text"
+--- ore .
+index.ore line 11: what thing is cannot be told from its name. Write its type, as in thing Number
+(exit 2)
+
+=== names that are not used, and names given twice
+--- file index.ore
+shop {
+  a(n Number): {
+    x: n + 1
+    n
+  }
+  b(n Number): {
+    x: n
+    x: 2
+    x
+  }
+  d(n Number): n foo
+}
+shop a "text"
+--- ore .
+index.ore line 3: x is never used
+index.ore line 8: x is already a name here
+index.ore line 11: a Number does not know foo. It knows: round, floor, remainder, to, text
+index.ore line 13: n should be a Number, not a String
+(exit 2)
+
+=== what an object needs has to be asked for
+--- file index.ore
+shop {
+  a: files size
+  b: db orders
+  c: "http://example.com" fetch
+}
+shop a
+--- ore .
+index.ore line 2: files has to be asked for: write @use(files)
+index.ore line 3: db has to be asked for: write @use(db)
+index.ore line 4: network has to be asked for: write @use(network)
+(exit 2)
+
+=== a word takes the same everywhere
+--- file index.ore
+Order {
+  price Number
+  taxed: price * 1.1
+}
+shop {
+  taxed(item String): item
+}
+--- ore .
+index.ore line 6: taxed takes no value elsewhere, and a word takes the same everywhere. Choose another name
+(exit 2)
+
+=== what cannot be read
+--- file index.ore
+a: [1, 2
+--- ore .
+index.ore line 2: [ is never closed
+(exit 2)
+
+=== a condition that is not true or false
+--- file index.ore
+[{a: 1}] where a
+Order {
+  name String
+}
+[Order(name: "a")] where name
+[Order(name: "a")] where nome = "a"
+--- ore .
+index.ore line 5: where needs something that is true or false, not a String
+index.ore line 6: an Order has no nome. It has: name
+(exit 2)
+
+=== the answer of an operation
+--- file index.ore
+shop {
+  count(n Number) Number: "many"
+}
+shop count 3
+--- ore .
+index.ore line 2: the answer of count should be a Number, not a String
+(exit 2)
+
+=== an interface with an operation that takes no value
+--- file index.ore
+Shelf {
+  size_now Number
+  put_in(n Number) Number
+}
+--- ore .
+index.ore line 1: Shelf mixes an interface with other things: an interface holds only operations without a body. An operation that takes no value is written size_now()
+(exit 2)
+--- file index.ore
+Shelf {
+  size_now() Number
+  put_in(n Number) Number
+}
+@share
+shelf {
+  size_now: 1
+  put_in(n Number): n + 1
+}
+shelf size_now
+--- ore .
+1

@@ -1,0 +1,109 @@
+-- How work is carried out: all or nothing, later, at set times, and written down.
+
+-- What one operation changes in the database happens as a whole, or not at all.
+wholes {
+  run(do Block): core cell("whole") = true then { core run(do) } else {
+    core lock("database")
+    core set_cell("whole", true)
+    core set_cell("later", [])
+    r: attempt(do)
+    core set_cell("whole", false)
+    core unlock("database")
+    r _at 0 = "" then {
+      core cell("later") each(b) { later go(b) }
+      r _at 1
+    } else { core failure(r _at 0, r _at 1) }
+  }
+  attempt(do Block): {
+    started: begin | else(e) { e }
+    started != "" then { ["unexpected", started] } else {
+      r: { ["", keep(do)] } | else(e) { [core cell("kind"), e] }
+      r _at 0 = "" then { r } else {
+        base do("rollback")
+        r
+      }
+    }
+  }
+  begin: {
+    base do("begin immediate")
+    ""
+  }
+  keep(do Block): {
+    v: core run(do)
+    base do("commit")
+    v
+  }
+}
+
+-- @async and @every
+later {
+  start(do Block): core cell("whole") = true then { core set_cell("later", core list_add(core cell("later"), do)) } else { go(do) }
+  go(do Block): {
+    core lock("later")
+    core shared("serving") = true then { core task(careful(do)) } else { core share("later", core list_add(all, core task(careful(do)))) }
+    core unlock("later")
+    done
+  }
+  all: core shared("later") = done then { [] } else { core shared("later") }
+  careful(do Block): () {
+    core run(do) | else(e) { logs failed("@async", e) }
+    done
+  }
+  -- before the program ends, what was sent off is waited for
+  finish: {
+    waiting: all
+    waiting size = 0 then { done } else {
+      core share("later", [])
+      waiting each(t) { core settle(t) }
+      finish
+    }
+  }
+  every(length Duration, text String, do Block): {
+    length _ms < 1 then { core failure("unexpected", "@every needs a time longer than nothing") } else {
+      core share("batches", true)
+      core task(() { turn(length _ms, text, do) })
+      done
+    }
+  }
+  -- the next run waits for the last one to end
+  turn(ms Number, text String, do Block): {
+    core wait(ms)
+    core renew(core shared("again"), do) | else(e) { logs failed(text, e) }
+    turn(ms, text, do)
+  }
+}
+
+logs {
+  watch(object String, word String, names List, args List, shown Any, do Block): {
+    start: core now()
+    said: message(object, word, names, args, shown)
+    r: { ["", core run(do)] } | else(e) { [core cell("kind"), e] }
+    took: "  " + (core now() - start) text + "ms"
+    r _at 0 = "" then {
+      write(said + "  ->  " + (shown = done then { shower literal(r _at 1) } else { "..." }) + took)
+      r _at 1
+    } else {
+      write(said + "  ->  failed: " + r _at 1 + took)
+      core set_cell("written", r _at 1)
+      core failure(r _at 0, r _at 1)
+    }
+  }
+  message(object String, word String, names List, args List, shown Any): {
+    parts: (lists numbers(0, names size, [])) each(i) {
+      shown = done then { " " + shower literal(args _at i) } else shown has names _at i then { " " + names _at i + ": " + shower literal(args _at i) } else { "" }
+    }
+    object + " " + word + (parts join)
+  }
+  failed(what String, e String): core cell("written") = e then { done } else { write(what + "  ->  failed: " + e) }
+  write(text String): {
+    core shared("testing") = true then { done } else {
+      line: dates day_text(clock now _parts) + " " + dates time_text(clock now _parts) + "  " + text
+      core shared("log") = done then { core err(line + "\n") } else { core send(core shared("log"), "note", [line]) }
+      done
+    }
+  }
+}
+
+log {
+  note(content Any): logs write(shower text_of(content))
+}

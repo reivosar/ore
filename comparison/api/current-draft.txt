@@ -1,0 +1,9 @@
+data todo {
+  text: string
+  done: false
+  # BEGIN finish
+  finish() = update({done: true})
+  # END finish
+}
+
+api(todo)

@@ -1,0 +1,139 @@
+-- Reads a .sql file: the SQL itself, and the ore that is written in its comments.
+sqls {
+  -- statements are parted by ; outside texts and comments
+  pieces(s String, from Number, i Number, inside String, out List): {
+    i >= s _size then { out add s _cut(from, s _size) } else {
+      c: s _byte i
+      two: i + 2 <= s _size then { s _cut(i, i + 2) } else { "" }
+      inside = "--" then { pieces(s, from, i + 1, c = 10 then { "" } else { inside }, out) }
+      else inside = "/*" then { two = "*/" then { pieces(s, from, i + 2, "", out) } else { pieces(s, from, i + 1, inside, out) } }
+      else inside != "" then { pieces(s, from, i + 1, s _cut(i, i + 1) = inside then { "" } else { inside }, out) }
+      else two = "--" or two = "/*" then { pieces(s, from, i + 2, two, out) }
+      else c = 39 or c = 34 then { pieces(s, from, i + 1, s _cut(i, i + 1), out) }
+      else c = 59 then { pieces(s, i + 1, i + 1, "", out add s _cut(from, i)) }
+      else { pieces(s, from, i + 1, "", out) }
+    }
+  }
+
+  -- [{code: false, text, line}], where code is what was in /* */
+  parts(s String): cut(s, 0, 0, 1, [])
+  piece(code Bool, text String, line Number): {code: code, text: text, line: line}
+  cut(s String, from Number, i Number, line Number, out List): {
+    i >= s _size then { out add piece(false, s _cut(from, s _size), line) } else {
+      c: s _byte i
+      two: i + 2 <= s _size then { s _cut(i, i + 2) } else { "" }
+      two = "--" then {
+        end: core text_find(s, "\n", i)
+        cut(s, from, end < 0 then { s _size } else { end }, line, out)
+      }
+      else two = "/*" then {
+        end: core text_find(s, "*/", i)
+        end < 0 then { core failure("input", "line " + line text + ": this comment is never closed") } else {
+          text: s _cut(i + 2, end) trim
+          before: s _cut(from, i)
+          plain: text ends "{" or text starts "}"
+          next: plain then { end + 2 } else { after_sample(s, end + 2, listed(before)) }
+          cut(s, next, next, line + breaks(s, i, next), (out add piece(false, before, line)) add piece(true, text, line))
+        }
+      }
+      else c = 39 or c = 34 then {
+        end: core text_find(s, s _cut(i, i + 1), i + 1)
+        end < 0 then { core failure("input", "line " + line text + ": this text is never closed") } else { cut(s, from, end + 1, line + breaks(s, i, end + 1), out) }
+      }
+      else { cut(s, from, i + 1, c = 10 then { line + 1 } else { line }, out) }
+    }
+  }
+  breaks(s String, from Number, to Number): (s _cut(from, to) split "\n") size - 1
+  -- whether a value comes after the word in
+  listed(before String): {
+    t: before trim lower
+    t = "in" or t ends " in" or t ends "\nin" or t ends ")in" or t ends "\tin"
+  }
+  -- a sample value after the comment is only for other tools
+  after_sample(s String, i Number, many Bool): {
+    j: past_blank(s, i)
+    j >= s _size then { i } else {
+      c: s _byte j
+      c = 39 then { past_text(s, j + 1) }
+      else many and c = 40 then { past_list(s, j + 1) }
+      else numbers digit(c) or c = 45 and j + 1 < s _size and numbers digit(s _byte (j + 1)) then { past_number(s, j + 1) }
+      else { i }
+    }
+  }
+  past_blank(s String, i Number): i < s _size and texts blank(s _byte i) then { past_blank(s, i + 1) } else { i }
+  past_number(s String, i Number): i < s _size and (numbers digit(s _byte i) or s _byte i = 46) then { past_number(s, i + 1) } else { i }
+  past_text(s String, i Number): i >= s _size then { i } else s _byte i != 39 then { past_text(s, i + 1) } else i + 1 < s _size and s _byte (i + 1) = 39 then { past_text(s, i + 2) } else { i + 1 }
+  past_list(s String, i Number): i >= s _size then { i } else s _byte i = 39 then { past_list(s, past_text(s, i + 1)) } else s _byte i = 41 then { i + 1 } else { past_list(s, i + 1) }
+
+  first_word(s String): {
+    t: core text_join(parts(s) where(p) { not (p code) } each(p) { p text })
+    lines: t lines each(l) { core text_find(l, "--", 0) >= 0 then { l _cut(0, core text_find(l, "--", 0)) } else { l } } | join " " | trim
+    (lines split " ") _at 0 lower
+  }
+
+  -- the tree that makes the pieces of a query: a list of texts, values, and lists of the same
+  tree(s String, file String, words Map): {
+    r: items(parts(s), 0, file, words, [])
+    r to_place < r end then { core failure("input", file + ": there is a } too many") } else { r found }
+  }
+  node(kind String, text String, kids List, line Number): Node(kind: kind, text: text, n: 0, d: 1, line: line, kids: kids, next: 0)
+  -- what was found, where it ended, and what is written after the closing }
+  items(ps List, i Number, file String, words Map, out List): {
+    i = ps size then { {found: node("list", "", out, 0), to_place: i, end: i, tail: "", line: 0} } else {
+      p: ps _at i
+      t: p text
+      not (p code) then { items(ps, i + 1, file, words, t = "" then { out } else { out add node("str", t, [], p line) }) }
+      else t starts "}" then { {found: node("list", "", out, 0), to_place: i, end: ps size, tail: t _cut(1, t _size) trim, line: p line} }
+      else t ends "{" then {
+        body: items(ps, i + 1, file, words, [])
+        body to_place = ps size then { wrong(file, p line, "this { is never closed") } else {
+          e: ore(t + " done }", file, p line, words)
+          made: e kind = "then" and e kids size = 2 then {
+            body tail = "" then { node("then", "", [asked(e kids _at 0, []), body found, node("list", "", [], p line)], p line) } else { wrong(file, body line, "only } can be written here") }
+          }
+          else e kind = "send" and e text = "each" then {
+            block: e kids _at 1
+            names: block kids _at 0 kids each(q) { q text }
+            by: body tail = "" then { node("str", "", [], p line) } else body tail starts "join " then { asked(ore(body tail _cut(5, body tail _size), file, body line, words), []) } else { wrong(file, body line, "only join can be written after }") }
+            loop: node("send", "each", [asked(e kids _at 0, []), node("block", "", [block kids _at 0, bound(body found, names)], p line)], p line)
+            node("inner", "queries.joined", [loop, by], p line)
+          }
+          else { wrong(file, p line, "only then and each can open { in SQL") }
+          items(ps, body to_place + 1, file, words, out add made)
+        }
+      }
+      else {
+        before: out size > 0 and (out last) kind = "str" then { (out last) text } else { "" }
+        e: asked(ore(t, file, p line, words), [])
+        items(ps, i + 1, file, words, out add node("inner", "queries.put", [e, node("word", listed(before) then { "true" } else { "false" }, [], p line)], p line))
+      }
+    }
+  }
+  wrong(file String, line Number, text String): core failure("input", file + " line " + line text + ": " + text)
+  ore(text String, file String, line Number, words Map): {
+    t: Lexer(file: file, src: text) tokens each(x) { x with {line: line} }
+    r: Reader(file: file, t: t, words: words, own: {}, near: {}, lib: false)
+    e: r expr(0)
+    t _at (e next) kind = "nl" then { e } else { wrong(file, line, "this cannot be read as ore: " + text) }
+  }
+  -- a name in a comment is what the caller gives, unless a block nearby has made it
+  asked(n Node, near List): {
+    k: n kind
+    k = "word" then { near has n text or n text = "true" or n text = "false" then { n } else { node("inner", "queries.value", [node("word", "_given", [], n line), node("str", n text, [], n line)], n line) } }
+    else k = "send" and n text = "given" and n kids _at 0 kind = "word" then { node("inner", "queries.given", [node("word", "_given", [], n line), node("str", n kids _at 0 text, [], n line)], n line) }
+    else k = "block" then { n with {kids: [n kids _at 0, asked(n kids _at 1, near + (n kids _at 0 kids each(q) { q text }))]} }
+    else { n with {kids: n kids each(x) { asked(x, near) }} }
+  }
+  -- inside each(w) { }, w is the thing at hand
+  bound(n Node, names List): {
+    n kind = "inner" and n text = "queries.value" and names has n kids _at 1 text then { node("word", n kids _at 1 text, [], n line) } else { n with {kids: n kids each(x) { bound(x, names) }} }
+  }
+  -- the names a query cannot do without, and all of them
+  names(n Node): found(n, {needs: [], may: []})
+  found(n Node, state Map): {
+    here: n kind = "inner" and n text = "queries.value" then { {needs: state needs add n kids _at 1 text, may: state may} }
+      else n kind = "inner" and n text = "queries.given" then { {needs: state needs, may: state may add n kids _at 1 text} }
+      else { state }
+    n kids fold(s: here, x) { found(x, s) }
+  }
+}

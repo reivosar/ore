@@ -2,7 +2,7 @@
 
 Every rule, in words. For the pictures, see the [README](../README.md).
 
-> Status: philosophy only. There is no implementation, and the syntax is undecided.
+> Status: ore runs, on a Mac with Apple silicon. What is written here and does not run yet is listed at the end, under [What does not run yet](#what-does-not-run-yet).
 
 ## ore is a shell
 
@@ -16,8 +16,6 @@ This is the root. Everything below exists to serve it.
 - Anything that makes the prompt slower or heavier does not get in.
 
 ## What it looks like
-
-This is a draft. None of it runs yet.
 
 List the files over 1 MB:
 
@@ -58,14 +56,28 @@ This is the test for every feature.
 If something is hard to test, the language is wrong, not the person.
 
 - A test is a line and the answer it should give. Trying something at the prompt and testing it are the same act.
-- A line that gave the right answer can be kept as a test, as it is.
+- A line that gave the right answer can be kept as a test, as it is: `keep` at the prompt writes the last line and its answer to `index.test.ore`.
 - Tests come with the language. There is no framework to choose and nothing to set up.
 - Anything can be replaced by a stand-in that answers the same messages. No mocking tools are needed.
 - The clock, chance, files, and the network are objects too, so a test can stand in for them.
 - Tests never touch the real outside world unless told to.
-- Every test starts fresh. The order they run in does not matter.
+- Every test starts fresh, with an empty database made from `tables.sql`. The order they run in does not matter.
 - When something changes, the tests it affects run at once.
 - A failure in real use is written down with its message, so it can be sent again and kept as a test.
+
+A test is written in a file such as `index.test.ore`, and `ore test` runs all of them:
+
+```
+shop place "apple"
+-> "sent apple"
+
+shop place ""
+-> fail "nothing to send"
+```
+
+- `->` is followed by the answer that is right, or by `fail` and its message.
+- Lines written together are one test. An empty line begins the next one.
+- A test that reaches for the outside is stopped. `@share(network, test)` puts a stand-in there. It answers `answer(request Map)`, with the `method`, the `address`, and the `content`.
 
 ## Everything is a message
 
@@ -80,10 +92,17 @@ If something is hard to test, the language is wrong, not the person.
 
 ### How a line is read
 
-- A word that takes a value takes everything to its right, up to `|` or a closing bracket: `where price > 1000` asks for `price > 1000`.
+- A word that takes a value takes the calculation to its right, and stops before a comparison, `and`, `or`, and `then`: `title has "a" and price > 3` asks two things.
+- A word that takes a condition, such as `where`, `any`, or `all`, takes everything up to `|` or a closing bracket: `where price > 1000` asks for `price > 1000`.
 - A word that takes no value takes nothing: in `order price * 2`, `order price` comes first.
+- With two or more values, the values go in parentheses right after the word: `sums between(1, 5)`.
+- A word takes the same number of values everywhere in an app. If two objects disagree, it is reported before running.
 - `then` and `else` are read last: `stock > 0 then { ... }` tests `stock > 0`.
-- After `then`, `else`, `each`, and the `:` of an operation, `{ }` holds steps to run. Given as a value, it is a `Map`.
+- `{ }` is a `Map` when its last line is `name: value`, or when it is empty. Otherwise it holds steps to run, and the last one is the answer.
+- In `where price > 1000`, `price` is the attribute of each item. If the items have none, it is the name from outside.
+- A line goes on when the next one begins with `|`, `then`, `else`, `and`, `or`, or a sign and a space.
+- What follows `--` is a note for people.
+- Names that begin with `_` belong to ore.
 
 ## Types
 
@@ -110,7 +129,8 @@ A built-in type exists only if it has operations of its own. If all it does is c
 - A capital letter means a type: `String`, `Money`. A small letter means a thing: `price`, `mail`, `order`.
 - A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
 - A value that does not fit its type is stopped before running. A value from outside is stopped at the door.
-- `0.1 + 0.2` is exactly `0.3`.
+- `0.1 + 0.2` is exactly `0.3`. A number is kept as an exact fraction. One that never ends, such as `1 / 3`, is shown cut after ten digits.
+- A number that would need more than 18 digits or so stops with a message, instead of becoming wrong.
 - Types that exist for the machine are gone: no `char`, `byte`, `short`, `int`, `long`, `float`, or `double`.
 - No arrays, sets, or tuples to choose between. No `null`, no `void`.
 
@@ -158,6 +178,7 @@ shop {
 
 - `card` answers `pay`, so it can be given wherever a `Payment` is asked for.
 - The type after the parentheses is the type of the answer.
+- An operation that takes no value keeps its parentheses here, so that it is not read as an attribute: `size() Number`.
 - An operation that is missing, or whose types differ, is reported before running.
 
 ## Folders are the boundary
@@ -194,8 +215,10 @@ shop {
 ```
 
 - `@share` and the interfaces go in `index.ore`. Anywhere else, `@share` is reported before running.
-- The other files hold what stays inside, each named after what is in it, such as `order.ore`.
-- `ore myapp` runs `myapp/index.ore`, and keeps running while an API or a batch is open.
+- The other files hold what stays inside, each named after what is in it, such as `order.ore`. Lines that run are written only in the `index.ore` of the app.
+- `ore myapp` runs `myapp/index.ore`, and keeps running while an API or a batch is open. `ore list.ore` runs one file, and `ore` alone opens the prompt.
+- The answer of a line without a name is shown.
+- `ore myapp sales close 2026-12-31` sends one message from the terminal: `close` to `sales`, with that value. See [Values from the terminal](#values-from-the-terminal).
 - An app of one file is a folder with only an `index.ore`.
 
 ### What can be seen
@@ -374,14 +397,45 @@ old: files where age > 30 days
 - These parts follow the same rules as everything else: they are objects, they take messages, and a test can replace them.
 - What only some apps need stays out, is written in ore, and is added with `@share`.
 
+### Values from the terminal
+
+There is no `main`, and no list of arguments to take apart. What follows the folder is a message:
+
+```
+sales {
+  @use(db)
+  close(day Date): db orders where(o) { o day = day } | total amount
+}
+```
+
+```
+ore myapp sales close 2026-12-31
+```
+
+- Each value is turned into the type the operation asks for. One that does not fit, one too many, or one too few is told, and nothing runs.
+- The values are separated by spaces. One with a space in it goes in quotes, and a list is written `1,2,3`.
+- A length of time, a `Map`, and a type of your own are written as they are in ore, in quotes: `"30 days"`, `'{name: "apple", price: 120}'`. JSON can be read too.
+- Only values can be written there. Nothing in them is run.
+- The lines of `index.ore` do not run, so a batch does not open an API on its way.
+- Any object in the folder of the app can be asked. One in another folder can be asked if it is shared, and only for what its interface lists.
+- The answer is shown. A failure is written to the error output and ends with 1, so `cron` and the shell can tell.
+
+`@every(1 day)` counts from when the app was started. For a set time of day, let `cron` send the message. This one runs at 2:00 every night:
+
+```
+0 2 * * * cd /path/to/myapp && /path/to/ore . cleaner clean "30 days"
+```
+
+- `cron` starts in your home folder, and `files` means the folder you are in. So `cd` comes first.
+- `cron` does not wait for the last run to end, as `@every` does.
+
 ### Nothing else is needed
 
 An app is ore and its own files. This is a rule, not a convenience: whoever runs an app should be able to know, and control, everything in it.
 
 - Nothing is downloaded to build an app or to run it. There is no package manager.
 - Libraries from other languages cannot be used.
-- What ore itself is made of, such as SQLite, is kept to a few parts. They are inside the one file, and ore can be asked for their names and versions.
-- A hole in any of them is fixed by a new version of ore, so there is one thing to update.
+- ore itself uses two parts it did not write: SQLite for the database, and curl for asking other servers. Both come with macOS, so a hole in them is closed by updating macOS. Everything else is written in ore.
 - A new part goes into ore only when most apps need it.
 
 ## Logs with one mark
@@ -408,7 +462,8 @@ shop {
 - A failure is always written down, with or without `@log`. `@log(item)` limits what is written there too.
 - There are no levels such as INFO or DEBUG. Mark what you want to see.
 - `@log(item)` writes only `item`, for messages that carry something private. A `Secret` is always shown as `***`.
-- Logs go to the screen. An object marked `@share(log)` can send them to a file or a service instead.
+- `log note "text"` writes a line of your own.
+- Logs go to the screen. An object marked `@share(log)` can send them to a file or a service instead. It answers `note(line String)`.
 
 ## SQL when it is needed
 
@@ -474,7 +529,8 @@ db search {words: ["%red%", "%apple%"], match: "or"}
 - The SQL behind any line can be shown before it is sent.
 - A table and a `.sql` file with the same name are reported before running.
 - Numbers stay exact in the database too. ore stores and totals them itself, because SQLite alone does not.
-- SQLite is built in. An object marked `@share(db)` can put another database in its place.
+- The database is SQLite. It is the file `data.db` in the folder of the app.
+- `db tables` runs `tables.sql`, where the `create table` lines are written.
 
 ## Conventions instead of settings
 
@@ -508,6 +564,8 @@ An API answers a failure with the matching status:
 - An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
 - A name given to an answer is free. In `big: db orders where price > 1000`, the type comes from `db orders`, not from `big`.
 - Moving or renaming a folder changes its URL.
+- An API listens on port 8000 of this machine only. The settings `PORT` and `HOST` change that.
+- What is not expected is answered with "something went wrong", and the reason goes only to the log.
 - Anything can be asked what it is tied to: its table, its URL, and its tests.
 - What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.
 
@@ -527,9 +585,9 @@ An API answers a failure with the matching status:
 
 ## The platform can be changed
 
-ore is one executable file. It needs no JVM, no Node.js, and nothing else installed.
+ore is one executable file. It needs no JVM, no Node.js, and nothing else installed. It is written in ore, and turns itself and every program into machine code.
 
-Running on other platforms is for later. The first version runs on ore's own runtime only.
+Running on other platforms is for later. For now it runs on a Mac with Apple silicon.
 
 - ore is defined by how it behaves, not by what it runs on.
 - The same program can run on another platform, such as Go, without being changed.
@@ -543,6 +601,22 @@ Running on other platforms is for later. The first version runs on ore's own run
 - A name is given once. Giving it again in the same place is a mistake, found before running.
 - A name made inside `{ }` can be used only there.
 - A name inside an operation that is never used is reported before running.
+
+## What does not run yet
+
+These are written above as ore should be. Today they are missing:
+
+- Pages, login, mail that is really sent, and the AI object. Mail can be given as an object of your own.
+- Rules on a `String`, such as `only email`.
+- Asking ore questions: what a thing is tied to, what is in the container, which operations can fail, and which parts ore is made of.
+- Rehearsing a message, and waiting for a person's approval.
+- Running tests by itself when something changes, and keeping a real failure as a test.
+- Writing the first draft of an interface.
+- An object that watches another and starts it again. A failure stays inside its request or batch, and is written down.
+- A batch that knows which items were already done.
+- Sending messages to another machine, other than over HTTP.
+- Another database in the place of SQLite.
+- Any system other than macOS on Apple silicon.
 
 ## Where it comes from
 

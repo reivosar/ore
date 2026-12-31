@@ -1,0 +1,119 @@
+-- Texts, numbers, and true or false.
+
+String {
+  size: core text_size(self) = 0 then { 0 } else { texts characters(self, 0, core text_size(self), 0) }
+  split(between String): texts split(self, between, 0, [])
+  lines: texts lines_of(self)
+  has(part Any): core text_find(self, part, 0) >= 0
+  starts(part String): core text_size(self) >= core text_size(part) and core text_cut(self, 0, core text_size(part)) = part
+  ends(part String): {
+    at: core text_size(self) - core text_size(part)
+    at >= 0 and core text_cut(self, at, core text_size(self)) = part
+  }
+  replace(old String, new String): split old | join new
+  trim: texts trim(self, 0, core text_size(self))
+  upper: texts mapped(self, (c) { c >= 97 and c <= 122 then { c - 32 } else { c } })
+  lower: texts mapped(self, (c) { c >= 65 and c <= 90 then { c + 32 } else { c } })
+  first(n Number optional): texts cut(self, 0, n = done then { 1 } else { n })
+  last(n Number optional): texts cut(self, size - (n = done then { 1 } else { n }), size)
+  number: numbers read(self)
+  date: dates read(self)
+  url: urls read(self)
+  id: ids read(self)
+  fetch: http fetch(self)
+  post(content Any): http post(self, content)
+  text: self
+  _byte(i Number): core text_byte(self, i)
+  _size: core text_size(self)
+  _right: texts right(self, core text_size(self))
+  _cut(from Number, to Number): core text_cut(self, from, to)
+}
+
+texts {
+  characters(s String, i Number, end Number, n Number): i = end then { n } else { characters(s, i + 1, end, continues(s _byte i) then { n } else { n + 1 }) }
+  continues(c Number): c >= 128 and c < 192
+  split(s String, between String, from Number, out List): {
+    between = "" then { core failure("unexpected", "a text cannot be split by nothing") } else {
+      at: core text_find(s, between, from)
+      at < 0 then { out add s _cut(from, s _size) } else { split(s, between, at + between _size, out add s _cut(from, at)) }
+    }
+  }
+  lines_of(s String): {
+    parts: split(s, "\n", 0, [])
+    parts last = "" then { lists part(parts, 0, parts size - 1) } else { parts }
+  }
+  blank(c Number): c = 32 or c = 9 or c = 10 or c = 13
+  trim(s String, a Number, b Number): a < b and blank(s _byte a) then { trim(s, a + 1, b) } else a < b and blank(s _byte (b - 1)) then { trim(s, a, b - 1) } else { s _cut(a, b) }
+  right(s String, end Number): end > 0 and blank(s _byte (end - 1)) then { right(s, end - 1) } else { s _cut(0, end) }
+  bytes(s String): lists numbers(0, s _size, []) each(i) { s _byte i }
+  mapped(s String, do Block): core text_of(bytes(s) each(c) { core run(do, c) })
+  -- the byte where character n starts
+  place(s String, i Number, n Number): {
+    i >= s _size then { s _size } else continues(s _byte i) then { place(s, i + 1, n) } else n <= 0 then { i } else { place(s, i + 1, n - 1) }
+  }
+  cut(s String, from Number, to Number): to <= from then { "" } else { s _cut(place(s, 0, from), place(s, 0, to)) }
+  repeat(s String, n Number): n <= 0 then { "" } else { core text_join(lists numbers(0, n, []) each(i) { s }) }
+  pad(s String, n Number): s + repeat(" ", n - wide(s))
+  -- how many columns a text takes on the screen: Japanese and the like take two
+  wide(s String): wider(s, 0, 0)
+  wider(s String, i Number, n Number): {
+    i >= s _size then { n } else {
+      c: s _byte i
+      wider(s, i + 1, n + (c < 128 then { 1 } else c < 192 then { 0 } else c < 227 then { 1 } else { 2 }))
+    }
+  }
+  quoted(s String): "\"" + core text_join(escaped(s, 0, 0, [])) + "\""
+  escaped(s String, from Number, i Number, out List): {
+    i = s _size then { out add s _cut(from, i) } else {
+      c: s _byte i
+      sign: c = 34 then { "\\\"" } else c = 92 then { "\\\\" } else c = 10 then { "\\n" } else c = 9 then { "\\t" } else c = 13 then { "\\r" } else { "" }
+      sign = "" then { escaped(s, from, i + 1, out) } else { escaped(s, i + 1, i + 1, (out add s _cut(from, i)) add sign) }
+    }
+  }
+}
+
+Number {
+  text: core number_text(self)
+  round(places Number optional): numbers round(self, places = done then { 0 } else { places })
+  floor: numbers floor(self)
+  remainder(by Number): self - by * numbers floor(self / by)
+  to(end Number): lists numbers(self, end + 1, [])
+}
+
+numbers {
+  floor(n Number): {
+    p: core number_parts(n)
+    q: core div(p _at 0, p _at 1)
+    p _at 0 < 0 and core mod(p _at 0, p _at 1) != 0 then { q - 1 } else { q }
+  }
+  round(n Number, places Number): {
+    scale: power(10, places)
+    n < 0 then { 0 - round(0 - n, places) } else { floor(n * scale + 1 / 2) / scale }
+  }
+  power(n Number, times Number): times <= 0 then { 1 } else { n * power(n, times - 1) }
+  digit(c Number): c >= 48 and c <= 57
+  read(s String): {
+    t: s trim
+    minus: t starts "-"
+    n: whole(t, minus then { 1 } else { 0 }, 0, 0, 0)
+    n = done then { core failure("input", texts quoted(s) + " is not a number") } else minus then { 0 - n } else { n }
+  }
+  -- places is 0 before the point, and 10, 100 ... after it
+  whole(t String, i Number, n Number, places Number, seen Number): {
+    i >= t _size then { seen = 0 then { done } else places = 0 then { n } else { n / places } } else {
+      c: t _byte i
+      digit(c) then { whole(t, i + 1, n * 10 + c - 48, places * 10, seen + 1) } else c = 46 and places = 0 and seen > 0 and i + 1 < t _size then { whole(t, i + 1, n, 1, seen) } else { done }
+    }
+  }
+}
+
+Bool {
+  text: self then { "true" } else { "false" }
+}
+
+Block {
+}
+
+Done {
+  text: "done"
+}

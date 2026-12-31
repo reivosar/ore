@@ -2,7 +2,7 @@
 
 Eight small tasks, each written in ore, Python, Go, Rust, Elixir, and Java. Each task has its own page with all the code.
 
-**The ore code is a draft. There is no implementation, so it has never been run, and its counts are only as good as the draft.** The other five were run and gave the same answers.
+All six were run. In the first two tasks ore also shows the size and the date of each file. Everything else gave the same answers.
 
 ## Lines
 
@@ -47,7 +47,7 @@ Empty lines are not counted. A word, a number, or a single symbol counts as one.
 
 ### Open that list as an API
 
-ore (draft):
+ore:
 
 ```
 big: files where size > 1000000
@@ -86,7 +86,7 @@ ThreadingHTTPServer(("127.0.0.1", 8101), Handler).serve_forever()
 
 ### Something is not there
 
-ore (draft):
+ore:
 
 ```
 prices: {apple: 1200, pear: 300}
@@ -120,7 +120,7 @@ except KeyError:
 
 ### Do two slow things at once
 
-ore (draft):
+ore:
 
 ```
 stock {
@@ -159,7 +159,7 @@ asyncio.run(main())
 
 ### Delete old files every day
 
-ore (draft):
+ore:
 
 ```
 old: files where age > 30 days
@@ -185,11 +185,11 @@ while True:
 
 ## Where the others are better
 
-- They exist. ore does not run yet.
+- They have been used by many people for years. ore is new, and runs only on a Mac with Apple silicon.
 - Python and Elixir need fewer lines than ore in the seventh task, and Python needs as many in the sixth.
 - Go, Rust, and Java are compiled and fast. ore gives up some speed on purpose.
 - A number that changes in memory is easy in all five. ore has no way to write it.
-- What ore does by convention is not written anywhere in the code. A reader has to know the rule or ask ore. The other five show it.
+- What ore does by convention is not written anywhere in the code. A reader has to know the rule. The other five show it.
 - They have libraries, tools, and years of answers to look up.
 
 ## Notes

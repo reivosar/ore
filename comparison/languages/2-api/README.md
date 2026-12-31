@@ -9,7 +9,7 @@ Answer an HTTP request with the same list, as JSON.
 | Lines | 2 | 17 | 36 | 28 | 22 | 27 |
 | Words and symbols | 10 | 140 | 235 | 263 | 154 | 253 |
 
-## ore (draft, never run)
+## ore
 
 ```
 big: files where size > 1000000

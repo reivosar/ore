@@ -24,7 +24,7 @@ So ore began with two questions:
 
 ore tries to answer yes to both, by taking the hard parts away instead of explaining them, and by bringing what is needed instead of fetching it. Taking something away always costs something. The rest of this page goes through five ideas, one at a time: what we thought, what ore has because of it, and what it cannot do because of it.
 
-One thing first. **ore is a design. There is no implementation, and none of the code below has ever run.**
+One thing first. **ore is young. It runs today on a Mac with Apple silicon, and what is still missing is listed [near the end](#where-it-stands).**
 
 ## 1. Start from the shell
 
@@ -110,13 +110,13 @@ flowchart LR
 
 A failure halfway through must not leave a mess either. What one operation changes in the database happens as a whole, or not at all. If the order cannot be saved, the stock is put back.
 
-**What this costs.** You cannot tell from the code alone which lines can fail. ore knows, and you can ask it, but Go and Rust show it on the page. And what has left for the outside world cannot be taken back. That is why mail goes out last, after everything else has gone well.
+**What this costs.** You cannot tell from the code alone which lines can fail. Go and Rust show it on the page. And what has left for the outside world cannot be taken back. That is why mail goes out last, after everything else has gone well.
 
 ## 4. Bring what every app needs, and need nothing else
 
 Most apps need the same things: a database, an API, input checking, a nightly job, logs, tests. In most languages you choose a library for each one, and each of those brings its own. Then you write settings to join them together, and keep watching all of them for holes. None of that is the app you wanted to make.
 
-An app in ore is ore and your own files. There is nothing to download, no package manager, and no list of versions to keep up with. When a hole is found, there is one thing to update.
+An app in ore is ore and your own files. There is nothing to download, no package manager, and no list of versions to keep up with.
 
 For that to work, ore has to bring everything itself. And to keep settings from coming back in another form, it lets names do that work. Write a type:
 
@@ -154,9 +154,9 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 What is not the work itself, but an instruction about how to treat it, is written with `@`. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
 
-**What this costs.** A convention is not written in the code, so you have to know it, or ask ore. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`.
+**What this costs.** A convention is not written in the code, so you have to know it. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`.
 
-Needing nothing else costs more. Libraries from other languages cannot be used, however good they are. What ore does not bring, you write yourself. ore is not made of nothing, either: SQLite, for one, is inside it. Such parts have to stay few, and ore has to say which they are. And a hole in any of them is ore's to close. There is nobody else to wait for, and nobody else to blame.
+Needing nothing else costs more. Libraries from other languages cannot be used, however good they are. What ore does not bring, you write yourself. ore is not made of nothing, either. It uses two parts it did not write, SQLite for the database and curl for asking other servers, and both are the ones that come with macOS. A hole in those two is closed by Apple, not by ore. A hole anywhere else is ore's to close. There is nobody else to wait for, and nobody else to blame.
 
 ## 5. Keep it from falling apart
 
@@ -227,12 +227,24 @@ When it is time to run the whole thing, name the folder: `ore myapp`.
 
 ## Where it stands
 
-Nothing runs yet. Some of the harder questions are still open, too:
+ore is one executable file of about 1 MB, with nothing else to install. It is written in ore. It reads its own source, turns it into machine code, and the result makes itself again without a single byte of difference.
 
-- how to write pages, login, and tests
-- how long to wait for an answer before giving up
+```
+bin/ore                                   open the prompt
+bin/ore examples/rank.ore                 run one file
+bin/ore examples/rank.ore ranks of 1200   send one message, with a value from the terminal
+bin/ore examples/todo                     run a folder, here a small API
+bin/ore test                              run the tests, from inside the folder of an app
+./make.sh                                 let ore make itself, and check it
+```
 
-When it does run, ore will be one executable file, with nothing else to install. It will not run in a browser, on the JVM, or on Node.js, at least not at first.
+Some things on this page and in the rules do not run yet:
+
+- pages, login, mail that is really sent, and an AI object
+- asking ore what a thing is tied to, or which operations can fail
+- anything other than a Mac with Apple silicon
+
+How long to wait for an answer before giving up is still an open question. Nobody but its makers has used ore so far, so expect mistakes in it. The [rules](docs/spec.md#what-does-not-run-yet) keep the full list of what is missing.
 
 None of the ideas here are new. The line at a prompt comes from the shell, and messages come from Smalltalk. Expecting failure comes from Erlang, catching mistakes before running from Rust, and names that stand for expressions from Haskell. What ore wants to find out is whether they can all be there in one place, with nothing else to install, and without a beginner having to notice.
 

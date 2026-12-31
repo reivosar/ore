@@ -1,0 +1,4 @@
+name price count
+apple 120 3
+pear 200 1
+melon 900 2

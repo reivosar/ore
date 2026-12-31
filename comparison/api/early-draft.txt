@@ -1,0 +1,11 @@
+data todo {
+  text: string
+  done: false
+}
+
+api(todo)
+# BEGIN finish
+api("/todo/{id}/finish") {
+  post(id) = todo(id).update({done: true})
+}
+# END finish

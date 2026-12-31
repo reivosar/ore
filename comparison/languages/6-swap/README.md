@@ -9,7 +9,7 @@
 | Lines | 16 | 16 | 17 | 27 | 18 | 24 |
 | Words and symbols | 71 | 142 | 138 | 190 | 122 | 144 |
 
-## ore (draft, never run)
+## ore
 
 ```
 Mail {

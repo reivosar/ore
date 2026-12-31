@@ -9,7 +9,7 @@ Make an `Order` with a price. Ask for the price with 10% tax, the price with 10%
 | Lines | 10 | 13 | 18 | 19 | 14 | 16 |
 | Words and symbols | 49 | 89 | 109 | 137 | 115 | 113 |
 
-## ore (draft, never run)
+## ore
 
 ```
 Order {

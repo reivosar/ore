@@ -1,0 +1,205 @@
+-- Memory. Everything a program makes is put here, one thing after another. When it is full, what is still in use
+-- is copied to a new place, and the old place is given back.
+--
+-- The first word of a thing says what it is (the low 8 bits) and how long it is:
+--   1 a number that is not small    {_, n, d}
+--   3 a text                        {_, bytes ..., 0}
+--   5 a list                        {_, how many, buffer}
+--   7 the buffer of lists           {_, used, things ...}
+--   9 a map                         {_, entries, names, buffer}
+--  11 the buffer of maps            {_, used, entries, index}
+--  13 the index of a map            {_, places ...}
+--  15 the entries of a map          {_, (name, value, the entry before with the same name, hash) ...}
+--  17 a record                      {_, type, things ...}
+--  19 a block                       {_, code, values, things ...}
+--  21 a task                        {_, state, answer, kind of failure, what went wrong}
+heap {
+  start: {
+    p: map(67108864)
+    core s("begin", p)
+    core s("free", p)
+    core s("end", p + 67108864)
+    core s("mapped", 67108864)
+  }
+  map(n): {
+    p: core c_mmap(0, n, 3, 4098, 0 - 1, 0)
+    p = 0 - 1 then { boot stop("there is no memory left") } else { p }
+  }
+  -- asked before anything is taken, so that nothing moves in the middle of a piece of work
+  room(n): core g("free") + n + 64 > core g("end") then { collect(n) } else { 0 }
+  take(n, head): {
+    p: core g("free")
+    core s("free", p + n)
+    core store(p, 0, head)
+    p
+  }
+
+  collect(n): {
+    old: core g("begin")
+    used: core g("free") - old
+    size: core and(used * 4 + n + 134217728, 0 - 65536)
+    p: map(size)
+    core s("old", old)
+    core s("old end", core g("free"))
+    was: core g("mapped")
+    core s("begin", p)
+    core s("free", p)
+    core s("mapped", size)
+    roots
+    trace(p)
+    live: core g("free") - p
+    core s("end", p + live * 3 + n + 67108864)
+    core s("moves", core g("moves") + 1)
+    core c_munmap(old, was)
+    0
+  }
+  roots: {
+    core store(core g("now"), 24, core top())
+    threads(core g("threads"))
+    lazies(core g("lazies"))
+    core s("shared", copy(core g("shared")))
+    core s("answer", copy(core g("answer")))
+    0
+  }
+  threads(t): t = 0 then { 0 } else {
+    range(core load(t, 8), core load(t, 24))
+    range(t + 32, t + 56)
+    range(t + 88, t + 104)
+    fresh(core load(t, 56))
+    threads(core load(t, 80))
+  }
+  fresh(f): f = 0 then { 0 } else {
+    range(core load(f, 8) + 16, core load(f, 8) + 40)
+    fresh(core load(f, 16))
+  }
+  lazies(l): l = 0 then { 0 } else {
+    range(l + 16, l + 40)
+    lazies(core load(l, 56))
+  }
+  -- every word from p up to q
+  range(p, q): p < q then {
+    v: core load(p, 0)
+    v > 15 and core and(v, 1) = 0 then { core store(p, 0, copy(v)) } else { 0 }
+    range(p + 8, q)
+  } else { 0 }
+  copy(v): v < 16 or core and(v, 1) = 1 or v < core g("old") or v > core g("old end") - 1 then { v } else {
+    head: core load(v, 0)
+    core and(head, 1) = 0 then { head } else {
+      n: size(head)
+      p: core g("free")
+      core s("free", p + n)
+      words(v, p, n)
+      core store(v, 0, p)
+    }
+  }
+  words(from, to, n): n < 1 then { 0 } else {
+    core store(to, 0, core load(from, 0))
+    words(from + 8, to + 8, n - 8)
+  }
+  size(head): {
+    kind: core and(head, 255)
+    n: core shr(head, 8)
+    kind = 3 then { core and(n + 16, 0 - 8) }
+    else kind = 17 then { 16 + 8 * n }
+    else kind = 5 or kind = 1 then { 24 }
+    else kind = 7 then { 16 + 8 * n }
+    else kind = 9 or kind = 11 then { 32 }
+    else kind = 19 then { 24 + 8 * n }
+    else kind = 15 then { 8 + 32 * n }
+    else kind = 13 then { 8 + 8 * n }
+    else { 40 }
+  }
+  -- what was copied may point to what was not copied yet
+  trace(p): p < core g("free") then {
+    head: core load(p, 0)
+    kind: core and(head, 255)
+    n: size(head)
+    kind = 17 or kind = 5 or kind = 21 then { range(p + 16, p + n) }
+    else kind = 7 then { range(p + 16, p + 16 + 8 * core load(p, 8)) }
+    else kind = 9 or kind = 19 then { range(p + 24, p + n) }
+    else kind = 11 then { range(p + 16, p + 32) }
+    else kind = 15 then { range(p + 8, p + n) }
+    else { 0 }
+    trace(p + n)
+  } else { 0 }
+}
+
+-- Making things. The values are on the stack, from a.
+make {
+  -- n bytes that are not in the heap become a text
+  text(p, n): {
+    heap room(n + 24)
+    t: blank(n)
+    core c_memcpy(t + 8, p, n)
+    t
+  }
+  -- the room for it was asked for before
+  blank(n): heap take(core and(n + 16, 0 - 8), n * 256 + 3)
+  number(n): core sar(core shl(n, 1), 1) = n then { n * 2 + 1 } else { big(n, 1) }
+  big(n, d): {
+    heap room(24)
+    p: heap take(24, 1)
+    core store(p, 8, n)
+    core store(p, 16, d)
+    p
+  }
+  truth(x): x then { 6 } else { 2 }
+  list(a, n): {
+    heap room(8 * n + 48)
+    raw_list(a, n)
+  }
+  raw_list(a, n): {
+    b: heap take(16 + 8 * n, n * 256 + 7)
+    core store(b, 8, n)
+    heap words(a, b + 16, 8 * n)
+    over(b, n)
+  }
+  -- a list of the first n things of a buffer
+  over(b, n): {
+    l: heap take(24, 5)
+    core store(l, 8, n)
+    core store(l, 16, b)
+    l
+  }
+  record(a, n, type): {
+    heap room(8 * n + 16)
+    raw_record(a, n, type)
+  }
+  raw_record(a, n, type): {
+    p: heap take(16 + 8 * n, n * 256 + 17)
+    core store(p, 8, type)
+    heap words(a, p + 16, 8 * n)
+    p
+  }
+  block(a, n, code, params): {
+    heap room(8 * n + 24)
+    p: heap take(24 + 8 * n, n * 256 + 19)
+    core store(p, 8, code)
+    core store(p, 16, params)
+    heap words(a, p + 24, 8 * n)
+    p
+  }
+  -- names and values, one after the other
+  map(a, n): {
+    heap room(4 * n * 16 + 256 + 16 * 8 * n)
+    m: maps empty(n)
+    fill(a, n, m)
+  }
+  fill(a, n, m): n = 0 then { m } else {
+    maps append(core load(m, 24), core load(a, 0), core load(a, 8), maps last(core load(m, 24), core load(a, 0), texts hash(core load(a, 0))), texts hash(core load(a, 0)))
+    used: core load(core load(m, 24), 8)
+    core store(m, 8, used)
+    core store(m, 16, maps names(m))
+    fill(a + 16, n - 2, m)
+  }
+}
+
+-- A value is kept on the stack while something else is done that may move it.
+hold {
+  put(v): {
+    p: core top()
+    core store(p, 0, v)
+    core set_top(p + 8)
+    p
+  }
+}

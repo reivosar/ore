@@ -1,0 +1,272 @@
+=== a folder shows only its interface
+--- file mail/index.ore
+Mail {
+  send(text String) String
+}
+
+@share(mail)
+smtpmail {
+  send(text String): "mailed " + text
+  secret_word: "x"
+}
+--- file shop/index.ore
+Shop {
+  place(order) String
+}
+
+@share
+shop {
+  @use(mail)
+  place(order): mail send (order name)
+}
+--- file shop/order.ore
+Order {
+  name String
+  price Number
+  taxed: price * 1.1
+}
+--- file index.ore
+shop place Order(name: "apple", price: 100)
+--- ore .
+"mailed apple"
+--- file index.ore
+order: Order(name: "apple", price: 100)
+order price
+order taxed
+smtpmail send "a"
+mail secret_word
+--- ore .
+index.ore line 3: an Order does not know taxed. It knows: name, price
+index.ore line 4: smtpmail is not known here
+index.ore line 5: a Mail does not know secret_word. It knows: send
+(exit 2)
+
+=== a stand-in takes the place in tests
+--- file index.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+realmail {
+  send(text String): "mailed " + text
+}
+@share(mail, test)
+fakemail {
+  send(text String): "sent " + text
+}
+shop {
+  @use(mail)
+  place(item String): mail send item
+}
+shop place "apple"
+--- file index.test.ore
+shop place "apple"
+-> "sent apple"
+--- ore .
+"mailed apple"
+--- ore test .
+1 passed, 0 failed
+
+=== sharing needs an interface that is kept
+--- file index.ore
+@share(mail)
+smtpmail {
+  send(text String): "a"
+}
+--- ore .
+index.ore line 1: @share(mail) needs the interface Mail
+(exit 2)
+--- file index.ore
+Mail {
+  send(text String) String
+  close Bool
+}
+--- file mail/index.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+smtpmail {
+  send(text Number): "a"
+}
+--- file index.ore
+1
+--- ore .
+mail/index.ore line 4: smtpmail does not answer send the way Mail lists it
+(exit 2)
+
+=== a name that is not in the container
+--- file index.ore
+shop {
+  @use(mail)
+  place(item String): mail send item
+}
+shop place "a"
+--- ore .
+index.ore line 2: mail is not in the container. Nothing is shared as mail
+(exit 2)
+
+=== two folders with the same name, and which one is meant
+--- file main/index.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+amail {
+  send(text String): "main " + text
+}
+--- file backup/index.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+bmail {
+  send(text String): "backup " + text
+}
+--- file index.ore
+shop {
+  @use(backup mail)
+  place(item String): mail send item
+}
+shop place "a"
+--- ore .
+"backup a"
+--- file index.ore
+shop {
+  @use(mail)
+  place(item String): mail send item
+}
+shop place "a"
+--- ore .
+index.ore line 2: two folders share mail. Write which one, as in @use(folder mail)
+(exit 2)
+
+=== objects that wait for each other
+--- file index.ore
+A {
+  go(n Number) Number
+}
+B {
+  run_it(n Number) Number
+}
+@share(a)
+first {
+  @use(b)
+  go(n Number): b run_it n
+}
+@share(b)
+second {
+  @use(a)
+  run_it(n Number): a go n
+}
+--- ore .
+index.ore line 8: first needs itself in the end, through @use
+index.ore line 13: second needs itself in the end, through @use
+(exit 2)
+
+=== share is written in index.ore, and lines run only there
+--- file index.ore
+1
+--- file other.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+smtpmail {
+  send(text String): "a"
+}
+2
+--- ore .
+other.ore line 8: a line that runs can be written only in the index.ore of the app
+other.ore line 5: @share can be written only in index.ore
+(exit 2)
+
+=== an interface as the type of a value
+--- file index.ore
+Payment {
+  pay(amount Number) Bool
+}
+card {
+  pay(amount Number): amount < 1000
+}
+stone {
+  weight: 3
+}
+shop {
+  place(price Number, method Payment): method pay price
+}
+shop place(10, card)
+shop place(5000, card)
+--- ore .
+true
+false
+--- file index.ore
+Payment {
+  pay(amount Number) Bool
+}
+stone {
+  weight: 3
+}
+shop {
+  place(price Number, method Payment): method pay price
+}
+shop place(10, stone)
+--- ore .
+index.ore line 10: method should be a Payment, not a stone. pay is missing or different
+(exit 2)
+
+=== stand-ins for the clock and for files
+--- file index.ore
+greeting {
+  @use(clock)
+  @use(files)
+  now: clock today
+  notes: files find "notes.txt"
+}
+--- file index.test.ore
+greeting now
+-> 2026-01-01
+greeting notes
+-> "notes.txt is made up"
+--- file fake/index.ore
+@share(clock, test)
+fakeclock {
+  today: 2026-01-01
+}
+@share(files, test)
+fakefiles {
+  find(path String): path + " is made up"
+}
+--- ore test .
+2 passed, 0 failed
+
+=== a test cannot reach the outside
+--- file index.ore
+--- file index.test.ore
+files write("a.txt", "x")
+-> fail "a test cannot write a.txt. Put a stand-in in its place with @share(files, test)"
+"http://127.0.0.1:1/" fetch
+-> fail "a test cannot read http://127.0.0.1:1/. Put a stand-in in its place with @share(network, test)"
+--- ore test .
+2 passed, 0 failed
+
+=== a test that does not get its answer
+--- file index.ore
+--- file index.test.ore
+1 + 1
+-> 3
+
+1 / 0
+-> 1
+
+fail "a"
+-> fail "a"
+--- ore test .
+index.test.ore line 1
+  wanted  3
+  got     2
+index.test.ore line 4
+  wanted  1
+  got     fail "nothing can be divided by 0"
+1 passed, 2 failed
+(exit 1)

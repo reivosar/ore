@@ -1,0 +1,274 @@
+=== a table is asked like a list
+--- file tables.sql
+create table if not exists orders (id text primary key, name text, price real, created text, updated text);
+--- file index.ore
+Order {
+  name String
+  price Number
+  taxed: price * 1.1
+}
+db tables
+db orders add Order(name: "melon", price: 1500.5)
+db orders add Order(name: "pear", price: 300)
+db orders add {name: "apple", price: 900}
+db orders where price > 500 | sort price | each name
+db orders where taxed < 500 | each name
+db orders where price > 100 and name starts "p" | each name
+db orders where not (price > 1000) | sort name | each name
+db orders where name = "pear" or name = "apple" | size
+db orders where 500 < price | size
+db orders where name has "e" | sort price | first | name
+db orders sort name | first 2 | each name
+db orders sort name | reverse | each name
+db orders total price
+db orders size
+db orders each name | sort
+db orders where price > 500 | sort price | sql
+first: db orders sort price | first
+paid: db orders update (first id) {price: 0.1}
+paid price + 0.2
+first price
+db orders find (first id) | price
+db orders has (first id)
+db orders delete (first id)
+db orders has (first id)
+db orders where price > 1000 | delete
+db orders each name
+db orders find "nothing"
+--- ore .
+Order(name: "melon", price: 1500.5)
+Order(name: "pear", price: 300)
+Order(name: "apple", price: 900)
+["apple", "melon"]
+["pear"]
+["pear"]
+["apple", "pear"]
+2
+2
+"pear"
+["apple", "melon"]
+["pear", "melon", "apple"]
+2700.5
+3
+["apple", "melon", "pear"]
+"select * from orders where \"price\" > ? order by \"price\""
+0.3
+300
+0.1
+true
+false
+["apple"]
+nothing is not found in orders
+(exit 1)
+
+=== what is saved is there the next time
+--- file tables.sql
+create table if not exists notes (id integer primary key, text text);
+--- file index.ore
+db tables
+db notes add {text: "hello"}
+db notes size
+--- ore .
+{id: 1, text: "hello"}
+1
+--- ore .
+{id: 2, text: "hello"}
+2
+
+=== all or nothing
+--- file tables.sql
+create table if not exists stocks (id integer primary key, name text, count integer);
+create table if not exists orders (id text primary key, name text);
+--- file index.ore
+Order {
+  name String
+}
+Stock {
+  id Number
+  name String
+  count Number
+}
+shop {
+  @use(db)
+  place(name String): {
+    stock: db stocks where (name = "apple") | first
+    db stocks update (stock id) {count: stock count - 1}
+    db orders add Order(name: name)
+    stock count > 1 then { "sold" } else { fail "sold out" }
+  }
+}
+db tables
+db stocks add {name: "apple", count: 2}
+shop place "a"
+shop place "b" | else(e) { e }
+db stocks first | count
+db orders size
+--- ore .
+Stock(id: 1, name: "apple", count: 2)
+"sold"
+"sold out"
+1
+1
+
+=== SQL in a file
+--- file tables.sql
+create table if not exists orders (id text primary key, name text, price real, area text, shop text, created text);
+--- file sales.sql
+-- what was sold
+select name, sum(price) as total
+from orders
+where price >= /* least */ 100
+  and shop in /* shops */ ('tokyo', 'osaka')
+  /* area given then { */ and area = /* area */ 'east' /* } */
+group by name
+order by name
+--- file search.sql
+select name from orders
+where ( /* words each(w) { */ name like /* w */ /* } join match */ )
+order by name
+--- file index.ore
+Sale {
+  name String
+  total Number
+}
+db tables
+db orders add {name: "a", price: 0.1, area: "east", shop: "tokyo"} | name
+db orders add {name: "a", price: 0.2, area: "west", shop: "osaka"} | name
+db orders add {name: "b", price: 5, area: "east", shop: "kyoto"} | name
+db sales {least: 0, shops: ["tokyo", "osaka"]}
+db sales {least: 0, shops: ["tokyo", "osaka", "kyoto"], area: "east"} | each total
+db sales {least: 0, shops: "kyoto"} | first | name
+db search {words: ["%a%", "%b%"], match: "or"} | each name
+db search {words: ["%a%", "%b%"], match: "and"}
+db search {words: ["%a%"], match: "; drop table orders"} | else(e) { e }
+db search {words: [], match: "or"} | else(e) { e }
+db orders size
+--- ore .
+"a"
+"a"
+"b"
+name  total
+a       0.3
+[0.1, 5]
+"b"
+["a", "a", "b"]
+[]
+"conditions can be joined only by \"and\" or \"or\""
+"an empty list cannot be asked for in SQL"
+3
+
+=== SQL that is asked in the wrong way
+--- file sales.sql
+select name from orders where price > /* least */ and area = /* area */
+--- file change.sql
+update orders set price = 0 where 1 = 1 /* id given then { */ and id = /* id */ /* } */
+--- file index.ore
+db sales {least: 1}
+db sales {least: 1, area: "a", other: 2}
+db sales
+--- ore .
+change.sql line 1: a condition can be left out only in select, so that a forgotten value never changes more than was meant
+(exit 2)
+--- file change.sql
+update orders set price = 0 where id = /* id */
+--- ore .
+index.ore line 1: sales.sql needs area
+index.ore line 2: sales.sql does not use other
+index.ore line 3: sales.sql needs least
+(exit 2)
+
+=== a query that is not there, and one with a wrong name in it
+--- file index.ore
+db nowhere {a: 1}
+--- ore .
+index.ore line 1: the line should end before {
+(exit 2)
+--- file index.ore
+db tables
+--- file tables.sql
+create table if not exists orders (id text primary key, name text);
+--- ore .
+--- file wrong.sql
+select nome from orders where name in /* names */
+--- ore .
+wrong.sql line 1: the database says: no such column: nome
+(exit 2)
+
+=== a table belongs to one folder
+--- file tables.sql
+create table if not exists orders (id text primary key, name text);
+--- file shop/index.ore
+Order {
+  name String
+}
+--- file look.sql
+select name from orders
+--- file index.ore
+db tables
+db orders size
+db look
+--- ore .
+index.ore line 2: the table orders belongs to the folder shop
+look.sql line 1: the table orders belongs to the folder shop. To let others read it, write @share(orders) there
+(exit 2)
+--- file shop/index.ore
+@share(orders)
+Order {
+  name String
+}
+--- file index.ore
+db tables
+db look
+--- ore .
+[]
+
+=== things inside things
+--- file tables.sql
+create table if not exists members (id text primary key, name text);
+create table if not exists orders (id text primary key, name text, member_id text, created text);
+create table if not exists items (id text primary key, order_id text, name text);
+--- file index.ore
+Member {
+  name String
+}
+Item {
+  name String
+}
+Order {
+  name String
+  member
+  items
+}
+db tables
+taro: db members add Member(name: "Taro")
+hana: db members add Member(name: "Hana")
+db orders add Order(name: "one", member: taro, items: [Item(name: "pen"), Item(name: "ink")])
+db orders add Order(name: "two", member: hana, items: [])
+db orders where member name = "Taro" | each name
+db orders where name = "one" | first | items each name
+db orders each(o) { o member name }
+--- ore .
+Order(name: "one", member: Member(name: "Taro"), items: [Item(name: "pen"), Item(name: "ink")])
+Order(name: "two", member: Member(name: "Hana"), items: [])
+["one"]
+["pen", "ink"]
+["Taro", "Hana"]
+
+=== a table that is not there, and a column that is not there
+--- file tables.sql
+create table if not exists orders (id text primary key, name text);
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+db tables
+db notes size | else(e) { e }
+db orders add Order(name: "a", price: 1)
+--- ore .
+"the database says: no such table: notes"
+the table orders has no column price
+(exit 1)
+--- ore .
+index.ore line 1: the table orders has no column price
+(exit 2)

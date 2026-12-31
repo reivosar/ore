@@ -1,0 +1,352 @@
+=== numbers are exact
+--- type
+3 + 4
+0.1 + 0.2
+2 + 3 * 4
+(2 + 3) * 4
+7 / 2
+1 / 3
+1 / 3 * 3
+10 - 2 - 3
+-5 + 2
+- 5 + 2
+1_000_000 / 1000
+1 MB
+2.5 KB
+10%
+1200 * 10%
+7 / 0
+9223372036854775807 + 1
+2.5 round
+2.45 round 1
+-2.5 round
+2.9 floor
+-2.1 floor
+7 remainder 3
+1 to 5
+3 text + "a"
+--- ore
+7
+0.3
+14
+20
+3.5
+0.3333333333
+1
+5
+-3
+-3
+1000
+1000000
+2500
+0.1
+120
+nothing can be divided by 0
+this number is too long
+3
+2.5
+-3
+2
+-3
+1
+[1, 2, 3, 4, 5]
+"3a"
+
+=== comparing
+--- type
+3 > 2
+3 = 3.0
+"a" < "b"
+"a" = "a"
+[1, 2] = [1, 2]
+{a: 1} = {a: 1}
+1 = "1"
+not (3 > 2)
+3 > 2 and 2 > 1
+3 > 2 or 1 > 2
+1 != 2
+--- ore
+true
+true
+true
+true
+true
+true
+false
+false
+true
+true
+true
+
+=== text
+--- type
+"apple" size
+"apple" upper
+"APPLE" lower
+"  a b " trim
+"a,b,c" split ","
+"a-b-c" replace "-" "+"
+"apple" has "ppl"
+"apple" starts "ap"
+"apple" ends "le"
+"apple" first 2
+"apple" last 2
+"日本語" size
+"日本語" last 1
+"12.5" number + 1
+"abc" number
+"a\"b\\c\n" 
+"one\ntwo" lines
+["a", "b"] join "-"
+["a", "b"] join
+"2026-12-31" date weekday
+"x" * 2
+"a" + 1
+--- ore
+5
+"APPLE"
+"apple"
+"a b"
+["a", "b", "c"]
+"a+b+c"
+true
+true
+true
+"ap"
+"le"
+3
+"語"
+13.5
+"abc" is not a number
+"a\"b\\c\n"
+["one", "two"]
+"a-b"
+"ab"
+"Thursday"
+a String does not take * with a Number
+a String and a Number cannot be joined with +. Write text after the one that is not a String
+
+=== dates and lengths of time
+--- type
+2026-12-31
+2026-12-31 + 1 day
+2026-03-01 - 1 day
+2024-03-01 - 1 day
+2026-12-31 - 2026-12-01
+2026-12-31 > 2026-12-01
+2026-12-31 year
+2026-12-31 weekday
+90 minutes
+2 weeks
+36 hours days
+1 day + 12 hours
+1 hour / 15 minutes
+3 * 2 seconds
+2 seconds * 3
+2026-12-31 + 90 minutes
+Period(start: 2026-01-01, end: 2026-12-31) has 2026-05-05
+Period(start: 2026-01-01, end: 2026-01-31) overlaps Period(start: 2026-02-01, end: 2026-02-03)
+"2026-02-30" date
+2026-02-30
+--- ore
+2026-12-31
+2027-01-01
+2026-02-28
+2024-02-29
+30 days
+true
+2026
+"Thursday"
+90 minutes
+14 days
+1.5
+36 hours
+4
+a Number does not take * with a Duration
+6 seconds
+2026-12-31 01:30:00
+true
+false
+"2026-02-30" is not a date
+2026-02-30 is not a date
+
+=== lists
+--- type
+[3, 1, 2] sort
+[3, 1, 2] sort | reverse
+[3, 1, 2] total
+[] total
+[0.1, 0.2] total
+[3, 1, 2] largest
+[3, 1, 2] smallest
+[1, 2, 3, 4] where(n) { n > 2 }
+[1, 2, 3] each(n) { n * 2 }
+[1, 2, 3] fold(sum: 10, n) { sum + n }
+[1, 2, 3] any(n) { n > 2 }
+[1, 2, 3] all(n) { n > 2 }
+[1, 1, 2] unique
+[1, 2, 3] first
+[1, 2, 3] first 2
+[1, 2, 3] last
+[1, 2, 3] at 2
+[1, 2, 3] at 9
+[] first
+[1, 2] add 3
+[1, 2] + [3]
+[1, 2, 3] has 2
+[1, 2, 3] size
+["b", "a"] sort | join ","
+--- ore
+[1, 2, 3]
+[3, 2, 1]
+6
+0
+0.3
+3
+1
+[3, 4]
+[2, 4, 6]
+16
+true
+false
+[1, 2]
+1
+[1, 2]
+3
+2
+there is no place 9 in a list of 3
+the list is empty
+[1, 2, 3]
+[1, 2, 3]
+true
+3
+"a,b"
+
+=== lists of names and values
+--- type
+people: [{name: "Taro", age: 30}, {name: "Hanako", age: 25}, {name: "Jiro", age: 30}]
+people
+people where age > 26
+people where age > 26 and name = "Jiro"
+people sort age | each name
+people total age
+people largest age
+people group age | each key
+people group age | each(g) { g items size }
+people each name | join ", "
+people where (not (age = 30))
+--- ore
+name    age
+Taro     30
+Hanako   25
+Jiro     30
+name  age
+Taro   30
+Jiro   30
+name  age
+Jiro   30
+["Hanako", "Taro", "Jiro"]
+85
+{name: "Taro", age: 30}
+[30, 25]
+[2, 1]
+"Taro, Hanako, Jiro"
+name    age
+Hanako   25
+
+=== maps
+--- type
+prices: {apple: 1200, pear: 300}
+prices
+prices apple
+prices find "pear"
+prices find "melon"
+prices keys
+prices values
+prices has "pear"
+prices put "plum" 5
+prices with {pear: 1}
+prices without "pear"
+prices size
+{"two words": 1}
+{a: 1, a: 2}
+--- ore
+{apple: 1200, pear: 300}
+1200
+300
+melon is not found
+["apple", "pear"]
+[1200, 300]
+true
+{apple: 1200, pear: 300, plum: 5}
+{apple: 1200, pear: 1}
+{apple: 1200}
+2
+{"two words": 1}
+a is written twice
+
+=== money
+--- type
+Money(amount: 100, currency: "USD") shares 3
+Money(amount: 1000, currency: "JPY") shares 3
+Money(amount: 1.5, currency: "USD") + Money(amount: 2, currency: "USD")
+Money(amount: 1, currency: "USD") + Money(amount: 1, currency: "JPY")
+Money(amount: 1, currency: "USD") + 1
+Money(amount: 12, currency: "USD") * 2
+--- ore
+[33.34 USD, 33.33 USD, 33.33 USD]
+[334 JPY, 333 JPY, 333 JPY]
+3.50 USD
+JPY cannot be added to USD
+Money does not take + with a Number
+24.00 USD
+
+=== choosing
+--- type
+vip: true
+vip then { 100 } else { 10 }
+stock: 3
+stock > 5 then { "many" } else stock > 0 then { "few" } else { "none" }
+stock > 5 then { "many" }
+3 then { 1 }
+--- ore
+100
+"few"
+true or false is needed here, not a Number
+
+=== failures
+--- type
+fail "sold out"
+fail "sold out" | else(e) { "sorry: " + e }
+{a: 1} find "b" | else { 0 }
+{a: 1} find "b" | else(e) { fail "no " + e }
+1 / 0 | else(e) { e }
+fail 3
+--- ore
+sold out
+"sorry: sold out"
+0
+no b is not found
+"nothing can be divided by 0"
+fail takes a String, not a Number
+
+=== ids and addresses
+--- type
+id: ID new
+id text size
+id = id
+id < ID new
+"https://example.com:8080/a/b?x=1" url | port
+"https://example.com/a" url | host
+"https://example.com/a" url
+"x" id
+"x" url
+--- ore
+36
+true
+true
+8080
+"example.com"
+https://example.com/a
+"x" is not an ID
+"x" is not a web address

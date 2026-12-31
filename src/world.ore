@@ -1,0 +1,204 @@
+-- The things outside: files, the clock, the screen, chance, and what the app was told when it started.
+
+File {
+  path String
+  name String
+  size Number
+  changed Date
+  folder Bool
+
+  age: clock now - changed
+  read: core file_read(path)
+  delete: {
+    outside check("delete " + path, "files")
+    core file_delete(path)
+    done
+  }
+  text: path
+}
+
+files {
+  _value: in(".")
+  in(folder String): core file_list(folder) where(i) { not (i _at 0 starts ".") } | each(i) { made(folder = "." then { i _at 0 } else { folder + "/" + i _at 0 }, i _at 0, i) }
+  made(path String, name String, i List): File(path: path, name: name, size: i _at 1, changed: Date(_moment: i _at 2), folder: i _at 3)
+  find(path String): made(path, (path split "/") last, core file_info(path))
+  write(path String, content String): {
+    outside check("write " + path, "files")
+    core file_write(path, content)
+    find(path)
+  }
+  append(path String, content String): {
+    outside check("write " + path, "files")
+    core file_append(path, content)
+    find(path)
+  }
+  _otherwise(word String, values List): core send(self _value, word, values)
+}
+
+outside {
+  -- a test must not change anything real
+  check(what String, name String): core shared("testing") = true then { core failure("unexpected", "a test cannot " + what + ". Put a stand-in in its place with @share(" + name + ", test)") } else { done }
+}
+
+clock {
+  now: Date(_moment: core now())
+  today: dates of_day(numbers floor((core now() + core zone(core now())) / 86400000))
+  wait(length Duration): {
+    core wait(length _ms floor)
+    done
+  }
+}
+
+chance {
+  roll(top Number): numbers floor(raw * top / 16777216) + 1
+  pick(from List): from size = 0 then { core failure("notfound", "the list is empty") } else { from at(roll(from size)) }
+  raw: {
+    b: core random(3)
+    b _byte 0 * 65536 + b _byte 1 * 256 + b _byte 2
+  }
+}
+
+screen {
+  show(content Any): {
+    core out(shower text_of(content) + "\n")
+    done
+  }
+}
+
+settings {
+  find(name String): core setting(name)
+  secret(name String): Secret(_hidden: core setting(name))
+}
+
+Secret {
+  _hidden String
+
+  matches(other String): core type_of(other) = "Secret" then { other _hidden = _hidden } else { other = _hidden }
+  text: "***"
+}
+
+ID {
+  _hex String
+
+  created: Date(_moment: ids time_of(_hex))
+  =(other Any): shower text_of(other) = _hex
+  !=(other Any): shower text_of(other) != _hex
+  <(other Any): _hex < shower text_of(other)
+  >(other Any): _hex > shower text_of(other)
+  _reverse(word String, other Any): word = "=" then { other = _hex } else word = "!=" then { other != _hex } else { core failure("unexpected", "an ID cannot be used with " + word) }
+  text: _hex
+}
+
+ids {
+  -- a UUIDv7: the time first, and a count for the ones made in the same millisecond, so that newer ones sort later
+  new: {
+    turn: after(core now())
+    t: turn _at 0
+    r: core random(8)
+    time: [40, 32, 24, 16, 8, 0] each(n) { core bit_and(core shift_right(t, n), 255) }
+    rest: texts bytes(r)
+    all: time + [core bit_or(core div(turn _at 1, 256), 112), core mod(turn _at 1, 256), core bit_or(core bit_and(rest _at 0, 63), 128)] + lists part(rest, 1, 8)
+    h: all each(b) { hex(core div(b, 16)) + hex(core mod(b, 16)) } | join
+    ID(_hex: [h _cut(0, 8), h _cut(8, 12), h _cut(12, 16), h _cut(16, 20), h _cut(20, 32)] join "-")
+  }
+  -- the time and the count of the next one, later than every one before it even when the clock goes back
+  after(now Number): {
+    core lock("ids")
+    old: core shared("last id") = done then { [0, 0] } else { core shared("last id") }
+    next: now > old _at 0 then { [now, 0] } else old _at 1 = 4095 then { [old _at 0 + 1, 0] } else { [old _at 0, old _at 1 + 1] }
+    core share("last id", next)
+    core unlock("ids")
+    next
+  }
+  hex(n Number): "0123456789abcdef" _cut(n, n + 1)
+  value(c Number): c >= 97 then { c - 87 } else { c - 48 }
+  time_of(h String): texts bytes(h _cut(0, 8) + h _cut(9, 13)) fold(n: 0, c) { n * 16 + value(c) }
+  read(s String): {
+    ok: s _size = 36 and (lists numbers(0, 36, []) all(i) {
+      c: s _byte i
+      i = 8 or i = 13 or i = 18 or i = 23 then { c = 45 } else { numbers digit(c) or c >= 97 and c <= 102 }
+    })
+    ok then { ID(_hex: s) } else { core failure("input", texts quoted(s) + " is not an ID") }
+  }
+}
+
+URL {
+  scheme String
+  host String
+  port Number
+  path String
+  query String
+
+  fetch: http fetch(text)
+  post(content Any): http post(text, content)
+  text: scheme + "://" + host + (port = urls usual(scheme) then { "" } else { ":" + port text }) + path + (query = "" then { "" } else { "?" + query })
+}
+
+urls {
+  usual(scheme String): scheme = "https" then { 443 } else { 80 }
+  read(s String): {
+    at: core text_find(s, "://", 0)
+    at < 1 then { core failure("input", texts quoted(s) + " is not a web address") } else {
+      scheme: s _cut(0, at)
+      rest: s _cut(at + 3, s _size)
+      slash: core text_find(rest, "/", 0)
+      place: slash < 0 then { rest } else { rest _cut(0, slash) }
+      tail: slash < 0 then { "/" } else { rest _cut(slash, rest _size) }
+      colon: core text_find(place, ":", 0)
+      ask: core text_find(tail, "?", 0)
+      URL(
+        scheme: scheme,
+        host: colon < 0 then { place } else { place _cut(0, colon) },
+        port: colon < 0 then { usual(scheme) } else { place _cut(colon + 1, place _size) number },
+        path: ask < 0 then { tail } else { tail _cut(0, ask) },
+        query: ask < 0 then { "" } else { tail _cut(ask + 1, tail _size) }
+      )
+    }
+  }
+}
+
+Money {
+  amount Number
+  currency String
+
+  +(other Money): moneys same(self, other, "added to") then { Money(amount: amount + other amount, currency: currency) } else { done }
+  -(other Money): moneys same(self, other, "taken from") then { Money(amount: amount - other amount, currency: currency) } else { done }
+  *(times Number): Money(amount: amount * times, currency: currency)
+  <(other Money): moneys same(self, other, "compared with") and amount < other amount
+  >(other Money): moneys same(self, other, "compared with") and amount > other amount
+  <=(other Money): moneys same(self, other, "compared with") and amount <= other amount
+  >=(other Money): moneys same(self, other, "compared with") and amount >= other amount
+  shares(n Number): moneys shares(self, n)
+  text: moneys written(self)
+}
+
+moneys {
+  same(a Money, b Money, how String): {
+    core type_of(b) != "Money" then { core failure("unexpected", "a Number cannot be " + how + " Money") }
+    else a currency = b currency then { true }
+    else { core failure("unexpected", b currency + " cannot be " + how + " " + a currency) }
+  }
+  places(currency String): ["JPY", "KRW", "VND"] has currency then { 0 } else { 2 }
+  -- the smallest coins are given out one by one, so nothing is lost
+  shares(m Money, n Number): {
+    scale: numbers power(10, places(m currency))
+    coins: m amount * scale
+    coins floor != coins then { core failure("unexpected", written(m) + " is finer than the smallest coin") } else n < 1 then { core failure("unexpected", "money cannot be split into " + n text) } else {
+      each_one: (coins / n) floor
+      left: coins - each_one * n
+      lists numbers(0, n, []) each(i) { Money(amount: (each_one + (i < left then { 1 } else { 0 })) / scale, currency: m currency) }
+    }
+  }
+  read(s String): {
+    p: s split " "
+    p size != 2 then { core failure("input", texts quoted(s) + " is not Money, such as 100 USD") } else { Money(amount: numbers read(p _at 0), currency: p _at 1) }
+  }
+  written(m Money): fixed(m amount, places(m currency)) + " " + m currency
+  fixed(n Number, places Number): {
+    t: n round(places) text
+    places = 0 then { t } else {
+      point: core text_find(t, ".", 0)
+      point < 0 then { t + "." + texts repeat("0", places) } else { t + texts repeat("0", places - (t _size - point - 1)) }
+    }
+  }
+}

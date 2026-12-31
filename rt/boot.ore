@@ -1,0 +1,119 @@
+-- The first thing that runs, and the way code gets its place in memory.
+boot {
+  -- the operating system comes here, with how many words were typed and where they are
+  start(argc, argv): {
+    core s("argc", argc)
+    core s("argv", argv)
+    core c_signal(13, 1)
+    words start
+    core s("types", tables new(256))
+    core s("names", tables new(256))
+    core s("made", tables new(4096))
+    core s("locks", tables new(16))
+    heap start
+    n: core notes()
+    image load(n - core load(n, 0), n)
+    turn first(0)
+  }
+  -- the first piece of work: the notes start as an empty map, and then main starts
+  main(b): {
+    core store(core g("now"), 48, make map(core top(), 0))
+    hold put(names object(core text("main")))
+    v: core ask(core text("start"), 1)
+    v = 0 then {
+      hold put(core load(core g("now"), 40))
+      prims written(2, core load(core g("now"), 40) + 8, texts size(core load(core g("now"), 40)))
+      prims written(2, "\n", 1)
+      core c_exit(1)
+    } else { core c_exit(0) }
+  }
+  stop(p): {
+    prims written(2, p, core c_strlen(p))
+    prims written(2, "\n", 1)
+    core c__exit(1)
+  }
+}
+
+-- Code comes with notes: {where the notes are, table, how many, what goes into it, operations, how many, types, how many, names, how many}
+-- All places are counted from where the code begins.
+image {
+  install(p, n): {
+    size: core and(n + 16383, 0 - 16384)
+    m: core c_mmap(0, size, 7, 6146, 0 - 1, 0)
+    m = 0 - 1 then { boot stop("there is no memory left for code") } else {
+      core c_pthread_jit_write_protect_np(0)
+      core c_memcpy(m, p, n)
+      load(m, m + core load(p, 0))
+      core c_pthread_jit_write_protect_np(1)
+      core c_sys_icache_invalidate(m, size)
+    }
+  }
+  -- the first 8 bytes of code that is installed say where its notes are
+  load(b, n): {
+    functions(b, b + core load(n, 32), core load(n, 40))
+    kinds(b, b + core load(n, 48), core load(n, 56))
+    globals(b, b + core load(n, 64), core load(n, 72))
+    fill(b, b + core load(n, 8), b + core load(n, 24), core load(n, 16))
+  }
+  adopt(b, off): {
+    t: b + off
+    e: words place(core g("words"), core g("words room") - 1, texts hash(t), t + 8, texts size(t))
+    core load(e, 0) != 0 then { core load(e, 0) } else {
+      core store(e, 0, t)
+      core s("words used", core g("words used") + 1)
+      core g("words used") * 2 > core g("words room") then { words grow } else { 0 }
+      t
+    }
+  }
+  functions(b, p, n): n = 0 then { 0 } else {
+    tables put(core g("made"), adopt(b, core load(p, 0)), b + core load(p, 8))
+    functions(b, p + 16, n - 1)
+  }
+  globals(b, p, n): n = 0 then { 0 } else {
+    l: names of(adopt(b, core load(p, 0)))
+    core store(l, 8, 0)
+    core store(l, 16, 0)
+    core store(l, 40, b + core load(p, 8))
+    globals(b, p + 16, n - 1)
+  }
+  -- {name, an object?, how many attributes, how many operations, attribute and kind ..., word and values and code ...}
+  kinds(b, p, n): n = 0 then { 0 } else {
+    id: adopt(b, core load(p, 0))
+    t: types new(id)
+    a: core load(p, 16)
+    o: core load(p, 24)
+    core load(p, 8) then { types object(t) } else { 0 }
+    attributes(b, t, p + 32, 0, a)
+    operations(b, t, p + 32 + 16 * a, o)
+    kinds(b, p + 32 + 16 * a + 24 * o, n - 1)
+  }
+  attributes(b, t, p, i, n): i = n then { core store(t, 8, n) } else {
+    types add(t + 16, i, adopt(b, core load(p, 0)))
+    types add(t + 24, i, adopt(b, core load(p, 8)))
+    attributes(b, t, p + 16, i + 1, n)
+  }
+  operations(b, t, p, n): n = 0 then { 0 } else {
+    o: core c_calloc(1, 16)
+    core store(o, 0, b + core load(p, 16))
+    core store(o, 8, core load(p, 8))
+    tables put(core load(t, 40), adopt(b, core load(p, 0)), o)
+    operations(b, t, p + 24, n - 1)
+  }
+  -- a letter says what a place in the table is for: s a word, n a number, g a name, t a type, b an operation, x bound already
+  fill(b, table, p, n): n = 0 then { 0 } else {
+    k: core load(p, 0)
+    at: core load(p, 8)
+    k = 120 then { 0 } else {
+      core store(table, 0, k = 115 then { adopt(b, at) }
+        else k = 110 then { b + at }
+        else k = 103 then { names of(adopt(b, at)) }
+        else k = 116 then { types of(adopt(b, at)) }
+        else { known(adopt(b, at)) })
+    }
+    fill(b, table + 8, p + 16, n - 1)
+  }
+  known(w): {
+    a: tables get(core g("made"), w)
+    a = 0 then { boot stop(w + 8) } else { a }
+  }
+}

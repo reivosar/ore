@@ -1,0 +1,5 @@
+rank(amount >= 1000) = "gold"
+rank(amount >= 300) = "silver"
+rank(amount) = "bronze"
+
+table("sales.txt") | each("{name} {rank(price * count)}")

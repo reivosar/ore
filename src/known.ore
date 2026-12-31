@@ -1,0 +1,76 @@
+-- What ore's own types and objects can be asked, for checking a program before it runs.
+-- T is one thing of a list, L the same list, B the answer of the block.
+-- After the kind: ~ waits, ! changes something outside, $ changes the database, ^ sends what cannot be taken back.
+
+known {
+  -- word: how many values, whether the last can be left out, whether it is a block
+  words: {
+    at: [1, false, false], first: [1, true, false], last: [1, true, false], add: [1, false, false]
+    fold: [2, false, true], each: [1, false, true], where: [1, false, true], any: [1, false, true], all: [1, false, true]
+    sort: [1, true, true], total: [1, true, true], largest: [1, true, true], smallest: [1, true, true], group: [1, false, true]
+    has: [1, false, false], find: [1, false, false], join: [1, true, false], delete: [1, true, false]
+    with: [1, false, false], without: [1, false, false], put: [2, false, false]
+    split: [1, false, false], starts: [1, false, false], ends: [1, false, false], replace: [2, false, false]
+    round: [1, true, false], remainder: [1, false, false], to: [1, false, false]
+    matches: [1, false, false], shares: [1, false, false], overlaps: [1, false, false]
+    in: [1, false, false], write: [2, false, false], append: [2, false, false], wait: [1, false, false]
+    roll: [1, false, false], pick: [1, false, false], show: [1, false, false], secret: [1, false, false]
+    open: [1, false, false], update: [2, false, false], run: [1, false, false], post: [1, false, false], note: [1, false, false]
+  }
+
+  kinds: {
+    String: {size: "Number", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", fetch: "?~", post: "?~!^", text: "String"}
+    Number: {round: "Number", floor: "Number", remainder: "Number", to: "[Number]", text: "String"}
+    Bool: {text: "String"}
+    Done: {text: "String"}
+    Block: {}
+    Date: {year: "Number", month: "Number", day: "Number", hour: "Number", minute: "Number", second: "Number", weekday: "String", text: "String"}
+    Duration: {days: "Number", hours: "Number", minutes: "Number", seconds: "Number", text: "String"}
+    Period: {start: "Date", end: "Date", has: "Bool", overlaps: "Bool", length: "Duration", text: "String"}
+    List: {size: "Number", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"}
+    Map: {size: "Number", keys: "[String]", values: "[?]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
+    ID: {created: "Date", text: "String"}
+    URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", fetch: "?~", post: "?~!^", text: "String"}
+    Money: {amount: "Number", currency: "String", shares: "[Money]", text: "String"}
+    Secret: {matches: "Bool", text: "String"}
+    File: {name: "String", path: "String", size: "Number", changed: "Date", folder: "Bool", age: "Duration", read: "String", delete: "Done!", text: "String"}
+    Record: {with: "T", id: "ID", created: "Date", updated: "Date", text: "String"}
+    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", where: "L", find: "T", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "[T]", has: "Bool", join: "String", sql: "String"}
+    ids: {new: "ID"}
+    files: {in: "[File]", find: "File", write: "File!", append: "File!", size: "Number", at: "File", first: "File", last: "File", where: "[File]", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "[File]", reverse: "[File]", total: "?", largest: "File", smallest: "File", group: "[Map]", join: "String"}
+    clock: {now: "Date", today: "Date", wait: "Done~"}
+    chance: {roll: "Number", pick: "?"}
+    settings: {find: "String", secret: "Secret"}
+    screen: {show: "Done!"}
+    log: {note: "Done!"}
+    api: {open: "Done!"}
+    db: {run: "Done!$"}
+    network: {}
+  }
+
+  objects: ["files", "clock", "chance", "settings", "screen", "log", "api", "db"]
+  signs: ["+", "-", "*", "/", "<", ">", "<=", ">=", "=", "!="]
+
+  shapes: core map_keys(words) fold(out: {}, w) {
+    s: core map_get(words, w)
+    core map_put(out, w, Shape(takes: s _at 0, optional: s _at 1, block: s _at 2, public: true, others: []))
+  }
+
+  -- the answer of a sign between two kinds, or "" when they do not go together
+  sign(a String, w String, b String): {
+    w = "=" or w = "!=" then { "Bool" }
+    else a = "?" or b = "?" then { w has "<" or w has ">" then { "Bool" } else { "?" } }
+    else w = "<" or w = ">" or w = "<=" or w = ">=" then { a = b and ["Number", "String", "Date", "Duration", "Money", "ID"] has a then { "Bool" } else { "" } }
+    else a = "Number" and b = "Number" then { "Number" }
+    else a = "String" and b = "String" and w = "+" then { "String" }
+    else a = "Date" and b = "Duration" and (w = "+" or w = "-") then { "Date" }
+    else a = "Duration" and b = "Date" and w = "+" then { "Date" }
+    else a = "Date" and b = "Date" and w = "-" then { "Duration" }
+    else a = "Duration" and b = "Duration" then { w = "/" then { "Number" } else w = "*" then { "" } else { "Duration" } }
+    else a = "Duration" and b = "Number" and (w = "*" or w = "/") then { "Duration" }
+    else a = "Money" and b = "Money" and (w = "+" or w = "-") then { "Money" }
+    else a = "Money" and b = "Number" and w = "*" then { "Money" }
+    else a starts "[" and w = "+" and (b starts "[" or b starts "{") then { a = b then { a } else { "[?]" } }
+    else { "" }
+  }
+}

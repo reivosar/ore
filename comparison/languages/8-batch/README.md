@@ -9,7 +9,7 @@ Delete the files in this folder that are older than 30 days, and do it again eve
 | Lines | 2 | 8 | 33 | 22 | 12 | 16 |
 | Words and symbols | 16 | 66 | 168 | 175 | 101 | 122 |
 
-## ore (draft, never run)
+## ore
 
 ```
 old: files where age > 30 days
@@ -22,6 +22,7 @@ old: files where age > 30 days
 ## To be fair
 
 - The other five were run in a temporary folder. The first run deleted only the 40-day-old file. Nobody waited for the second day.
+- ore waits one day before the first run, so it was tried with `@every(1 second)` instead. It also deleted only the old file.
 - In practice these are often started by `cron` instead of a loop. Then the loop goes away, and a setting outside the program appears.
 - The Python version stops at the first error. The Java version does not notice a file it could not delete.
 

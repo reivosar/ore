@@ -9,7 +9,7 @@ Hold a total in memory, and let many add to it at the same time without losing a
 | Lines | - | 12 | 10 | 9 | 6 | 8 |
 | Words and symbols | - | 71 | 46 | 88 | 65 | 64 |
 
-## ore (draft, never run)
+## ore
 
 Not possible, on purpose. What changes is kept in the database or a file.
 

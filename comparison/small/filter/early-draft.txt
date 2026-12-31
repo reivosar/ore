@@ -1,0 +1,1 @@
+table("sales.txt") | where(price > 150) | each(name)

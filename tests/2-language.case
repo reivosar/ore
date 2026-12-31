@@ -1,0 +1,199 @@
+=== names stay as they are
+--- file index.ore
+price: 100
+price
+price: 200
+--- ore .
+index.ore line 3: price is already a name in this folder
+(exit 2)
+
+=== a type with attributes and operations
+--- file index.ore
+Order {
+  name String
+  price Number
+
+  taxed: price * 1.1
+  discount(rate Number): price * (1 - rate)
+  cheaper(by Number): self with {price: price - by}
+}
+
+apple: Order(name: "apple", price: 1200)
+apple taxed
+apple discount 10%
+apple price
+apple cheaper 200 | price
+apple price
+apple
+apple = Order(name: "apple", price: 1200)
+[apple, Order(name: "pear", price: 300)]
+[apple, Order(name: "pear", price: 300)] where price > 500 | each name
+[apple, Order(name: "pear", price: 300)] where taxed < 500 | each name
+--- ore .
+1320
+1080
+1200
+1000
+1200
+Order(name: "apple", price: 1200)
+true
+name   price
+apple   1200
+pear     300
+["apple"]
+["pear"]
+
+=== operations between things of your own
+--- file index.ore
+Point {
+  x Number
+  y Number
+
+  +(other Point): Point(x: x + other x, y: y + other y)
+}
+Point(x: 1, y: 2) + Point(x: 3, y: 4)
+--- ore .
+Point(x: 4, y: 6)
+
+=== an object and its failures
+--- file index.ore
+prices: {apple: 1200, pear: 300}
+
+shop {
+  with_tax(item String): (prices find item) * 1.1
+  both(a String, b String): {
+    one: with_tax(a)
+    two: with_tax(b)
+    one + two
+  }
+}
+
+shop with_tax "apple"
+shop with_tax "melon" | else(e) { "not found" }
+shop both("apple", "pear")
+shop both "apple" "pear"
+shop with_tax "melon"
+--- ore .
+1320
+"not found"
+1650
+1650
+melon is not found
+(exit 1)
+
+=== operations that call themselves
+--- file index.ore
+math {
+  factorial(n Number): n < 2 then { 1 } else { n * factorial(n - 1) }
+  down(n Number): n = 0 then { "done" } else { down(n - 1) }
+}
+math factorial 10
+math down 100000
+--- ore .
+3628800
+"done"
+
+=== names decide types
+--- file index.ore
+Item {
+  name String
+}
+Order {
+  items
+  buyer Member
+  winners [Member]
+  created Date
+}
+Member {
+  name String
+}
+shop {
+  first_of(order): order items first | name
+  names_of(items): items each name
+}
+taro: Member(name: "Taro")
+order: Order(items: [Item(name: "pen")], buyer: taro, winners: [taro], created: 2026-01-01)
+order items first
+shop first_of order
+shop names_of (order items)
+order buyer name
+--- ore .
+Item(name: "pen")
+"pen"
+["pen"]
+"Taro"
+
+=== the lines continue where they can
+--- file index.ore
+[3, 1, 2]
+  | sort
+  | reverse
+total: 1
+  + 2
+  + 3
+total
+total > 5
+  then { "big" }
+  else { "small" }
+--- ore .
+[3, 2, 1]
+6
+"big"
+
+=== nothing changes a value
+--- type
+a: [1, 2]
+b: a add 3
+a
+b
+a add 9
+a
+--- ore
+[1, 2]
+[1, 2, 3]
+[1, 2, 9]
+[1, 2]
+
+=== the prompt keeps an answer as a test
+--- type
+1 + 1
+keep
+Order {
+  price Number
+  taxed: price * 1.1
+}
+Order(price: 100) taxed
+--- ore
+2
+kept in index.test.ore
+110
+--- file index.ore
+x: 1
+--- ore test
+1 passed, 0 failed
+
+=== a file by itself
+--- file one.ore
+2 * 21
+--- ore one.ore
+42
+
+=== files
+--- file a/one.txt
+12345
+--- file a/two.txt
+1
+--- file index.ore
+files in "a" | each name
+files in "a" | where size > 3 | each name
+files write("a/three.txt", "hello") | size
+files find "a/three.txt" | read
+files find "a/three.txt" | delete
+files find "a/three.txt"
+--- ore .
+["one.txt", "two.txt"]
+["one.txt"]
+5
+"hello"
+a/three.txt is not found
+(exit 1)

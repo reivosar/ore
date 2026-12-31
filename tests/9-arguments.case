@@ -1,0 +1,204 @@
+=== an operation is asked from the terminal
+--- file index.ore
+Sale {
+  day Date
+  amount Number
+}
+sales {
+  double(n Number): n * 2
+  between(a Date, b Date): (b - a) days
+  greet(name String): "hello " + name
+  sum(numbers [Number]): numbers total
+  loud(yes Bool): yes then { "LOUD" } else { "quiet" }
+  count: 3
+  nothing(name String): done
+  record(sale): sale amount
+  stop(why String): { fail why }
+}
+Hours {
+  open_now() Bool
+}
+hours {
+  open_now: true
+}
+"this line does not run"
+api open hours
+--- ore . sales double 9
+18
+--- ore . sales double -1.5
+-3
+--- ore . sales between 2026-12-01 2026-12-31
+30
+--- ore . sales greet 42
+"hello 42"
+--- ore . sales sum 1,2,3
+6
+--- ore . sales loud true
+"LOUD"
+--- ore . sales count
+3
+--- ore . sales nothing x
+--- ore . sales stop enough
+enough
+(exit 1)
+
+=== what is typed wrong at the terminal is told, and nothing runs
+--- file index.ore
+sales {
+  double(n Number): n * 2
+  between(a Date, b Date): (b - a) days
+  count: 3
+}
+"this line does not run"
+--- ore . sales double nine
+"nine" is not a number
+(exit 1)
+--- ore . sales between 2026-12-01
+between takes 2 values (a, b), not 1
+(exit 1)
+--- ore . sales double 1 2
+double takes one value (n), not 2
+(exit 1)
+--- ore . sales count 1
+count takes no value, not 1
+(exit 1)
+--- ore . sales triple 1
+sales does not understand triple. It understands: double, between, count
+(exit 1)
+--- ore . sales
+sales needs to be told what to do. It understands: double, between, count
+(exit 1)
+--- ore . shop double 1
+there is no object named shop
+(exit 1)
+
+=== a batch with a day given from the terminal
+--- file index.ore
+Order {
+  day Date
+  amount Number
+}
+Closing {
+  day Date
+  sum Number
+}
+@log
+closing {
+  @use(db)
+  prepare: {
+    db tables
+    db orders add Order(day: "2026-12-30" date, amount: 100)
+    db orders add Order(day: "2026-12-31" date, amount: 20)
+    db orders add Order(day: "2026-12-31" date, amount: 3)
+    done
+  }
+  close(day Date): {
+    sum: db orders where(o) { o day = day } | total amount
+    db closings add Closing(day: day, sum: sum)
+    sum
+  }
+  sums: db closings each sum
+}
+@every(1 day) closing close(clock today)
+--- file tables.sql
+create table if not exists orders (id text primary key, day text, amount numeric);
+create table if not exists closings (id text primary key, day text, sum numeric);
+--- ore . closing prepare
+(time)  closing prepare  ->  done  (ms)
+--- ore . closing close 2026-12-31
+(time)  closing close 2026-12-31  ->  23  (ms)
+23
+--- ore . closing sums
+(time)  closing sums  ->  [23]  (ms)
+[23]
+
+=== what another folder shares can be asked from the terminal, and only what its interface lists
+--- file index.ore
+"this line does not run"
+--- file mail/index.ore
+Mail {
+  send(text String) String
+}
+@share(mail)
+smtpmail {
+  send(text String): "sent " + text
+  hidden: 1
+}
+--- ore . mail send hello
+"sent hello"
+--- ore . mail hidden
+mail does not understand hidden. It understands: send
+(exit 1)
+--- ore . smtpmail send hello
+there is no object named smtpmail
+(exit 1)
+
+=== one file can be asked too
+--- file one.ore
+shop {
+  double(n Number): n * 2
+}
+shop double 1
+--- ore one.ore shop double 9
+18
+--- ore one.ore
+2
+
+=== a length, a list, a Map and a type are typed the way they are written in ore
+--- file index.ore
+Line {
+  name String
+  count Number
+}
+Order {
+  day Date
+  lines [Line]
+  gift Bool
+}
+shop {
+  wait_for(d Duration): d hours
+  waits(all [Duration]): all each hours
+  options(o Map): o
+  place(line): line name + " " + line count text
+  order(order): order day text + " " + order lines size text + " " + order gift text
+  sums(n [Number]): n total
+  names(n [String]): n
+  say(text String): text
+}
+--- ore . shop place {name:"apple",count:-1.5}
+"apple -1.5"
+--- ore . shop place {"name":"apple","count":2}
+"apple 2"
+--- ore . shop order {day:2026-12-31,lines:[{name:"a",count:1},{name:"b",count:2}],gift:true}
+"2026-12-31 2 true"
+--- ore . shop options {}
+{}
+--- ore . shop options {a:1,b:[true,"x"]}
+{a: 1, b: [true, "x"]}
+--- ore . shop sums [1,2,3]
+6
+--- ore . shop names a,b
+["a", "b"]
+--- ore . shop say {name}
+"{name}"
+--- ore . shop place {name:"apple"}
+count is missing
+(exit 1)
+--- ore . shop place {name:"apple",count:1,size:2}
+Line has no size
+(exit 1)
+--- ore . shop place {name:"apple",count:"1"}
+count should be a Number, not "1"
+(exit 1)
+--- ore . shop place {name:"apple",count:shop}
+line can hold only values, such as {name: "apple", price: 120}
+(exit 1)
+--- ore . shop place {name:"apple"
+line line 1: { is never closed
+(exit 1)
+--- ore . shop place apple
+line should be a Line, not "apple"
+(exit 1)
+--- ore . shop wait_for 3
+d should be a Duration, such as 30 days, not "3"
+(exit 1)

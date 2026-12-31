@@ -1,0 +1,13 @@
+validates :text, presence: true
+null: false
+null: false, default: false
+# BEGIN finish
+finish
+def finish
+  @todo.update!(done: true)
+  render json: @todo
+end
+do
+  post :finish, on: :member
+end
+# END finish

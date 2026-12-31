@@ -1,0 +1,496 @@
+-- Turns the middle form into machine code.
+--
+-- Values: a whole number n is 2n+1. false is 2, true is 6, done is 10. Everything else is the address of a thing.
+-- An answer of 0 means that it failed; what went wrong is kept with the thread.
+-- x19 is where the slots of this operation begin, x20 where its values end, and x21 the runtime's own notes.
+-- Every value lives between x19 and x20, so that things in memory can be moved at any call.
+
+-- Code that is being written. A fix is a place that is filled in later: {at, kind, to}.
+Code {
+  words List
+  fixes List
+  marks Map
+  n Number
+  more List
+
+  put(w Number): Code(words: words add w, fixes: fixes, marks: marks, n: n, more: more)
+  puts(all List): all fold(c: self, w) { c put(w) }
+  -- an instruction that goes to a mark
+  to(w Number, kind String, mark String): Code(words: words add w, fixes: fixes add [words size, kind, mark], marks: marks, n: n, more: more)
+  mark(name String): Code(words: words, fixes: fixes, marks: core map_put(marks, name, words size), n: n, more: more)
+  numbered: Code(words: words, fixes: fixes, marks: marks, n: n + 1, more: more)
+  with_more(x Map): Code(words: words, fixes: fixes, marks: marks, n: n, more: more add x)
+  jump(mark String): to(arm b, "b", mark)
+  call(name String): to(arm bl, "b", name)
+  -- the value kept in the table under this name
+  fetch(d Number, name String): to(arm adrp(d), "table", name) put(arm ldr(d, d, 0))
+  address(d Number, name String): to(arm adrp(d), "code", name) put(arm add_i(d, d, 0))
+}
+
+codes {
+  empty: Code(words: [], fixes: [], marks: {}, n: 0, more: [])
+  -- any number of 64 bits in a register
+  number(c Code, d Number, v Number): {
+    v >= 0 then {
+      a: core mod(v, 65536)
+      first: c put(arm movz(d, a, 0))
+      higher(first, d, core div(v, 65536), 1, false)
+    } else {
+      u: 0 - v - 1
+      first: c put(arm movn(d, core mod(u, 65536)))
+      higher(first, d, core div(u, 65536), 1, true)
+    }
+  }
+  higher(c Code, d Number, v Number, part Number, minus Bool): {
+    v = 0 then { c } else {
+      p: core mod(v, 65536)
+      word: minus then { 65535 - p } else { p }
+      more: p = 0 then { c } else { c put(arm movk(d, word, part)) }
+      higher(more, d, core div(v, 65536), part + 1, minus)
+    }
+  }
+}
+
+-- What is known about the operation that is being turned into code.
+Body {
+  name String
+  slots Number
+  tasks Map
+}
+
+natives {
+  -- the code of a program: {name, code} for every operation and every name
+  unit(u Unit): {
+    ops: u types fold(out: [], t) { t ops fold(o: out, x) { o + op("op:" + t id + "." + x word, x params, x slots, x body) } }
+    u names fold(out: ops, n) { out + op("name:" + n id, 0, n slots, n body) }
+  }
+  -- the code of one operation, and of the blocks inside it
+  op(name String, params Number, slots Number, body IR): all_of([{name: name, params: params, slots: slots, body: body, tasks: {}}], 0, [])
+  all_of(todo List, i Number, out List): i = todo size then { out } else {
+    f: todo _at i
+    c: function(f)
+    all_of(todo + c more, i + 1, out add {name: f name, code: c})
+  }
+
+  function(f Map): {
+    b: Body(name: f name, slots: f slots, tasks: f tasks)
+    start: codes empty puts([arm stp_down(29, 30, 32), arm from_sp(29), arm str(19, 31, 16), arm sub_i(19, 20, 8 * f params)])
+    clear: (lists numbers(f params, f slots, [])) fold(c: start, i) { c put(arm push(31, 20)) }
+    ready: clear puts([arm ldr(9, 21, 0), arm cmp(20, 9)]) to(arm b_if(8), "c", "deep") mark("go")
+    done_: gen(b, f body, ready, 0, true, "out")
+    end: done_ mark("out") puts([arm add_i(20, 19, 0), arm ldr(19, 31, 16), arm ldp_up(29, 30, 32), arm ret])
+    -- the limit was passed: either it is someone else's turn, or this goes too deep
+    end mark("deep") call("raw:turn.tick") to(arm cbz(0), "c", "out") jump("go")
+  }
+
+  imm(c Code, d Number, v Number): codes number(c, d, v)
+  true_: 6
+  false_: 2
+  done_value: 10
+
+  ended(c Code, last Bool): last then { c jump("out") } else { c }
+  checked(c Code, trap String): c to(arm cbz(0), "c", trap)
+
+  gen(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    k: r k
+    k = "slot" then { ended(slot(b, r i, c, trap), last) }
+    else k = "send" then { send(b, r, c, depth, last, trap) }
+    else k = "call" then { call(b, r, c, depth, last, trap) }
+    else k = "prim" then { prim(b, r, c, depth, last, trap) }
+    else k = "steps" then { steps(b, r a, 0, c, depth, last, trap) }
+    else k = "if" then { choose(b, r, c, depth, last, trap) }
+    else k = "let" then { ended(gen(b, r a _at 0, c, depth, false, trap) put(arm str(0, 19, 8 * r i)) put(arm movz(0, done_value, 0)), last) }
+    else k = "num" then { ended(constant(c, 0, r), last) }
+    else k = "str" then { ended(c fetch(0, "s:" + r s), last) }
+    else k = "true" then { ended(c put(arm movz(0, true_, 0)), last) }
+    else k = "false" then { ended(c put(arm movz(0, false_, 0)), last) }
+    else k = "done" then { ended(c put(arm movz(0, done_value, 0)), last) }
+    else k = "field" then { ended(gen(b, r a _at 0, c, depth, false, trap) put(arm ldr(0, 0, 16 + 8 * r i)), last) }
+    else k = "global" then { ended(checked(c fetch(0, "g:" + r s) call("raw:names.get"), trap), last) }
+    else k = "list" then { ended(made(b, r a, c, depth, trap, "raw:make.list", ""), last) }
+    else k = "new" then { ended(made(b, r a, c, depth, trap, "raw:make.record", "t:" + r s), last) }
+    else k = "map" then { ended(map(b, r, c, depth, trap), last) }
+    else k = "block" then { ended(block(b, r, c, trap), last) }
+    else k = "and" or k = "or" then { both(b, r, c, depth, last, trap) }
+    else k = "not" then { ended(checked(gen(b, r a _at 0, c, depth, false, trap) call("raw:fails.flip"), trap), last) }
+    else k = "catch" then { catch(b, r, c, depth, last, trap) }
+    else k = "fail" then { ended(checked(gen(b, r a _at 0, c, depth, false, trap) call("raw:fails.said"), trap), last) }
+    else k = "item" then { item(b, r, c, depth, last, trap) }
+    else k = "task" then { ended(task(b, r, c, trap), last) }
+    else { core failure("unexpected", "there is no code for " + k) }
+  }
+
+  constant(c Code, d Number, r IR): {
+    limit: 4611686018427 * 1000000 + 387904
+    small: r d = 1 and r n < limit and r n >= 0 - limit
+    small then { imm(c, d, r n * 2 + 1) } else { c fetch(d, "n:" + r n text + "/" + r d text) }
+  }
+  slot(b Body, i Number, c Code, trap String): {
+    x: c put(arm ldr(0, 19, 8 * i))
+    core map_has(b tasks, i text) then { checked(x call("raw:turn.wait_for"), trap) } else { x }
+  }
+
+  push_all(b Body, a List, i Number, c Code, depth Number, trap String): i = a size then { c } else {
+    push_all(b, a, i + 1, gen(b, a _at i, c, depth + i, false, trap) put(arm push(0, 20)), depth, trap)
+  }
+  -- a runtime operation with its values on the stack: x0 where they begin, x1 how many
+  runtime(c Code, name String, n Number, trap String): {
+    x: imm(c put(arm sub_i(0, 20, 8 * n)), 1, n) call(name)
+    checked(n = 0 then { x } else { x put(arm sub_i(20, 20, 8 * n)) }, trap)
+  }
+  made(b Body, a List, c Code, depth Number, trap String, name String, extra String): {
+    x: push_all(b, a, 0, c, depth, trap)
+    runtime(extra = "" then { x } else { x fetch(2, extra) }, name, a size, trap)
+  }
+  map(b Body, r IR, c Code, depth Number, trap String): {
+    x: (lists numbers(0, r a size, [])) fold(c: c, i) {
+      gen(b, r a _at i, c fetch(0, "s:" + r keys _at i) put(arm push(0, 20)), depth + 2 * i + 1, false, trap) put(arm push(0, 20))
+    }
+    runtime(x, "raw:make.map", 2 * r a size, trap)
+  }
+
+  call(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    x: push_all(b, r a, 0, c, depth, trap)
+    last then { leave(x, r a size) jump("op:" + r s) } else { checked(x call("op:" + r s), trap) }
+  }
+  -- the last thing an operation does takes its place, so the stack does not grow
+  leave(c Code, n Number): {
+    moved: (lists numbers(0, n, [])) fold(x: n = 0 then { c } else { c put(arm sub_i(9, 20, 8 * n)) }, i) { x puts([arm next(10, 9), arm str(10, 19, 8 * i)]) }
+    moved puts([arm add_i(20, 19, 8 * n), arm ldr(19, 31, 16), arm ldp_up(29, 30, 32)])
+  }
+
+  signs: ["+", "-", "<", ">", "<=", ">=", "=", "!="]
+  send(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    signs has r s and r a size = 2 then { sign(b, r, c, depth, last, trap) } else {
+      asked(push_all(b, r a, 0, c, depth, trap), r s, r a size, last, trap)
+    }
+  }
+  asked(c Code, word String, n Number, last Bool, trap String): {
+    x: imm(c fetch(0, "s:" + word), 1, n)
+    last then { x call("raw:stub.find") to(arm cbz(0), "c", "out") jump("raw:stub.tail") } else { checked(x call("raw:stub.send"), trap) }
+  }
+  -- x1 and x0 hold the two sides
+  sides(b Body, r IR, c Code, depth Number, trap String): {
+    left: r a _at 0
+    right: r a _at 1
+    simple(b, right) then {
+      x: gen(b, left, c, depth, false, trap) put(arm mov(1, 0))
+      gen(b, right, x, depth, false, trap)
+    } else {
+      x: gen(b, left, c, depth, false, trap) put(arm push(0, 20))
+      gen(b, right, x, depth + 1, false, trap) put(arm pop(1, 20))
+    }
+  }
+  simple(b Body, r IR): r k = "num" or r k = "slot" and not core map_has(b tasks, r i text) or r k = "true" or r k = "false" or r k = "done" or r k = "str"
+  codes_of: {lt: 11, gt: 12, le: 13, ge: 10}
+  condition(w String): w = "<" then { 11 } else w = ">" then { 12 } else w = "<=" then { 13 } else w = ">=" then { 10 } else w = "=" then { 0 } else { 1 }
+
+  sign(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    w: r s
+    l: c n text
+    x: sides(b, r, c numbered, depth, trap) puts([arm band(2, 0, 1), arm tst1(2)]) to(arm b_if(0), "c", "slow" + l)
+    quick: w = "+" then { x puts([arm sub_i(2, 0, 1), arm adds(2, 1, 2)]) to(arm b_if(6), "c", "slow" + l) put(arm mov(0, 2)) }
+      else w = "-" then { x put(arm subs(2, 1, 0)) to(arm b_if(6), "c", "slow" + l) put(arm add_i(0, 2, 1)) }
+      else { x puts([arm cmp(1, 0), arm movz(2, true_, 0), arm movz(3, false_, 0), arm csel(0, 2, 3, condition(w))]) }
+    y: quick jump(last then { "out" } else { "end" + l }) mark("slow" + l) puts([arm push(1, 20), arm push(0, 20)])
+    asked(y, w, 2, last, trap) mark("end" + l)
+  }
+
+  -- goes on when the condition is true, and to the mark when it is false
+  test(b Body, r IR, c Code, depth Number, no String, trap String): {
+    k: r k
+    l: c n text
+    k = "and" then { test(b, r a _at 1, test(b, r a _at 0, c, depth, no, trap), depth, no, trap) }
+    else k = "or" then {
+      a: test(b, r a _at 0, c numbered, depth, "or" + l, trap) jump("yes" + l) mark("or" + l)
+      test(b, r a _at 1, a, depth, no, trap) mark("yes" + l)
+    }
+    else k = "not" then { test(b, r a _at 0, c numbered, depth, "yes" + l, trap) jump(no) mark("yes" + l) }
+    else k = "send" and ["<", ">", "<=", ">=", "=", "!="] has r s then {
+      x: sides(b, r, c numbered, depth, trap) puts([arm band(2, 0, 1), arm tst1(2)]) to(arm b_if(0), "c", "slow" + l)
+      y: x put(arm cmp(1, 0)) to(arm b_if(arm flipped(condition(r s))), "c", no) jump("end" + l) mark("slow" + l) puts([arm push(1, 20), arm push(0, 20)])
+      decide(asked(y, r s, 2, false, trap), no, trap) mark("end" + l)
+    }
+    else { decide(gen(b, r, c, depth, false, trap), no, trap) }
+  }
+  decide(c Code, no String, trap String): {
+    l: c n text
+    c numbered put(arm cmp_i(0, true_)) to(arm b_if(0), "c", "is" + l) put(arm cmp_i(0, false_)) to(arm b_if(0), "c", no) call("raw:fails.no_bool") jump(trap) mark("is" + l)
+  }
+  choose(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    l: c n text
+    x: test(b, r a _at 0, c numbered, depth, "else" + l, trap)
+    y: gen(b, r a _at 1, x, depth, last, trap)
+    z: (last then { y } else { y jump("end" + l) }) mark("else" + l)
+    (r a size = 3 then { gen(b, r a _at 2, z, depth, last, trap) } else { ended(z put(arm movz(0, done_value, 0)), last) }) mark("end" + l)
+  }
+  -- and, or as a value. Things that are not true or false, such as conditions for SQL, are asked themselves
+  both(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    l: c n text
+    stop: r k = "and" then { false_ } else { true_ }
+    x: gen(b, r a _at 0, c numbered, depth, false, trap) put(arm cmp_i(0, stop)) to(arm b_if(0), "c", "end" + l) put(arm push(0, 20))
+    y: gen(b, r a _at 1, x, depth + 1, false, trap) put(arm push(0, 20)) fetch(2, "s:" + r k)
+    ended(runtime(y, "raw:fails.both", 2, trap) mark("end" + l), last)
+  }
+
+  steps(b Body, a List, i Number, c Code, depth Number, last Bool, trap String): {
+    r: a _at i
+    i = a size - 1 then { gen(b, r, c, depth, last, trap) }
+    else r k = "let" then {
+      x: gen(b, r a _at 0, c, depth, false, trap) put(arm str(0, 19, 8 * r i))
+      waits: r a _at 0 k = "task"
+      next: waits then { Body(name: b name, slots: b slots, tasks: core map_put(b tasks, r i text, true)) } else core map_has(b tasks, r i text) then { Body(name: b name, slots: b slots, tasks: b tasks without(r i text)) } else { b }
+      steps(next, a, i + 1, x, depth, last, trap)
+    }
+    else { steps(b, a, i + 1, gen(b, r, c, depth, false, trap), depth, last, trap) }
+  }
+
+  catch(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    l: c n text
+    x: gen(b, r a _at 0, c numbered, depth, false, "caught" + l) jump(last then { "out" } else { "end" + l }) mark("caught" + l)
+    y: x put(arm add_i(20, 19, 8 * (b slots + depth))) call("raw:fails.caught") put(arm str(0, 19, 8 * r i))
+    gen(b, r a _at 1, y, depth, last, trap) mark("end" + l)
+  }
+
+  elsewhere: {
+    make: "prims.making", sql_open: "sqls.open", sql: "sqls.run", listen: "nets.listen", accept: "nets.accept",
+    receive: "nets.receive", transmit: "nets.transmit", close: "nets.close", fetch: "nets.fetch"
+  }
+  prim(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    x: push_all(b, r a, 0, c, depth, trap)
+    r s = "run" then {
+      y: imm(x, 1, r a size - 1)
+      last then { y jump("raw:stub.tail_block") } else { checked(y call("raw:stub.block"), trap) put(arm sub_i(20, 20, 8)) }
+    } else { ended(runtime(x, "raw:" + (core map_has(elsewhere, r s) then { core map_get(elsewhere, r s) } else { "prims." + r s }), r a size, trap), last) }
+  }
+
+  item(b Body, r IR, c Code, depth Number, last Bool, trap String): {
+    here: c put(arm ldr(0, 19, 8 * r i))
+    r a size = 0 then { asked(here put(arm push(0, 20)), r s, 1, last, trap) } else {
+      l: c n text
+      x: here numbered fetch(1, "s:" + r s) call("raw:finding.knows") to(arm cbz(0), "c", "other" + l) puts([arm ldr(0, 19, 8 * r i), arm push(0, 20)])
+      y: asked(x, r s, 1, last, trap)
+      gen(b, r a _at 0, (last then { y } else { y jump("end" + l) }) mark("other" + l), depth, last, trap) mark("end" + l)
+    }
+  }
+
+  -- a block carries the values it uses with it
+  block(b Body, r IR, c Code, trap String): {
+    name: b name + "#" + c n text
+    caps: core div(r l size, 2)
+    x: (lists numbers(0, caps, [])) fold(x: c numbered, i) { x puts([arm ldr(0, 19, 8 * r l _at(2 * i)), arm push(0, 20)]) }
+    tasks: (lists numbers(0, caps, [])) fold(m: {}, i) { core map_has(b tasks, r l _at(2 * i) text) then { core map_put(m, r l _at(2 * i + 1) text, true) } else { m } }
+    y: x with_more({name: name, params: r i + caps, slots: r n, body: r a _at 0, tasks: tasks}) address(2, name)
+    runtime(imm(y, 3, r i), "raw:make.block", caps, trap)
+  }
+  -- a name that waits is worked out beside the others, on a copy of the slots
+  task(b Body, r IR, c Code, trap String): {
+    name: b name + "#" + c n text
+    x: (lists numbers(0, b slots, [])) fold(x: c numbered, i) { x puts([arm ldr(0, 19, 8 * i), arm push(0, 20)]) }
+    y: x with_more({name: name, params: b slots, slots: b slots, body: r a _at 0, tasks: b tasks}) address(2, name)
+    runtime(runtime(imm(y, 3, 0), "raw:make.block", b slots, trap) put(arm push(0, 20)), "raw:prims.task", 1, trap)
+  }
+}
+
+-- The runtime itself is written in a lower way of writing ore: every value is a plain number of 64 bits,
+-- `core load(p, 8)` reads memory, and `core c_malloc(n)` asks the operating system.
+Raw {
+  object String
+  ops Map
+  file String
+
+  bad(n Node, t String): core failure("input", file + " line " + n line text + ": " + t)
+  function(n Node): {
+    params: n kids _at 0 kids
+    names: params fold(m: {}, q) { core map_put(m, q text, core map_size(m)) }
+    room: params size + count(n kids _at 1)
+    room > 31 then { bad(n, "too many names") } else {
+      start: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29)])
+      framed: room = 0 then { start } else { start put(arm sub_i(31, 31, 16 * core div(room + 1, 2))) }
+      kept: (lists numbers(0, params size, [])) fold(c: framed, i) { c put(arm stur(i, 29, 0 - 8 * (i + 1))) }
+      gen(n kids _at 1, names, params size, kept mark("top"), n text, params size, true) mark("out") puts([arm to_sp(29), arm ldp_up(29, 30, 16), arm ret])
+    }
+  }
+  count(n Node): n kids fold(k: n kind = "named" then { 1 } else { 0 }, x) { k + count(x) }
+
+  -- the answer goes to x0. free is the next place for a name
+  gen(n Node, names Map, free Number, c Code, me String, arity Number, last Bool): {
+    k: n kind
+    k = "num" then { codes number(c, 0, n n) }
+    else k = "str" then { c fetch(0, "s:" + n text) put(arm add_i(0, 0, 8)) }
+    else k = "word" then { word(n, names, c) }
+    else k = "steps" then { steps(n kids, 0, names, free, c, me, arity, last) }
+    else k = "then" then {
+      l: c n text
+      x: test(n kids _at 0, names, free, c numbered, "else" + l)
+      y: gen(n kids _at 1, names, free, x, me, arity, last) jump("end" + l) mark("else" + l)
+      z: n kids size = 3 then { gen(n kids _at 2, names, free, y, me, arity, last) } else { y put(arm movz(0, 0, 0)) }
+      z mark("end" + l)
+    }
+    else k = "and" or k = "or" or k = "not" then { truth(n, names, free, c) }
+    else k = "own" then {
+      last and n text = me and n kids size = arity then {
+        x: pushed(n kids, 0, names, free, c)
+        -- the operation goes round again with new values
+        (lists numbers(0, arity, [])) fold(y: x, i) { popped(y, 9) put(arm stur(9, 29, 0 - 8 * (arity - i))) } jump("top")
+      } else { into(n kids, names, free, c) call("raw:" + object + "." + n text) }
+    }
+    else k = "send" and known signs has n text and n kids size = 2 then { sign(n, names, free, c) }
+    else k = "send" and n kids _at 0 kind = "word" then { into(lists part(n kids, 1, n kids size), names, free, c) call("raw:" + n kids _at 0 text + "." + n text) }
+    else k = "prim" then { prim(n, names, free, c) }
+    else { bad(n, k + " cannot be used in the runtime") }
+  }
+  word(n Node, names Map, c Code): {
+    w: n text
+    core map_has(names, w) then { c put(arm ldur(0, 29, 0 - 8 * (core map_get(names, w) + 1))) }
+    else w = "true" then { c put(arm movz(0, 1, 0)) }
+    else w = "false" or w = "done" then { c put(arm movz(0, 0, 0)) }
+    else core map_has(ops, w) then { c call("raw:" + object + "." + w) }
+    else { bad(n, w + " is not known here") }
+  }
+  steps(kids List, i Number, names Map, free Number, c Code, me String, arity Number, last Bool): {
+    i = kids size then { c } else {
+      k: kids _at i
+      k kind = "named" then { steps(kids, i + 1, core map_put(names, k text, free), free + 1, gen(k kids _at 0, names, free, c, me, arity, false) put(arm stur(0, 29, 0 - 8 * (free + 1))), me, arity, last) }
+      else { steps(kids, i + 1, names, free, gen(k, names, free, c, me, arity, last and i = kids size - 1), me, arity, last) }
+    }
+  }
+  simple(n Node, names Map): n kind = "num" or n kind = "word" and core map_has(names, n text)
+  load(n Node, names Map, c Code, d Number): n kind = "num" then { codes number(c, d, n n) } else { c put(arm ldur(d, 29, 0 - 8 * (core map_get(names, n text) + 1))) }
+  pushed(a List, i Number, names Map, free Number, c Code): i = a size then { c } else {
+    pushed(a, i + 1, names, free, gen(a _at i, names, free, c, "", 0, false) puts([arm sub_i(31, 31, 16), arm str(0, 31, 0)]))
+  }
+  popped(c Code, d Number): c puts([arm ldr(d, 31, 0), arm add_i(31, 31, 16)])
+  -- the values of a call go to x0, x1, x2 ...
+  into(a List, names Map, free Number, c Code): {
+    a size > 8 then { bad(a _at 0, "too many values") }
+    else a all(x) { simple(x, names) } then { (lists numbers(0, a size, [])) fold(y: c, i) { load(a _at i, names, y, i) } }
+    else a size = 1 then { gen(a _at 0, names, free, c, "", 0, false) }
+    else a size > 1 and (lists part(a, 1, a size) all(x) { simple(x, names) }) then {
+      x: gen(a _at 0, names, free, c, "", 0, false)
+      (lists numbers(1, a size, [])) fold(y: x, i) { load(a _at i, names, y, i) }
+    }
+    else {
+      x: pushed(a, 0, names, free, c)
+      (lists numbers(0, a size, [])) fold(y: x, i) { popped(y, a size - 1 - i) }
+    }
+  }
+  pair(n Node, names Map, free Number, c Code): into(n kids, names, free, c)
+  sign(n Node, names Map, free Number, c Code): {
+    x: pair(n, names, free, c)
+    w: n text
+    w = "+" then { x put(arm add(0, 0, 1)) }
+    else w = "-" then { x put(arm sub(0, 0, 1)) }
+    else w = "*" then { x put(arm mul(0, 0, 1)) }
+    else w = "/" then { x put(arm sdiv(0, 0, 1)) }
+    else { x puts([arm cmp(0, 1), arm cset(0, natives condition(w))]) }
+  }
+  truth(n Node, names Map, free Number, c Code): {
+    l: c n text
+    test(n, names, free, c numbered, "no" + l) put(arm movz(0, 1, 0)) jump("is" + l) mark("no" + l) put(arm movz(0, 0, 0)) mark("is" + l)
+  }
+  -- goes on when it is not 0
+  test(n Node, names Map, free Number, c Code, no String): {
+    l: c n text
+    k: n kind
+    k = "and" then { test(n kids _at 1, names, free, test(n kids _at 0, names, free, c, no), no) }
+    else k = "or" then { test(n kids _at 1, names, free, test(n kids _at 0, names, free, c numbered, "or" + l) jump("yes" + l) mark("or" + l), no) mark("yes" + l) }
+    else k = "not" then { test(n kids _at 0, names, free, c numbered, "yes" + l) jump(no) mark("yes" + l) }
+    else k = "send" and ["<", ">", "<=", ">=", "=", "!="] has n text then { pair(n, names, free, c) put(arm cmp(0, 1)) to(arm b_if(arm flipped(natives condition(n text))), "c", no) }
+    else { gen(n, names, free, c, "", 0, false) to(arm cbz(0), "c", no) }
+  }
+
+  prim(n Node, names Map, free Number, c Code): {
+    w: n text
+    a: n kids
+    w = "g" then { c to(arm adrp(9), "world", a _at 0 text) put(arm ldr(0, 9, 0)) }
+    else w = "s" then { gen(a _at 1, names, free, c, "", 0, false) to(arm adrp(9), "world", a _at 0 text) put(arm str(0, 9, 0)) }
+    else w = "world" then { c to(arm adrp(0), "world_add", a size = 0 then { "limit" } else { a _at 0 text }) put(arm add_i(0, 0, 0)) }
+    else w = "text" then { c fetch(0, "s:" + a _at 0 text) }
+    else w = "type" then { c fetch(0, "t:" + a _at 0 text) }
+    else w = "address" then { c address(0, "raw:" + a _at 0 text) }
+    else w = "notes" then { c to(arm adrp(0), "notes", "") put(arm add_i(0, 0, 0)) }
+    else w = "ask" then { into(a, names, free, c) call("raw:stub.send") }
+    else w = "block" then { into(a, names, free, c) put(arm mov(1, 0)) call("raw:stub.block") }
+    else w = "top" then { c put(arm mov(0, 20)) }
+    else w = "set_top" then { gen(a _at 0, names, free, c, "", 0, false) put(arm mov(20, 0)) }
+    else w = "invoke" then { gen(a _at 0, names, free, c, "", 0, false) put(arm blr(0)) }
+    else w = "switch" then { into(a, names, free, c) call("raw:stub.switch") }
+    else w starts "c_" then { into(a, names, free, c) fetch(16, "x:" + w _cut(2, w _size)) put(arm blr(16)) }
+    else w starts "d_" then { into(a, names, free, c) fetch(16, "x:" + w _cut(2, w _size)) puts([arm blr(16), arm fmov_from(0)]) }
+    else w starts "f_" then {
+      -- the first value is a decimal, and goes to its own register
+      x: into(lists part(a, 1, a size) add a _at 0, names, free, c)
+      x put(arm fmov_to(a size - 1)) fetch(16, "x:" + w _cut(2, w _size)) put(arm blr(16))
+    }
+    else w starts "v" and w _byte 2 = 95 then { variadic(n, w _byte 1 - 48, w _cut(3, w _size), names, free, c) }
+    else { machine(n, names, free, into(a, names, free, c)) }
+  }
+  -- open, fcntl and the like: the values after the first ones go on the stack
+  variadic(n Node, fixed Number, name String, names Map, free Number, c Code): {
+    a: n kids
+    rest: a size - fixed
+    room: 16 * core div(rest + 1, 2)
+    x: pushed(a, 0, names, free, c) put(arm sub_i(31, 31, room))
+    moved: (lists numbers(0, rest, [])) fold(y: x, i) { y puts([arm ldr(9, 31, room + 16 * (rest - 1 - i)), arm str(9, 31, 8 * i)]) }
+    given: (lists numbers(0, fixed, [])) fold(y: moved, i) { y put(arm ldr(i, 31, room + 16 * (a size - 1 - i))) }
+    given fetch(16, "x:" + name) puts([arm blr(16), arm add_i(31, 31, room + 16 * a size)])
+  }
+  machine(n Node, names Map, free Number, c Code): {
+    w: n text
+    w = "load" then { c put(arm ldr_x(0, 0, 1)) }
+    else w = "store" then { c puts([arm str_x(2, 0, 1), arm mov(0, 2)]) }
+    else w = "byte" then { c put(arm ldrb_x(0, 0, 1)) }
+    else w = "set_byte" then { c put(arm strb_x(2, 0, 1)) }
+    else w = "half" then { c put(arm ldrh_x(0, 0, 1)) }
+    else w = "set_half" then { c put(arm strh_x(2, 0, 1)) }
+    else w = "word" then { c put(arm ldrw_x(0, 0, 1)) }
+    else w = "sword" then { c put(arm ldrsw_x(0, 0, 1)) }
+    else w = "set_word" then { c put(arm strw_x(2, 0, 1)) }
+    -- the int a C function answers, with its sign
+    else w = "int" then { c puts([arm sub_i(31, 31, 16), arm str(0, 31, 0), arm movz(1, 0, 0), arm from_sp(9), arm ldrsw_x(0, 9, 1), arm add_i(31, 31, 16)]) }
+    else w = "div" then { c put(arm sdiv(0, 0, 1)) }
+    else w = "udiv" then { c put(arm udiv(0, 0, 1)) }
+    else w = "mod" then { c puts([arm sdiv(9, 0, 1), arm msub(0, 9, 1, 0)]) }
+    else w = "umod" then { c puts([arm udiv(9, 0, 1), arm msub(0, 9, 1, 0)]) }
+    else w = "and" then { c put(arm band(0, 0, 1)) }
+    else w = "or" then { c put(arm orr(0, 0, 1)) }
+    else w = "xor" then { c put(arm eor(0, 0, 1)) }
+    else w = "shl" then { c put(arm lslv(0, 0, 1)) }
+    else w = "shr" then { c put(arm lsrv(0, 0, 1)) }
+    else w = "sar" then { c put(arm asrv(0, 0, 1)) }
+    else w = "high" then { c put(arm smulh(0, 0, 1)) }
+    else w = "uhigh" then { c put(arm umulh(0, 0, 1)) }
+    else w = "below" then { c puts([arm cmp(0, 1), arm cset(0, 3)]) }
+    else { bad(n, "core has no " + w) }
+  }
+}
+
+-- The few steps that only the processor's own words can say.
+stubs {
+  made: [
+    {name: "raw:stub.main", code: main_}, {name: "raw:stub.find", code: codes empty jump("raw:finding.find")},
+    {name: "raw:stub.send", code: send}, {name: "raw:stub.block", code: block},
+    {name: "raw:stub.tail", code: tail_}, {name: "raw:stub.tail_block", code: tail_block}, {name: "raw:stub.switch", code: switch}
+  ]
+  main_: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29), arm movz(19, 0, 0), arm movz(20, 0, 0)]) to(arm adrp(21), "world_add", "limit") put(arm add_i(21, 21, 0)) call("raw:boot.start")
+  -- x0 is a word and x1 how many values it has. The answer is in x0
+  send: codes empty put(arm stp_down(29, 30, 16)) call("raw:finding.find") puts([arm ldp_up(29, 30, 16), arm cmp_i(0, 1)]) to(arm b_if(0), "c", "known") to(arm cbz(0), "c", "none") put(arm br(0)) mark("known") to(arm adrp(9), "world", "answer") put(arm ldr(0, 9, 0)) mark("none") put(arm ret)
+  block: codes empty puts([arm mov(0, 1), arm stp_down(29, 30, 16)]) call("raw:finding.block") put(arm ldp_up(29, 30, 16)) to(arm cbz(0), "c", "none") put(arm br(0)) mark("none") put(arm ret)
+  leaving(c Code): c puts([arm ldr(19, 31, 16), arm ldp_up(29, 30, 32)])
+  -- goes on at x0 in the place of the operation that asks, with the values it was given
+  tail_: {
+    a: codes empty puts([arm cmp_i(0, 1)]) to(arm b_if(0), "c", "known") put(arm mov(16, 0)) to(arm adrp(9), "world", "args") put(arm ldr(9, 9, 0)) put(arm add_i(10, 19, 0))
+    b: a mark("more") put(arm cmp(9, 20)) to(arm b_if(2), "c", "moved") puts([arm next(11, 9), arm push(11, 10)]) jump("more") mark("moved") put(arm add_i(20, 10, 0))
+    c: leaving(b) put(arm br(16)) mark("known") to(arm adrp(9), "world", "answer") puts([arm ldr(0, 9, 0), arm add_i(20, 19, 0)])
+    leaving(c) put(arm ret)
+  }
+  tail_block: leaving(codes empty put(arm mov(0, 1)) call("raw:finding.block") to(arm cbz(0), "c", "none") jump("raw:stub.tail") mark("none") put(arm add_i(20, 19, 0))) put(arm ret)
+  -- leaves one piece of work where it is, and goes on with another
+  switch: {
+    pairs: [[19, 20], [21, 22], [23, 24], [25, 26], [27, 28], [29, 30]]
+    a: (lists numbers(0, 6, [])) fold(c: codes empty put(arm sub_i(31, 31, 96)), i) { c put(arm stp(pairs _at i _at 0, pairs _at i _at 1, 31, 16 * i)) }
+    b: a puts([arm from_sp(9), arm str(9, 0, 0), arm ldr(9, 1, 0), arm to_sp(9)])
+    (lists numbers(0, 6, [])) fold(c: b, i) { c put(arm ldp(pairs _at i _at 0, pairs _at i _at 1, 31, 16 * i)) } puts([arm add_i(31, 31, 96), arm ret])
+  }
+}

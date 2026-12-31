@@ -1,0 +1,74 @@
+-- The instructions of the arm64 processor, as numbers of 32 bits.
+arm {
+  movz(d Number, v Number, part Number): 3531603968 + part * 2097152 + v * 32 + d
+  movk(d Number, v Number, part Number): 4068474880 + part * 2097152 + v * 32 + d
+  movn(d Number, v Number): 2457862144 + v * 32 + d
+  mov(d Number, m Number): 2852127712 + m * 65536 + d
+  from_sp(d Number): 2432697312 + d
+  to_sp(n Number): 2432696351 + n * 32
+  add_i(d Number, n Number, v Number): 2432696320 + v * 1024 + n * 32 + d
+  sub_i(d Number, n Number, v Number): 3506438144 + v * 1024 + n * 32 + d
+  add(d Number, n Number, m Number): 2332033024 + m * 65536 + n * 32 + d
+  sub(d Number, n Number, m Number): 3405774848 + m * 65536 + n * 32 + d
+  -- add and sub that leave their overflow in the flags
+  adds(d Number, n Number, m Number): 2868903936 + m * 65536 + n * 32 + d
+  subs(d Number, n Number, m Number): 3942645760 + m * 65536 + n * 32 + d
+  subs_i(d Number, n Number, v Number): 4043309056 + v * 1024 + n * 32 + d
+  mul(d Number, n Number, m Number): 2600500224 + m * 65536 + n * 32 + d
+  smulh(d Number, n Number, m Number): 2604694528 + m * 65536 + n * 32 + d
+  umulh(d Number, n Number, m Number): 2613083136 + m * 65536 + n * 32 + d
+  sdiv(d Number, n Number, m Number): 2596277248 + m * 65536 + n * 32 + d
+  udiv(d Number, n Number, m Number): 2596276224 + m * 65536 + n * 32 + d
+  msub(d Number, n Number, m Number, a Number): 2600501248 + m * 65536 + a * 1024 + n * 32 + d
+  band(d Number, n Number, m Number): 2315255808 + m * 65536 + n * 32 + d
+  orr(d Number, n Number, m Number): 2852126720 + m * 65536 + n * 32 + d
+  eor(d Number, n Number, m Number): 3388997632 + m * 65536 + n * 32 + d
+  lslv(d Number, n Number, m Number): 2596282368 + m * 65536 + n * 32 + d
+  lsrv(d Number, n Number, m Number): 2596283392 + m * 65536 + n * 32 + d
+  asrv(d Number, n Number, m Number): 2596284416 + m * 65536 + n * 32 + d
+  asr1(d Number, n Number): 2470509568 + n * 32 + d + 1 * 65536
+  tst1(n Number): 4064280576 + n * 32 + 31
+  cmp(n Number, m Number): subs(31, n, m)
+  cmp_i(n Number, v Number): subs_i(31, n, v)
+  -- 1 when the condition holds, or 0
+  cset(d Number, c Number): 2594113504 + flipped(c) * 4096 + d
+  flipped(c Number): core mod(c, 2) = 0 then { c + 1 } else { c - 1 }
+  csel(d Number, n Number, m Number, c Number): 2592079872 + m * 65536 + c * 4096 + n * 32 + d
+  conditions: {eq: 0, ne: 1, vs: 6, vc: 7, hi: 8, ls: 9, ge: 10, lt: 11, gt: 12, le: 13, hs: 2, lo: 3}
+
+  ldr(t Number, n Number, at Number): 4181721088 + core div(at, 8) * 1024 + n * 32 + t
+  str(t Number, n Number, at Number): 4177526784 + core div(at, 8) * 1024 + n * 32 + t
+  ldur(t Number, n Number, at Number): 4164943872 + nine(at) * 4096 + n * 32 + t
+  stur(t Number, n Number, at Number): 4160749568 + nine(at) * 4096 + n * 32 + t
+  nine(at Number): at < 0 then { at + 512 } else { at }
+  ldr_x(t Number, n Number, m Number): 4167067648 + m * 65536 + n * 32 + t
+  str_x(t Number, n Number, m Number): 4162873344 + m * 65536 + n * 32 + t
+  ldrb_x(t Number, n Number, m Number): 945842176 + m * 65536 + n * 32 + t
+  strb_x(t Number, n Number, m Number): 941647872 + m * 65536 + n * 32 + t
+  ldrh_x(t Number, n Number, m Number): 2019584000 + m * 65536 + n * 32 + t
+  ldrw_x(t Number, n Number, m Number): 3093325824 + m * 65536 + n * 32 + t
+  ldrsw_x(t Number, n Number, m Number): 3097520128 + m * 65536 + n * 32 + t
+  strw_x(t Number, n Number, m Number): 3089131520 + m * 65536 + n * 32 + t
+  strh_x(t Number, n Number, m Number): 2015389696 + m * 65536 + n * 32 + t
+  -- store and move on, or move back and load
+  push(t Number, n Number): 4160783360 + n * 32 + t
+  pop(t Number, n Number): 4167011328 + n * 32 + t
+  next(t Number, n Number): 4164977664 + n * 32 + t
+  stp_down(a Number, b Number, by Number): 2843738112 + (128 - core div(by, 8)) * 32768 + b * 1024 + 31 * 32 + a
+  ldp_up(a Number, b Number, by Number): 2831155200 + core div(by, 8) * 32768 + b * 1024 + 31 * 32 + a
+  stp(a Number, b Number, n Number, at Number): 2835349504 + core div(at, 8) * 32768 + b * 1024 + n * 32 + a
+  ldp(a Number, b Number, n Number, at Number): 2839543808 + core div(at, 8) * 32768 + b * 1024 + n * 32 + a
+
+  -- the places to go to are filled in later
+  b: 335544320
+  bl: 2483027968
+  b_if(c Number): 1409286144 + c
+  cbz(t Number): 3019898880 + t
+  cbnz(t Number): 3036676096 + t
+  br(n Number): 3592355840 + n * 32
+  blr(n Number): 3594452992 + n * 32
+  ret: 3596551104
+  adrp(d Number): 2415919104 + d
+  fmov_from(d Number): 2657484800 + d
+  fmov_to(n Number): 2657550336 + n * 32
+}

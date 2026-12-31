@@ -1,0 +1,68 @@
+=== much is made and thrown away
+--- file index.ore
+Item {
+  name String
+  price Number
+}
+heavy {
+  build(n Number): 1 to n | each(i) { Item(name: "item " + i text, price: i * 3 / 2) }
+  again(k Number, sum Number): k = 0 then { sum } else { heavy again(k - 1, sum + (heavy build 5000 | where price > 100 | total price)) }
+}
+kept: heavy build 5000
+heavy again(60, 0)
+kept total price
+kept last | name
+kept first | name
+--- ore .
+1125026010
+18753750
+"item 5000"
+"item 1"
+
+=== going deep, and too deep
+--- file index.ore
+steps {
+  down(n Number): n = 0 then { 0 } else { 1 + steps down(n - 1) }
+  round_about(n Number, sum Number): n = 0 then { sum } else { steps round_about(n - 1, sum + n) }
+  forever(n Number): 1 + steps forever(n + 1)
+}
+steps down 100000
+steps round_about(1000000, 0)
+steps forever 1 | else(e) { e }
+steps down 10
+--- ore .
+100000
+500000500000
+"this goes too deep: an operation asks itself again and again"
+10
+
+=== long lists, long texts and many names
+--- file index.ore
+all: 1 to 20000
+all total
+all sort(n) { 0 - n } | first 2
+text: all each(n) { n text } | join ","
+text size
+text split "," | last | number
+names: all fold(m: {}, n) { m put("name " + n text, n) }
+names size
+names find "name 19999"
+names find "name 20001" | else(e) { e }
+--- ore .
+200010000
+[20000, 19999]
+108893
+20000
+20000
+19999
+"name 20001 is not found"
+
+=== ids made one right after the other stay in order
+--- file index.ore
+ids: 1 to 10000 | each(i) { (ID new) text }
+sorted: ids sort
+sorted = ids
+ids fold(m: {}, d) { m put(d, true) } | size
+--- ore .
+true
+10000

@@ -9,7 +9,7 @@ Look up a price and add tax. `apple` has a price and `melon` does not. For `melo
 | Lines | 6 | 8 | 31 | 14 | 14 | 13 |
 | Words and symbols | 50 | 61 | 176 | 140 | 113 | 144 |
 
-## ore (draft, never run)
+## ore
 
 ```
 prices: {apple: 1200, pear: 300}

@@ -9,7 +9,7 @@ Print the names of the files in this folder that are larger than 1,000,000 bytes
 | Lines | 1 | 4 | 21 | 16 | 7 | 13 |
 | Words and symbols | 5 | 44 | 110 | 131 | 60 | 123 |
 
-## ore (draft, never run)
+## ore
 
 ```
 files where size > 1000000
