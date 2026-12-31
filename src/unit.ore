@@ -46,7 +46,7 @@ own_source {
     defs: nodes where(x) { x node kind = "object" or x node kind = "typedef" } | each(x) { def(x node, x file) }
     types: defs fold(m: {}, d) { core map_put(m, d id, d) }
     named: nodes where(x) { x node kind = "named" }
-    globals: defs fold(m: {}, d) { d object then { core map_put(m, d id, {how: "global", id: d id, kind: "?", does: 0}) } else { m } }
+    globals: defs fold(m: {}, d) { d object then core map_put(m, d id, {how: "global", id: d id, kind: "?", does: 0}) else m }
     all: named fold(m: globals, x) { core map_put(m, x node text, {how: "global", id: x node text, kind: "?", does: 0}) }
     world: World(types: types, names: core map_put({}, "", all), kinds: core map_put({}, "", defs fold(m: {}, d) { core map_put(m, d id, d id) }), queries: {}, lib: true)
     made: defs each(d) {
@@ -67,7 +67,7 @@ own_source {
     stop_on(p wrong)
     MadeOp(word: s word, params: ps _count + 1, slots: irs room(p ir, ps _count + 1), body: p ir)
   }
-  stop_on(wrong List): wrong _count > 0 then { core failure("input", wrong _at 0 file + " line " + wrong _at 0 line text + ": " + wrong _at 0 text) } else { done }
+  stop_on(wrong List): wrong _count > 0 then core failure("input", wrong _at 0 file + " line " + wrong _at 0 line text + ": " + wrong _at 0 text) else done
 
   def(n Node, file String): {
     attrs: n kids where(k) { k kind = "attribute" }
@@ -75,7 +75,7 @@ own_source {
     Def(
       id: n text, name: n text, folder: "", file: file, line: n line, object: n kind = "object",
       attrs: attrs each(a) { a text },
-      kinds: attrs each(a) { a kids _count > 1 then { a kids _at 1 kind = "listof" then { "[" + a kids _at 1 text + "]" } else { a kids _at 1 text } } else { "" } },
+      kinds: attrs each(a) { a kids _count > 1 then { a kids _at 1 kind = "listof" then "[" + a kids _at 1 text + "]" else a kids _at 1 text } else "" },
       ops: ops fold(m: {}, o) { core map_put(m, o text, Sig(word: o text, params: o kids _at 0 kids each(q) { q text }, kinds: [], kind: "?", does: 0, promise: false, node: o, marks: [])) },
       uses: {}
     )

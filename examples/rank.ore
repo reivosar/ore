@@ -4,7 +4,7 @@ Ranks {
 
 @share
 ranks {
-  of(amount Number): amount >= 1000 then { "gold" } else amount >= 300 then { "silver" } else { "bronze" }
+  of(amount Number): amount >= 1000 then "gold" else amount >= 300 then "silver" else "bronze"
 }
 
 [1200, 500, 20] each(n) { ranks of n }

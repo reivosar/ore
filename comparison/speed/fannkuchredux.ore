@@ -7,7 +7,7 @@ pancakes {
   -- the first k turned by 0, by 1, by 2 ...
   turned(numbers, k): 1 to k | each(i) { numbers cut(i, k) + (numbers first (i - 1)) + (numbers skip k) }
   -- every order of the first k. so_far holds the most flips, and a sum in which every second order is taken away
-  orders(numbers, k, so_far [Number]): k > 1 then { turned(numbers, k) fold(s: so_far, q) { orders(q, k - 1, s) } } else {
+  orders(numbers, k, so_far [Number]): k > 1 then turned(numbers, k) fold(s: so_far, q) { orders(q, k - 1, s) } else {
     n: flips numbers
     [[n, so_far first] largest, 0 - n - (so_far last)]
   }

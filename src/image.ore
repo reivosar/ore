@@ -24,7 +24,7 @@ Pool {
   known Map
 
   has_all(ts List): ts fold(p: self, t) { p with_text(t) }
-  with_text(t String): core map_has(known, t) then { self } else {
+  with_text(t String): core map_has(known, t) then self else {
     b: images kept_text(t)
     Pool(at: at + core text_size(b), pieces: pieces add b, known: core map_put(known, t, at))
   }
@@ -49,10 +49,10 @@ images {
     code_of(f) fixes fold(w: w, x) {
       kind: x _at 1
       to: x _at 2
-      kind = "table" and not core map_has(w table, to) then { Wanted(table: core map_put(w table, to, core map_size(w table)), world: w world, far: w far) }
-      else (kind = "world" or kind = "world_add" or kind = "world_near" or kind = "world_here") and not core map_has(w world, to) then { Wanted(table: w table, world: core map_put(w world, to, 16 * core map_size(w world)), far: w far) }
-      else kind = "b" and not core map_has(m, to) and not core map_has(marks, to) then { Wanted(table: w table, world: w world, far: core map_put(w far, to, true)) }
-      else { w }
+      kind = "table" and not core map_has(w table, to) then Wanted(table: core map_put(w table, to, core map_size(w table)), world: w world, far: w far)
+      else (kind = "world" or kind = "world_add" or kind = "world_near" or kind = "world_here") and not core map_has(w world, to) then Wanted(table: w table, world: core map_put(w world, to, 16 * core map_size(w world)), far: w far)
+      else kind = "b" and not core map_has(m, to) and not core map_has(marks, to) then Wanted(table: w table, world: w world, far: core map_put(w far, to, true))
+      else w
     }
   }
   -- a call to code that was there before goes through a place in the table
@@ -62,7 +62,7 @@ images {
   build(given List, u Unit, start Number, apart Bool): {
     first: placed(given, start) _at 1
     far: core map_keys(wanted(given, first) far) each(to) { bridge(to) }
-    apart and core list_size(far) > 0 then { core failure("input", "the runtime has no " + (far each(f) { core map_get(f, "name") } | join ", ")) } else { done }
+    apart and core list_size(far) > 0 then core failure("input", "the runtime has no " + (far each(f) { core map_get(f, "name") } | join ", ")) else done
     fs: given + far
     spots: placed(fs, start)
     m: spots _at 1
@@ -70,7 +70,7 @@ images {
     notes_at: up(spots _at 0, 16)
     table: core map_keys(w table)
     size: core text_size(noted(given, u, table, m, notes_at, 0))
-    table_at: apart then { up(notes_at + size, 16384) } else { notes_at + size }
+    table_at: apart then up(notes_at + size, 16384) else notes_at + size
     world_at: up(table_at + 8 * core list_size(table), 16)
     patches: fs fold(out: [], f) { patched(out, code_of(f), core map_get(m, core map_get(f, "name")), start, m, w, table_at, world_at, notes_at) }
     all: fs each(f) { core text_words(code_of(f) words, 4) }
@@ -90,7 +90,7 @@ images {
       place: at - start
       kind when {
         "c": out add(place) add(core bit_and(core map_get(marks, to) - i, 524287) * 32)
-        "b": out add(place) add(core bit_and(core map_has(marks, to) then { core map_get(marks, to) - i } else { core div(core map_get(m, to) - at, 4) }, 67108863))
+        "b": out add(place) add(core bit_and(core map_has(marks, to) then core map_get(marks, to) - i else core div(core map_get(m, to) - at, 4), 67108863))
         else: {
           target: kind when {
             "table": table_at + 8 * core map_get(w table, to)
@@ -106,7 +106,7 @@ images {
             "world_size": out add(place) add(16 * core map_size(w world) * 32)
             "world_near": out add(place) add(core div(target - world_at, 8) * 1024)
             else: {
-              next: kind = "table" or kind = "world" then { core div(low, 8) * 1024 } else { low * 1024 }
+              next: kind = "table" or kind = "world" then core div(low, 8) * 1024 else low * 1024
               out add(place) add(core mod(pages, 4) * 536870912 + core div(pages, 4) * 32) add(place + 4) add(next)
             }
           }
@@ -129,10 +129,10 @@ images {
     p: (u types fold(p: p0, t) { p with_text(t id) has_all(t attrs) has_all(t kinds) has_all(t ops each(o) { o word }) }) has_all(u names each(n) { n id })
     big: bigs fold(b: {}, k) { core map_put(b, k, bigs_at + 24 * core map_size(b)) }
     a: [at, table_at, core list_size(table), at + 80, at + 80 + 8 * entries, core list_size(shown), at + 80 + 8 * (entries + functions), core list_size(u types), at + 80 + 8 * (entries + functions + kinds), core list_size(u names)]
-    b: table fold(o: a, k) { o add(core text_byte(k, 0)) add(k starts "n:" then { core map_get(big, k) } else k starts "c:" then { 0 } else { p of(k _cut(2, core text_size(k))) }) }
+    b: table fold(o: a, k) { o add(core text_byte(k, 0)) add(k starts "n:" then core map_get(big, k) else k starts "c:" then 0 else p of(k _cut(2, core text_size(k)))) }
     c: shown fold(o: b, f) { o add(p of(f)) add(core map_get(m, f)) }
     d: u types fold(o: c, t) {
-      head: o add(p of(t id)) add(t object then { 1 } else { 0 }) add(core list_size(t attrs)) add(core list_size(t ops))
+      head: o add(p of(t id)) add(t object then 1 else 0) add(core list_size(t attrs)) add(core list_size(t ops))
       with_attrs: (lists numbers(0, core list_size(t attrs), [])) fold(o: head, i) { o add(p of(t attrs _at i)) add(p of(t kinds _at i)) }
       t ops fold(o: with_attrs, x) { o add(p of(x word)) add(x params) add(core map_get(m, "op:" + t id + "." + x word)) }
     }
@@ -174,12 +174,12 @@ files_of_mac {
   library(path String): with_text(12, [24, 2, 65536, 65536], path)
   libraries: ["/usr/lib/libSystem.B.dylib", "/usr/lib/libsqlite3.dylib", "/usr/lib/libcurl.4.dylib"]
 
-  small_number(n Number, out List): n < 128 then { out add(n) } else { small_number(core div(n, 128), out add(core mod(n, 128) + 128)) }
+  small_number(n Number, out List): n < 128 then out add(n) else small_number(core div(n, 128), out add(core mod(n, 128) + 128))
   -- tells the operating system which of its operations go where in the table
   bound(table List): {
     each_one: (lists numbers(0, core list_size(table), [])) where(i) { table _at i starts "x:" } each(i) {
       name: table _at i _cut(2, core text_size(table _at i))
-      from: name starts "sqlite3_" then { 2 } else name starts "curl_" then { 3 } else { 1 }
+      from: name starts "sqlite3_" then 2 else name starts "curl_" then 3 else 1
       core text_join([core text_of([16 + from, 64]), "_", name, core text_of([0, 81, 114]), core text_of(small_number(8 * i, [])), core text_of([144])])
     }
     t: core text_join(each_one add core text_of([0]))
@@ -228,7 +228,7 @@ files_of_mac {
   -- signed by nobody, with a sum of every page, so that a changed file does not start
   signed(all String, pages Number, text_size Number): {
     size: core text_size(all)
-    sums: (lists numbers(0, pages, [])) each(p) { core sha256(core text_cut(all, p * 4096, p = pages - 1 then { size } else { p * 4096 + 4096 })) }
+    sums: (lists numbers(0, pages, [])) each(p) { core sha256(core text_cut(all, p * 4096, p = pages - 1 then size else p * 4096 + 4096)) }
     directory: 88 + 4 + 32 * pages
     core text_join([
       turned_all([4208856256, 20 + directory, 1, 0, 20]),

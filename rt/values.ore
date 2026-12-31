@@ -2,7 +2,7 @@
 
 is {
   thing(v): v > 15 and core and(v, 1) = 0
-  kind(v): thing(v) then { core and(core load(v, 0), 255) } else { 0 }
+  kind(v): thing(v) then core and(core load(v, 0), 255) else 0
   text(v): kind(v) = 3
   list(v): kind(v) = 5
   map(v): kind(v) = 9
@@ -19,13 +19,13 @@ texts {
   size(t): core shr(core load(t, 0), 8)
   bytes(t): t + 8
   hash(t): core limb_hash(t + 8, size(t))
-  hashed(p, n, h): n > 7 then { hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29)) } else n > 0 then { hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211) } else { core xor(h, core shr(h, 32)) }
+  hashed(p, n, h): n > 7 then hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29)) else n > 0 then hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211) else core xor(h, core shr(h, 32))
   same(a, b): a = b or core load(a, 0) = core load(b, 0) and core int(core c_memcmp(a + 8, b + 8, size(a))) = 0
   -- below 0, 0, or above 0
   order(a, b): {
-    n: size(a) < size(b) then { size(a) } else { size(b) }
+    n: size(a) < size(b) then size(a) else size(b)
     c: core int(core c_memcmp(a + 8, b + 8, n))
-    c = 0 then { size(a) - size(b) } else { c }
+    c = 0 then size(a) - size(b) else c
   }
   -- a and b are on the stack, one after the other
   join(a): {
@@ -47,7 +47,7 @@ say {
     size + n + 32 > core g("said room") then {
       core s("saying", core c_realloc(core g("saying"), (size + n) * 2 + 256))
       core s("said room", (size + n) * 2 + 256)
-    } else { 0 }
+    } else 0
     core c_memcpy(core g("saying") + size, p, n)
     core s("said", size + n)
     0
@@ -61,21 +61,21 @@ say {
   whole(n): n < 0 then {
     letter(45)
     digits(0 - n)
-  } else { digits(n) }
+  } else digits(n)
   -- as if it had no sign
   digits(n): {
-    core below(9, n) then { digits(core udiv(n, 10)) } else { 0 }
+    core below(9, n) then digits(core udiv(n, 10)) else 0
     letter(48 + core umod(n, 10))
   }
   finish: make text(core g("saying"), core g("said"))
 }
 
 numbers {
-  n(v): core and(v, 1) then { core sar(v, 1) } else { core load(v, 8) }
-  d(v): core and(v, 1) then { 1 } else { core load(v, 16) }
+  n(v): core and(v, 1) then core sar(v, 1) else core load(v, 8)
+  d(v): core and(v, 1) then 1 else core load(v, 16)
   -- the size without its sign, which always fits when there is no sign bit
-  plain(n): n < 0 then { 0 - n } else { n }
-  gcd(a, b): b = 0 then { a = 0 then { 1 } else { a } } else { gcd(b, core umod(a, b)) }
+  plain(n): n < 0 then 0 - n else n
+  gcd(a, b): b = 0 then { a = 0 then 1 else a } else gcd(b, core umod(a, b))
   -- does not fit, so it is worked out in another way
   too_large: 4
   no_zero: fails with("unexpected", "nothing can be divided by 0")
@@ -83,14 +83,14 @@ numbers {
 
   -- n / d as a value
   ratio(n, d): {
-    d = 0 then { no_zero }
-    else n = lowest or d = lowest then { too_large }
-    else d < 0 then { reduced(0 - n, 0 - d) }
-    else { reduced(n, d) }
+    d = 0 then no_zero
+    else n = lowest or d = lowest then too_large
+    else d < 0 then reduced(0 - n, 0 - d)
+    else reduced(n, d)
   }
   reduced(n, d): {
     g: gcd(plain(n), d)
-    d = g then { make number(n / g) } else { make big(n / g, d / g) }
+    d = g then make number(n / g) else make big(n / g, d / g)
   }
   -- 1 when a * b fits
   fits(a, b): core high(a, b) = core sar(a * b, 63) and a * b != lowest
@@ -109,85 +109,85 @@ numbers {
       45: sum(an, ad, 0 - bn, bd)
       42: product(an, ad, bn, bd)
       else: {
-        bn = 0 then { no_zero }
-        else bn < 0 then { product(an, ad, 0 - bd, 0 - bn) }
-        else { product(an, ad, bd, bn) }
+        bn = 0 then no_zero
+        else bn < 0 then product(an, ad, 0 - bd, 0 - bn)
+        else product(an, ad, bd, bn)
       }
     }
   }
   sum(an, ad, bn, bd): {
-    ad = 1 and bd = 1 then { adds_up(an, bn) then { make number(an + bn) } else { too_large } } else {
+    ad = 1 and bd = 1 then { adds_up(an, bn) then make number(an + bn) else too_large } else {
       g: gcd(ad, bd)
       p: bd / g
       q: ad / g
       fits(an, p) and fits(bn, q) and fits(ad, p) then {
-        adds_up(an * p, bn * q) then { ratio(an * p + bn * q, ad * p) } else { too_large }
-      } else { too_large }
+        adds_up(an * p, bn * q) then ratio(an * p + bn * q, ad * p) else too_large
+      } else too_large
     }
   }
   product(an, ad, bn, bd): {
     g: gcd(plain(an), bd)
     h: gcd(plain(bn), ad)
-    fits(an / g, bn / h) and fits(ad / h, bd / g) then { ratio((an / g) * (bn / h), (ad / h) * (bd / g)) } else { too_large }
+    fits(an / g, bn / h) and fits(ad / h, bd / g) then ratio((an / g) * (bn / h), (ad / h) * (bd / g)) else too_large
   }
-  sign(a, b): a < b then { 0 - 1 } else { a > b }
+  sign(a, b): a < b then 0 - 1 else a > b
   order(x, y): {
     an: n(x)
     bn: n(y)
-    d(x) = d(y) or an < 0 and not (bn < 0) or bn < 0 and not (an < 0) then { sign(an, bn) } else {
+    d(x) = d(y) or an < 0 and not (bn < 0) or bn < 0 and not (an < 0) then sign(an, bn) else {
       c: wide(plain(an), d(y), plain(bn), d(x))
-      an < 0 then { 0 - c } else { c }
+      an < 0 then 0 - c else c
     }
   }
   -- a * b against c * e, in 128 bits
   wide(a, b, c, e): {
     h: core uhigh(a, b)
     i: core uhigh(c, e)
-    h = i then { a * b = c * e then { 0 } else core below(a * b, c * e) then { 0 - 1 } else { 1 } } else core below(h, i) then { 0 - 1 } else { 1 }
+    h = i then { a * b = c * e then 0 else core below(a * b, c * e) then 0 - 1 else 1 } else core below(h, i) then 0 - 1 else 1
   }
 
   -- one that never ends, such as 1 / 3, is cut after ten digits
-  write(v): is kind(v) = 23 then { nears write(core load(v, 8)) } else is kind(v) = 25 then { large write(v) } else {
+  write(v): is kind(v) = 23 then nears write(core load(v, 8)) else is kind(v) = 25 then large write(v) else {
     p: n(v)
     q: d(v)
-    q = 1 then { say whole(p) } else {
-      p < 0 then { say letter(45) } else { 0 }
+    q = 1 then say whole(p) else {
+      p < 0 then say letter(45) else 0
       say digits(core udiv(plain(p), q))
       say letter(46)
       rest: decimals(core umod(plain(p), q), q, 18)
-      rest then { core s("said", core g("said") - 8) } else { 0 }
+      rest then core s("said", core g("said") - 8) else 0
     }
   }
-  decimals(r, q, left): r = 0 or left = 0 then { r != 0 } else core below(r, core udiv(0 - 1, 10)) then {
+  decimals(r, q, left): r = 0 or left = 0 then r != 0 else core below(r, core udiv(0 - 1, 10)) then {
     say letter(48 + core udiv(r * 10, q))
     decimals(core umod(r * 10, q), q, left - 1)
-  } else { slowly(r, q, left, 0, 0, 0) }
+  } else slowly(r, q, left, 0, 0, 0)
   -- r * 10 does not fit, so it is added up ten times
   slowly(r, q, left, i, digit, sum): i = 10 then {
     say letter(48 + digit)
     decimals(sum, q, left - 1)
-  } else core below(sum, q - r) then { slowly(r, q, left, i + 1, digit, sum + r) } else { slowly(r, q, left, i + 1, digit + 1, sum - (q - r)) }
+  } else core below(sum, q - r) then slowly(r, q, left, i + 1, digit, sum + r) else slowly(r, q, left, i + 1, digit + 1, sum - (q - r))
 
   -- 12, 0.5 and 1.5e+20, from the bytes at p up to a 0. An answer of 0 means it does not fit.
-  read(p): core byte(p, 0) = 45 then { digit(p + 1, 0, 0, 0, 0 - 1) } else { digit(p, 0, 0, 0, 1) }
+  read(p): core byte(p, 0) = 45 then digit(p + 1, 0, 0, 0, 0 - 1) else digit(p, 0, 0, 0, 1)
   digit(p, n, places, point, minus): {
     c: core byte(p, 0)
-    c = 46 then { digit(p + 1, n, places, 1, minus) }
-    else c > 47 and c < 58 then { n > 922337203685477579 then { 0 } else { digit(p + 1, n * 10 + c - 48, places + point, point, minus) } }
+    c = 46 then digit(p + 1, n, places, 1, minus)
+    else c > 47 and c < 58 then { n > 922337203685477579 then 0 else digit(p + 1, n * 10 + c - 48, places + point, point, minus) }
     else c when {
       101: scaled(n * minus, core int(core c_atoi(p + 1)) - places)
       0: scaled(n * minus, 0 - places)
       else: 0
     }
   }
-  scaled(n, e): e = 0 then { make number(n) } else e > 0 then { fits(n, 10) then { scaled(n * 10, e - 1) } else { 0 } } else e < 0 - 18 then { n = 0 then { 1 } else { 0 } } else { ratio(n, power(0 - e, 1)) }
-  power(e, x): e = 0 then { x } else { power(e - 1, x * 10) }
+  scaled(n, e): e = 0 then make number(n) else e > 0 then { fits(n, 10) then scaled(n * 10, e - 1) else 0 } else e < 0 - 18 then { n = 0 then 1 else 0 } else ratio(n, power(0 - e, 1))
+  power(e, x): e = 0 then x else power(e - 1, x * 10)
 }
 
 maps {
   -- room was asked for: 32 + 32 + entries + index
   empty(n): {
-    cap: n < 4 then { 4 } else { n }
+    cap: n < 4 then 4 else n
     b: buffer(cap)
     m: heap take(32, 9)
     core store(m, 8, 0)
@@ -202,7 +202,7 @@ maps {
     core store(b, 16, heap take(8 + 32 * cap, cap * 256 + 15))
     -- every place is looked at when memory is gathered, so none may hold what was there before
     core c_memset(core load(b, 16) + 8, 0, 32 * cap)
-    cap > 8 then { core store(b, 24, index(cap)) } else { 0 }
+    cap > 8 then core store(b, 24, index(cap)) else 0
     b
   }
   index(cap): {
@@ -211,30 +211,30 @@ maps {
     core c_memset(x + 8, 0, 8 * n)
     x
   }
-  wide(n, w): w < n then { wide(n, w * 2) } else { w }
+  wide(n, w): w < n then wide(n, w * 2) else w
   -- how much room a buffer needs
   need(cap): 128 + 32 * cap + 8 * wide(cap * 2, 16)
   entry(b, i): core load(b, 16) + 8 + 32 * i
   -- the newest entry with this name in the whole buffer, or -1
-  last(b, k, h): core load(b, 24) = 0 then { back(b, core load(b, 8) - 1, k) } else {
+  last(b, k, h): core load(b, 24) = 0 then back(b, core load(b, 8) - 1, k) else {
     x: core load(b, 24)
     probe(b, x, core shr(core load(x, 0), 8) - 1, h, k)
   }
-  back(b, i, k): i < 0 then { 0 - 1 } else texts same(core load(entry(b, i), 0), k) then { i } else { back(b, i - 1, k) }
+  back(b, i, k): i < 0 then 0 - 1 else texts same(core load(entry(b, i), 0), k) then i else back(b, i - 1, k)
   probe(b, x, mask, at, k): {
     i: core load(x + 8, 8 * core and(at, mask))
-    i = 0 then { 0 - 1 } else texts same(core load(entry(b, i - 1), 0), k) then { i - 1 } else { probe(b, x, mask, at + 1, k) }
+    i = 0 then 0 - 1 else texts same(core load(entry(b, i - 1), 0), k) then i - 1 else probe(b, x, mask, at + 1, k)
   }
   -- the entry a map has under this name, or 0
   find(m, k): {
     b: core load(m, 24)
     n: core load(m, 8)
-    core load(b, 24) = 0 then { within(b, back(b, n - 1, k), n) } else { within(b, last(b, k, texts hash(k)), n) }
+    core load(b, 24) = 0 then within(b, back(b, n - 1, k), n) else within(b, last(b, k, texts hash(k)), n)
   }
-  within(b, i, n): i < 0 then { 0 } else i < n then { entry(b, i) } else { within(b, core sar(core load(entry(b, i), 16), 1), n) }
+  within(b, i, n): i < 0 then 0 else i < n then entry(b, i) else within(b, core sar(core load(entry(b, i), 16), 1), n)
   get(m, k): {
     e: find(m, k)
-    e = 0 then { 0 } else { core load(e, 8) }
+    e = 0 then 0 else core load(e, 8)
   }
   append(b, k, v, before, h): {
     i: core load(b, 8)
@@ -244,15 +244,15 @@ maps {
     core store(e, 16, before * 2 + 1)
     core store(e, 24, core or(h, 1))
     core store(b, 8, i + 1)
-    core load(b, 24) = 0 then { 0 } else { point(b, core load(b, 24), core shr(core load(core load(b, 24), 0), 8) - 1, h, k, i + 1) }
+    core load(b, 24) = 0 then 0 else point(b, core load(b, 24), core shr(core load(core load(b, 24), 0), 8) - 1, h, k, i + 1)
   }
   point(b, x, mask, at, k, i): {
     p: x + 8 + 8 * core and(at, mask)
     old: core load(p, 0)
-    old = 0 or texts same(core load(entry(b, old - 1), 0), k) then { core store(p, 0, i) } else { point(b, x, mask, at + 1, k, i) }
+    old = 0 or texts same(core load(entry(b, old - 1), 0), k) then core store(p, 0, i) else point(b, x, mask, at + 1, k, i)
   }
   names(m): counted(core load(m, 24), core load(m, 8), 0, 0)
-  counted(b, n, i, c): i = n then { c } else { counted(b, n, i + 1, c + (core load(entry(b, i), 16) = 0 - 1)) }
+  counted(b, n, i, c): i = n then c else counted(b, n, i + 1, c + (core load(entry(b, i), 16) = 0 - 1))
 
   -- map, name and value are on the stack from a
   put(a): {
@@ -274,9 +274,9 @@ maps {
       added(a, to, core load(to, 8))
     }
   }
-  moved(m, b, to, i, n): i = n then { 0 } else {
+  moved(m, b, to, i, n): i = n then 0 else {
     e: entry(b, i)
-    core load(e, 16) = 0 - 1 then { append(to, core load(e, 0), core load(find(m, core load(e, 0)), 8), 0 - 1, texts hash(core load(e, 0))) } else { 0 }
+    core load(e, 16) = 0 - 1 then append(to, core load(e, 0), core load(find(m, core load(e, 0)), 8), 0 - 1, texts hash(core load(e, 0))) else 0
     moved(m, b, to, i + 1, n)
   }
   added(a, b, n): {
@@ -287,7 +287,7 @@ maps {
     append(b, k, core load(a, 16), before, h)
     m: heap take(32, 9)
     core store(m, 8, n + 1)
-    core store(m, 16, before < 0 then { size + 1 } else { size })
+    core store(m, 16, before < 0 then size + 1 else size)
     core store(m, 24, b)
     m
   }
@@ -301,19 +301,19 @@ maps {
     listed(core load(m, 24), 0, core load(m, 8), b + 16)
     make over(b, n)
   }
-  listed(b, i, n, to): i = n then { 0 } else {
+  listed(b, i, n, to): i = n then 0 else {
     first: core load(entry(b, i), 16) = 0 - 1
-    first then { core store(to, 0, core load(entry(b, i), 0)) } else { 0 }
-    listed(b, i + 1, n, first then { to + 8 } else { to })
+    first then core store(to, 0, core load(entry(b, i), 0)) else 0
+    listed(b, i + 1, n, first then to + 8 else to)
   }
 }
 
 compare {
   same(a, b): {
     k: is kind(a)
-    a = b then { 1 }
-    else (k = 23 or is kind(b) = 23) and is number(a) and is number(b) then { nears order(a, b) = 0 }
-    else k = 0 or k != is kind(b) then { 0 }
+    a = b then 1
+    else (k = 23 or is kind(b) = 23) and is number(a) and is number(b) then nears order(a, b) = 0
+    else k = 0 or k != is kind(b) then 0
     else k when {
       25: core load(a, 0) = core load(b, 0) and large compare(a, b) = 0
       3: texts same(a, b)
@@ -324,16 +324,16 @@ compare {
       else: 0
     }
   }
-  items(p, q, n): n = 0 then { 1 } else same(core load(p, 0), core load(q, 0)) then { items(p + 8, q + 8, n - 1) } else { 0 }
-  entries(a, b, i): i = core load(a, 8) then { 1 } else {
+  items(p, q, n): n = 0 then 1 else same(core load(p, 0), core load(q, 0)) then items(p + 8, q + 8, n - 1) else 0
+  entries(a, b, i): i = core load(a, 8) then 1 else {
     k: core load(maps entry(core load(a, 24), i), 0)
     x: maps find(a, k)
     y: maps find(b, k)
-    y != 0 and same(core load(x, 8), core load(y, 8)) then { entries(a, b, i + 1) } else { 0 }
+    y != 0 and same(core load(x, 8), core load(y, 8)) then entries(a, b, i + 1) else 0
   }
   -- the same order, saved or not
-  fields(a, b, i, n): i = n then { 1 } else {
+  fields(a, b, i, n): i = n then 1 else {
     saved: core load(core load(core load(a, 8), 16), 8 * i) = core text("_saved")
-    saved or same(core load(a, 16 + 8 * i), core load(b, 16 + 8 * i)) then { fields(a, b, i + 1, n) } else { 0 }
+    saved or same(core load(a, 16 + 8 * i), core load(b, 16 + 8 * i)) then fields(a, b, i + 1, n) else 0
   }
 }

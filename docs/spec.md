@@ -409,7 +409,7 @@ db orders find id | else(e) { "not found" }
 `fail` makes one:
 
 ```
-stock > 0 then { db orders add order } else { fail "sold out" }
+stock > 0 then db orders add order else fail "sold out"
 ```
 
 - When it goes well, the value is used as it is. There is nothing to unwrap.

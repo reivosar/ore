@@ -27,7 +27,7 @@ boot {
       prims written(2, core load(core g("now"), 40) + 8, texts size(core load(core g("now"), 40)))
       prims written(2, "\n", 1)
       core c_exit(1)
-    } else { core c_exit(0) }
+    } else core c_exit(0)
   }
   stop(p): {
     prims flush
@@ -43,7 +43,7 @@ image {
   install(p, n): {
     size: core and(n + 16383, 0 - 16384)
     m: core c_mmap(0, size, 7, 6146, 0 - 1, 0)
-    m = 0 - 1 then { boot stop("there is no memory left for code") } else {
+    m = 0 - 1 then boot stop("there is no memory left for code") else {
       core c_pthread_jit_write_protect_np(0)
       core c_memcpy(m, p, n)
       load(m, m + core load(p, 0))
@@ -62,18 +62,18 @@ image {
   adopt(b, off): {
     t: b + off
     e: words place(core g("words"), core g("words room") - 1, texts hash(t), t + 8, texts size(t))
-    core load(e, 0) != 0 then { core load(e, 0) } else {
+    core load(e, 0) != 0 then core load(e, 0) else {
       core store(e, 0, t)
       core s("words used", core g("words used") + 1)
-      core g("words used") * 2 > core g("words room") then { words grow } else { 0 }
+      core g("words used") * 2 > core g("words room") then words grow else 0
       t
     }
   }
-  functions(b, p, n): n = 0 then { 0 } else {
+  functions(b, p, n): n = 0 then 0 else {
     tables put(core g("made"), adopt(b, core load(p, 0)), b + core load(p, 8))
     functions(b, p + 16, n - 1)
   }
-  globals(b, p, n): n = 0 then { 0 } else {
+  globals(b, p, n): n = 0 then 0 else {
     l: names of(adopt(b, core load(p, 0)))
     core store(l, 8, 0)
     core store(l, 16, 0)
@@ -82,22 +82,22 @@ image {
     globals(b, p + 16, n - 1)
   }
   -- {name, an object?, how many attributes, how many operations, attribute and kind ..., word and values and code ...}
-  kinds(b, p, n): n = 0 then { 0 } else {
+  kinds(b, p, n): n = 0 then 0 else {
     id: adopt(b, core load(p, 0))
     t: types new(id)
     a: core load(p, 16)
     o: core load(p, 24)
-    core load(p, 8) then { types object(t) } else { 0 }
+    core load(p, 8) then types object(t) else 0
     attributes(b, t, p + 32, 0, a)
     operations(b, t, p + 32 + 16 * a, o)
     kinds(b, p + 32 + 16 * a + 24 * o, n - 1)
   }
-  attributes(b, t, p, i, n): i = n then { core store(t, 8, n) } else {
+  attributes(b, t, p, i, n): i = n then core store(t, 8, n) else {
     types add(t + 16, i, adopt(b, core load(p, 0)))
     types add(t + 24, i, adopt(b, core load(p, 8)))
     attributes(b, t, p + 16, i + 1, n)
   }
-  operations(b, t, p, n): n = 0 then { 0 } else {
+  operations(b, t, p, n): n = 0 then 0 else {
     o: core c_calloc(1, 16)
     core store(o, 0, b + core load(p, 16))
     core store(o, 8, core load(p, 8))
@@ -105,7 +105,7 @@ image {
     operations(b, t, p + 24, n - 1)
   }
   -- new code may change who answers, so nobody is remembered. 256 places are kept together: {the ones before, how many are taken, places ...}
-  forget(c): c = 0 then { 0 } else {
+  forget(c): c = 0 then 0 else {
     core c_memset(c + 16, 0, 4096)
     forget(core load(c, 0))
   }
@@ -124,10 +124,10 @@ image {
     }
   }
   -- a letter says what a place in the table is for: s a word, n a number, g a name, t a type, b an operation, c a place that remembers, x bound already
-  fill(b, table, p, n): n = 0 then { 0 } else {
+  fill(b, table, p, n): n = 0 then 0 else {
     k: core load(p, 0)
     at: core load(p, 8)
-    k = 120 then { 0 } else {
+    k = 120 then 0 else {
       core store(table, 0, k when {
         115: adopt(b, at)
         110: b + at
@@ -141,6 +141,6 @@ image {
   }
   known(w): {
     a: tables get(core g("made"), w)
-    a = 0 then { boot stop(w + 8) } else { a }
+    a = 0 then boot stop(w + 8) else a
   }
 }

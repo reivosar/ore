@@ -2,23 +2,23 @@
 
 coders {
   signs: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-  base64(s String): core text_join(groups(s, 0, [])) + (core mod(s _size, 3) = 1 then { "==" } else core mod(s _size, 3) = 2 then { "=" } else { "" })
-  groups(s String, i Number, out List): i >= s _size then { out } else {
+  base64(s String): core text_join(groups(s, 0, [])) + (core mod(s _size, 3) = 1 then "==" else core mod(s _size, 3) = 2 then "=" else "")
+  groups(s String, i Number, out List): i >= s _size then out else {
     left: s _size - i
-    n: s _byte i * 65536 + (left > 1 then { s _byte (i + 1) * 256 } else { 0 }) + (left > 2 then { s _byte (i + 2) } else { 0 })
+    n: s _byte i * 65536 + (left > 1 then s _byte (i + 1) * 256 else 0) + (left > 2 then s _byte (i + 2) else 0)
     four: [core div(n, 262144), core mod(core div(n, 4096), 64), core mod(core div(n, 64), 64), core mod(n, 64)]
-    groups(s, i + 3, out + (lists part(four, 0, left > 2 then { 4 } else { left + 1 }) each(k) { signs _cut(k, k + 1) }))
+    groups(s, i + 3, out + (lists part(four, 0, left > 2 then 4 else left + 1) each(k) { signs _cut(k, k + 1) }))
   }
   from_base64(s String): {
     t: s replace("=", "") | replace("\n", "") | replace("-", "+") | replace("_", "/")
     all: texts bytes(t) each(c) { value(c, s) }
-    core mod(all size, 4) = 1 then { wrong s } else { core text_of(threes(all, 0, [])) }
+    core mod(all size, 4) = 1 then wrong s else core text_of(threes(all, 0, []))
   }
   wrong(s String): core failure("input", texts quoted(s) + " is not base64")
-  value(c Number, s String): c >= 65 and c <= 90 then { c - 65 } else c >= 97 and c <= 122 then { c - 71 } else c >= 48 and c <= 57 then { c + 4 } else c = 43 then { 62 } else c = 47 then { 63 } else { wrong s }
-  threes(l List, i Number, out List): i >= l size then { out } else {
+  value(c Number, s String): c >= 65 and c <= 90 then c - 65 else c >= 97 and c <= 122 then c - 71 else c >= 48 and c <= 57 then c + 4 else c = 43 then 62 else c = 47 then 63 else wrong s
+  threes(l List, i Number, out List): i >= l size then out else {
     left: l size - i
-    n: l _at i * 262144 + l _at (i + 1) * 4096 + (left > 2 then { l _at (i + 2) * 64 } else { 0 }) + (left > 3 then { l _at (i + 3) } else { 0 })
-    threes(l, i + 4, out + lists part([core div(n, 65536), core mod(core div(n, 256), 256), core mod(n, 256)], 0, left > 3 then { 3 } else { left - 1 }))
+    n: l _at i * 262144 + l _at (i + 1) * 4096 + (left > 2 then l _at (i + 2) * 64 else 0) + (left > 3 then l _at (i + 3) else 0)
+    threes(l, i + 4, out + lists part([core div(n, 65536), core mod(core div(n, 256), 256), core mod(n, 256)], 0, left > 3 then 3 else left - 1))
   }
 }

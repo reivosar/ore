@@ -66,14 +66,14 @@ turn {
     core store(t, 56, core load(now, 56))
     fresh keep(core load(now, 56))
     ready(t)
-    core g("ticking") = 0 then { tick_on } else { 0 }
+    core g("ticking") = 0 then tick_on else 0
     k
   }
   -- the first thread has code to run, and every other one a block
   run: {
     b: core load(core g("now"), 88)
     core store(core g("now"), 88, 0)
-    b = 0 then { boot main(b) } else {
+    b = 0 then boot main(b) else {
       hold put(b)
       v: core block(0)
       finish(v)
@@ -82,12 +82,12 @@ turn {
   finish(v): {
     now: core g("now")
     k: core load(now, 96)
-    core store(k, 8, v = 0 then { 2 } else { 1 })
+    core store(k, 8, v = 0 then 2 else 1)
     core store(k, 16, v)
     v = 0 then {
       core store(k, 24, core load(now, 32))
       core store(k, 32, core load(now, 40))
-    } else { 0 }
+    } else 0
     core store(now, 96, 0)
     core s("event", core g("event") + 1)
     fresh drop(core load(now, 56))
@@ -99,10 +99,10 @@ turn {
     core s("spare", now)
     go(now, n)
   }
-  remove(t): core g("threads") = t then { core s("threads", core load(t, 80)) } else { unlink(core g("threads"), t) }
-  unlink(p, t): core load(p, 80) = t then { core store(p, 80, core load(t, 80)) } else { unlink(core load(p, 80), t) }
+  remove(t): core g("threads") = t then core s("threads", core load(t, 80)) else unlink(core g("threads"), t)
+  unlink(p, t): core load(p, 80) = t then core store(p, 80, core load(t, 80)) else unlink(core load(p, 80), t)
 
-  go(now, n): n = now then { core s("limit", core load(now, 0)) } else {
+  go(now, n): n = now then core s("limit", core load(now, 0)) else {
     core store(now, 24, core top())
     core s("now", n)
     core s("limit", core load(n, 0))
@@ -111,7 +111,7 @@ turn {
   -- asked by every operation that finds the limit passed
   tick: {
     now: core g("now")
-    core top() > core load(now, 0) then { fails with("unexpected", "this goes too deep: an operation asks itself again and again") } else {
+    core top() > core load(now, 0) then fails with("unexpected", "this goes too deep: an operation asks itself again and again") else {
       core s("polled", core g("polled") + 1)
       go(now, next(now))
       1
@@ -130,41 +130,41 @@ turn {
   readable(fd): wait(3, fd)
   writable(fd): wait(4, fd)
 
-  after(t): core load(t, 80) = 0 then { core g("threads") } else { core load(t, 80) }
+  after(t): core load(t, 80) = 0 then core g("threads") else core load(t, 80)
   -- the next one that can go on. The one that asks comes last. Now and then the outside is looked at first
   next(now): {
     core g("outside") > 0 and core g("polled") > 0 then {
       core s("polled", 0)
       look(0)
-    } else { 0 }
+    } else 0
     search(after(now), core g("count"))
   }
-  search(t, left): able(t) then { t } else left < 2 then {
+  search(t, left): able(t) then t else left < 2 then {
     look(nearest(core g("threads"), 0 - 1))
     search(after(t), core g("count"))
-  } else { search(after(t), left - 1) }
+  } else search(after(t), left - 1)
   able(t): {
     k: core load(t, 64)
     k = 0 or k = 1 and core load(t, 72) != core g("event") then {
       core store(t, 64, 0)
       1
     } else {
-      k > 1 then { core s("outside", 1) } else { 0 }
+      k > 1 then core s("outside", 1) else 0
       0
     }
   }
-  nearest(t, best): t = 0 then { best } else {
-    x: core load(t, 64) = 2 then { core load(t, 72) } else { 0 - 1 }
-    nearest(core load(t, 80), x >= 0 and (best < 0 or x < best) then { x } else { best })
+  nearest(t, best): t = 0 then best else {
+    x: core load(t, 64) = 2 then core load(t, 72) else 0 - 1
+    nearest(core load(t, 80), x >= 0 and (best < 0 or x < best) then x else best)
   }
   -- asks the operating system what has happened, and waits until the given time when there is nothing else to do
   look(until): {
     n: watched(core g("threads"), 0)
-    n > 0 then { asked(core g("threads"), 0) } else { 0 }
-    until < 0 and n = 0 then { boot stop("everything waits for something else") } else { 0 }
-    left: until < 0 then { 0 - 1 } else until = 0 then { 0 } else { until - prims clock }
-    ms: left < 0 then { until < 0 then { 0 - 1 } else { 0 } } else left > 1000000 then { 1000000 } else { left }
-    ms = 0 then { 0 } else { prims flush }
+    n > 0 then asked(core g("threads"), 0) else 0
+    until < 0 and n = 0 then boot stop("everything waits for something else") else 0
+    left: until < 0 then 0 - 1 else until = 0 then 0 else until - prims clock
+    ms: left < 0 then { until < 0 then 0 - 1 else 0 } else left > 1000000 then 1000000 else left
+    ms = 0 then 0 else prims flush
     core c_poll(core g("fds"), n, ms)
     core s("outside", 0)
     wake(core g("threads"), 0, prims clock)
@@ -173,22 +173,22 @@ turn {
     n * 8 > core g("fds room") then {
       core s("fds", core c_realloc(core g("fds"), n * 16))
       core s("fds room", n * 16)
-    } else { 0 }
+    } else 0
     n
-  } else { watched(core load(t, 80), n + (core load(t, 64) > 2)) }
-  asked(t, i): t = 0 then { 0 } else core load(t, 64) > 2 then {
-    core store(core g("fds"), 8 * i, core load(t, 72) + core shl(core load(t, 64) = 3 then { 1 } else { 4 }, 32))
+  } else watched(core load(t, 80), n + (core load(t, 64) > 2))
+  asked(t, i): t = 0 then 0 else core load(t, 64) > 2 then {
+    core store(core g("fds"), 8 * i, core load(t, 72) + core shl(core load(t, 64) = 3 then 1 else 4, 32))
     asked(core load(t, 80), i + 1)
-  } else { asked(core load(t, 80), i) }
-  wake(t, i, now): t = 0 then { 0 } else {
+  } else asked(core load(t, 80), i)
+  wake(t, i, now): t = 0 then 0 else {
     k: core load(t, 64)
-    k = 2 and core load(t, 72) - 1 < now or k > 2 and core half(core g("fds") + 6, 8 * i) != 0 then { core store(t, 64, 0) } else { 0 }
-    k > 2 or k = 2 and core load(t, 64) = 2 then { core s("outside", 1) } else { 0 }
+    k = 2 and core load(t, 72) - 1 < now or k > 2 and core half(core g("fds") + 6, 8 * i) != 0 then core store(t, 64, 0) else 0
+    k > 2 or k = 2 and core load(t, 64) = 2 then core s("outside", 1) else 0
     wake(core load(t, 80), i + (k > 2), now)
   }
 
   -- the answer of a piece of work that was started. Anything else is its own answer
-  wait_for(v): is kind(v) != 21 then { v } else {
+  wait_for(v): is kind(v) != 21 then v else {
     p: hold put(v)
     settled(p)
   }
@@ -199,7 +199,7 @@ turn {
       settled(p)
     } else {
       core set_top(p)
-      core load(k, 8) = 1 then { core load(k, 16) } else { fails again(core load(k, 24), core load(k, 32)) }
+      core load(k, 8) = 1 then core load(k, 16) else fails again(core load(k, 24), core load(k, 32))
     }
   }
 
@@ -213,22 +213,22 @@ turn {
 ticks {
   go(x): {
     core c_usleep(10000)
-    core g("threads") != 0 and core load(core g("threads"), 80) != 0 then { core s("limit", 0) } else { 0 }
+    core g("threads") != 0 and core load(core g("threads"), 80) != 0 then core s("limit", 0) else 0
     go(x)
   }
 }
 
 -- Names that are worked out again for one request or one batch: {name, {.. as a name ..}, the one before, how many use it}
 fresh {
-  keep(f): f = 0 then { 0 } else { core store(f, 24, core load(f, 24) + 1) }
-  drop(f): f = 0 then { 0 } else {
+  keep(f): f = 0 then 0 else core store(f, 24, core load(f, 24) + 1)
+  drop(f): f = 0 then 0 else {
     core store(f, 24, core load(f, 24) - 1)
     core load(f, 24) = 0 then {
       before: core load(f, 16)
       core c_free(core load(f, 8))
       core c_free(f)
       drop(before)
-    } else { 0 }
+    } else 0
   }
   -- l is a name at the top
   add(l): {
@@ -242,9 +242,9 @@ fresh {
     core store(f, 24, 1)
     core store(core g("now"), 56, f)
   }
-  adds(list, i): i = core load(list, 8) then { 0 } else {
+  adds(list, i): i = core load(list, 8) then 0 else {
     l: tables get(core g("names"), words of(core load(core load(list, 16) + 16, 8 * i)))
-    l = 0 then { 0 } else { add(l) }
+    l = 0 then 0 else add(l)
     adds(list, i + 1)
   }
 }

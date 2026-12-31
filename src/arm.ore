@@ -38,7 +38,7 @@ arm {
   cmp_i(n Number, v Number): subs_i(31, n, v)
   -- 1 when the condition holds, or 0
   cset(d Number, c Number): 2594113504 + flipped(c) * 4096 + d
-  flipped(c Number): core mod(c, 2) = 0 then { c + 1 } else { c - 1 }
+  flipped(c Number): core mod(c, 2) = 0 then c + 1 else c - 1
   csel(d Number, n Number, m Number, c Number): 2592079872 + m * 65536 + c * 4096 + n * 32 + d
   conditions: {eq: 0, ne: 1, vs: 6, vc: 7, hi: 8, ls: 9, ge: 10, lt: 11, gt: 12, le: 13, hs: 2, lo: 3}
 
@@ -46,7 +46,7 @@ arm {
   str(t Number, n Number, at Number): 4177526784 + core div(at, 8) * 1024 + n * 32 + t
   ldur(t Number, n Number, at Number): 4164943872 + nine(at) * 4096 + n * 32 + t
   stur(t Number, n Number, at Number): 4160749568 + nine(at) * 4096 + n * 32 + t
-  nine(at Number): at < 0 then { at + 512 } else { at }
+  nine(at Number): at < 0 then at + 512 else at
   ldr_x(t Number, n Number, m Number): 4167067648 + m * 65536 + n * 32 + t
   str_x(t Number, n Number, m Number): 4162873344 + m * 65536 + n * 32 + t
   ldrb_x(t Number, n Number, m Number): 945842176 + m * 65536 + n * 32 + t

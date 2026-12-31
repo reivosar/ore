@@ -42,10 +42,10 @@ codes {
     }
   }
   higher(c Code, d Number, v Number, part Number, minus Bool): {
-    v = 0 then { c } else {
+    v = 0 then c else {
       p: core mod(v, 65536)
-      word: minus then { 65535 - p } else { p }
-      more: p = 0 then { c } else { c put(arm movk(d, word, part)) }
+      word: minus then 65535 - p else p
+      more: p = 0 then c else c put(arm movk(d, word, part))
       higher(more, d, core div(v, 65536), part + 1, minus)
     }
   }
@@ -66,7 +66,7 @@ natives {
   }
   -- the code of one operation, and of the blocks inside it
   op(name String, params Number, slots Number, body IR): all_of([{name: name, params: params, slots: slots, body: body, tasks: {}}], 0, [])
-  all_of(todo List, i Number, out List): i = todo size then { out } else {
+  all_of(todo List, i Number, out List): i = todo size then out else {
     f: todo _at i
     c: function(f)
     all_of(todo + c more, i + 1, out add {name: f name, code: c})
@@ -88,7 +88,7 @@ natives {
   false_: 2
   done_value: 10
 
-  ended(c Code, last Bool): last then { c jump("out") } else { c }
+  ended(c Code, last Bool): last then c jump("out") else c
   checked(c Code, trap String): c to(arm cbz(0), "c", trap)
 
   gen(b Body, r IR, c Code, depth Number, last Bool, trap String): {
@@ -129,20 +129,20 @@ natives {
   constant(c Code, d Number, r IR): {
     limit: 4611686018427 * 1000000 + 387904
     small: r d = 1 and r n < limit and r n >= 0 - limit
-    small then { imm(c, d, r n * 2 + 1) } else { c fetch(d, "n:" + r n text + "/" + r d text) }
+    small then imm(c, d, r n * 2 + 1) else c fetch(d, "n:" + r n text + "/" + r d text)
   }
   slot(b Body, i Number, c Code, trap String): {
     x: c put(arm ldr(0, 19, 8 * i))
-    core map_has(b tasks, i text) then { checked(x call("raw:turn.wait_for"), trap) } else { x }
+    core map_has(b tasks, i text) then checked(x call("raw:turn.wait_for"), trap) else x
   }
 
-  push_all(b Body, a List, i Number, c Code, depth Number, trap String): i = a size then { c } else {
+  push_all(b Body, a List, i Number, c Code, depth Number, trap String): i = a size then c else {
     push_all(b, a, i + 1, gen(b, a _at i, c, depth + i, false, trap) put(arm push(0, 20)), depth, trap)
   }
   -- a runtime operation with its values on the stack: x0 where they begin, x1 how many
   runtime(c Code, name String, n Number, trap String): {
     x: imm(c put(arm sub_i(0, 20, 8 * n)), 1, n) call(name)
-    checked(n = 0 then { x } else { x put(arm sub_i(20, 20, 8 * n)) }, trap)
+    checked(n = 0 then x else x put(arm sub_i(20, 20, 8 * n)), trap)
   }
   map(b Body, r IR, c Code, depth Number, trap String): {
     x: (lists numbers(0, r a size, [])) fold(c: c, i) {
@@ -161,31 +161,31 @@ natives {
     x: gen(b, a _at 1, c numbered, depth, false, trap) fetch(2, place) call("raw:stub.fits") to(arm cbnz(0), "c", "end" + l) put(arm push(6, 20))
     y: x fetch(0, "g:doors") call("raw:stub.global") puts([arm ldur(9, 20, 0 - 8), arm stur(0, 20, 0 - 8), arm push(9, 20)])
     z: push_all(b, a, 2, y, depth, trap)
-    checked(z call("op:doors.check"), trap) put(arm push(0, 20)) fetch(1, place) call(any_list then { "raw:finding.fits_list" } else { "raw:finding.fits" }) put(arm pop(0, 20)) mark("end" + l)
+    checked(z call("op:doors.check"), trap) put(arm push(0, 20)) fetch(1, place) call(any_list then "raw:finding.fits_list" else "raw:finding.fits") put(arm pop(0, 20)) mark("end" + l)
   }
-  call(b Body, r IR, c Code, depth Number, last Bool, trap String): r s = "doors.check" and r a size = 4 then { ended(fits(b, r, c, depth, trap), last) } else {
+  call(b Body, r IR, c Code, depth Number, last Bool, trap String): r s = "doors.check" and r a size = 4 then ended(fits(b, r, c, depth, trap), last) else {
     x: push_all(b, r a, 0, c, depth, trap)
-    last then { leave(x, r a size) jump("op:" + r s) } else { checked(x call("op:" + r s), trap) }
+    last then leave(x, r a size) jump("op:" + r s) else checked(x call("op:" + r s), trap)
   }
   -- the last thing an operation does takes its place, so the stack does not grow
   leave(c Code, n Number): {
-    moved: (lists numbers(0, n, [])) fold(x: n = 0 then { c } else { c put(arm sub_i(9, 20, 8 * n)) }, i) { x puts([arm next(10, 9), arm str(10, 19, 8 * i)]) }
+    moved: (lists numbers(0, n, [])) fold(x: n = 0 then c else c put(arm sub_i(9, 20, 8 * n)), i) { x puts([arm next(10, 9), arm str(10, 19, 8 * i)]) }
     moved puts([arm add_i(20, 19, 8 * n), arm ldr(19, 31, 16), arm ldp_up(29, 30, 32)])
   }
 
   signs: ["+", "-", "*", "/", "<", ">", "<=", ">=", "=", "!="]
   send(b Body, r IR, c Code, depth Number, last Bool, trap String): {
-    signs has r s and r a size = 2 then { sign(b, r, c, depth, last, trap) }
+    signs has r s and r a size = 2 then sign(b, r, c, depth, last, trap)
     else r s = "join" and r a size = 2 and r a _at 0 k = "send" and r a _at 0 s = "pieces" and r a _at 0 a size = 2 and b name != "op:texts.pieces_joined" then {
       call(b, irs of("call", "texts.pieces_joined", [irs of("global", "texts", [])] + r a _at 0 a + [r a _at 1]), c, depth, last, trap)
     }
     else r s = "counts" and r a size = 1 and r a _at 0 k = "send" and r a _at 0 s = "slices" and r a _at 0 a size = 2 and b name != "op:texts.slice_counts" then {
       call(b, irs of("call", "texts.slice_counts", [irs of("global", "texts", [])] + r a _at 0 a), c, depth, last, trap)
     }
-    else written_near(r) then { ended(checked(load(r, c, 0, "", false) call("raw:stub.a_near"), trap), last) }
+    else written_near(r) then ended(checked(load(r, c, 0, "", false) call("raw:stub.a_near"), trap), last)
     else r a size = 2 and core map_has(quick, r s) and r a _at 1 k != "done" then {
       l: c n text
-      x: sides(b, r, c numbered, depth, trap) call("raw:stub.quick_" + r s) to(arm cbnz(0), "c", last then { "out" } else { "end" + l }) puts([arm push(5, 20), arm push(6, 20)])
+      x: sides(b, r, c numbered, depth, trap) call("raw:stub.quick_" + r s) to(arm cbnz(0), "c", last then "out" else "end" + l) puts([arm push(5, 20), arm push(6, 20)])
       asked(b name, x, r s, 2, last, trap) mark("end" + l)
     }
     else {
@@ -196,7 +196,7 @@ natives {
     x: imm(c numbered fetch(0, "s:" + word), 1, n)
     -- every place that asks remembers who answered the last time
     y: x fetch(2, "c:" + name + "#" + c n text)
-    last then { y jump("raw:stub.tail_near") } else { checked(y call("raw:stub.near"), trap) }
+    last then y jump("raw:stub.tail_near") else checked(y call("raw:stub.near"), trap)
   }
   -- x1 and x0 hold the two sides
   sides(b Body, r IR, c Code, depth Number, trap String): {
@@ -221,7 +221,7 @@ natives {
     else: 1
   }
 
-  sign(b Body, r IR, c Code, depth Number, last Bool, trap String): fusing(r) then { ended(fused(b, r, c numbered, depth, trap), last) } else {
+  sign(b Body, r IR, c Code, depth Number, last Bool, trap String): fusing(r) then ended(fused(b, r, c numbered, depth, trap), last) else {
     w: r s
     l: c n text
     x: sides(b, r, c numbered, depth, trap) puts([arm band(2, 0, 1), arm tst1(2)]) to(arm b_if(0), "c", "slow" + l)
@@ -232,10 +232,10 @@ natives {
       "/": x puts([arm asrv_1(2, 0), arm asrv_1(3, 1), arm sdiv(4, 3, 2), arm msub(5, 4, 2, 3)]) to(arm cbz(2), "c", "slow" + l) to(arm cbnz(5), "c", "slow" + l) puts([arm add(4, 4, 4), arm add_i(0, 4, 1)])
       else: x puts([arm cmp(1, 0), arm movz(2, true_, 0), arm movz(3, false_, 0), arm csel(0, 2, 3, condition(w))])
     }
-    y: quick jump(last then { "out" } else { "end" + l }) mark("slow" + l)
-    z: core map_has(near_signs, w) then { y call("raw:stub." + core map_get(near_signs, w)) to(arm cbnz(0), "c", last then { "out" } else { "end" + l }) puts([arm push(5, 20), arm push(6, 20)]) }
-      else w = "=" or w = "!=" then { equal(b, y, w, l, last then { "out" } else { "end" + l }) }
-      else { y puts([arm push(1, 20), arm push(0, 20)]) }
+    y: quick jump(last then "out" else "end" + l) mark("slow" + l)
+    z: core map_has(near_signs, w) then y call("raw:stub." + core map_get(near_signs, w)) to(arm cbnz(0), "c", last then "out" else "end" + l) puts([arm push(5, 20), arm push(6, 20)])
+      else w = "=" or w = "!=" then equal(b, y, w, l, last then "out" else "end" + l)
+      else y puts([arm push(1, 20), arm push(0, 20)])
     asked(b name, z, w, 2, last, trap) mark("end" + l)
   }
 
@@ -247,7 +247,7 @@ natives {
     side: r a size = 2 and (sum_of(r a _at 0) or sum_of(r a _at 1))
     side and r d = 1 and (sums has r s or ["<", ">", "<=", ">="] has r s) and leaves(r) < 16 and open(r)
   }
-  leaves(r IR): sum_of(r) then { leaves(r a _at 0) + leaves(r a _at 1) } else { 1 }
+  leaves(r IR): sum_of(r) then leaves(r a _at 0) + leaves(r a _at 1) else 1
   -- 0.5 near
   written_near(r IR): r k = "send" and r s = "near" and r a size = 1 and r a _at 0 k = "num" and short(r a _at 0)
   short(r IR): r n < exact and r n > 0 - exact and r d < exact
@@ -259,11 +259,11 @@ natives {
     y: r a _at 1
     not (fixed(x) and fixed(y)) and useful(x) and useful(y)
   }
-  useful(r IR): sum_of(r) then { open(r) } else r k = "num" then { short(r) } else { not (["str", "true", "false", "done", "list", "map", "block", "new"] has r k) }
+  useful(r IR): sum_of(r) then open(r) else r k = "num" then short(r) else not (["str", "true", "false", "done", "list", "map", "block", "new"] has r k)
 
   -- the values are worked out first, from left to right. {ir, code, used}
   kept(b Body, r IR, c Code, used Number, depth Number, trap String): {
-    sum_of(r) then { kept_both(b, r, c, used, depth, trap) }
+    sum_of(r) then kept_both(b, r, c, used, depth, trap)
     else r k = "num" or written_near(r) or r k = "slot" and not core map_has(b tasks, r i text) then { {ir: r, code: c, used: used} }
     else { {ir: irs at("slot", "", b slots + depth + used, []), code: gen(b, r, c, depth + used, false, trap) put(arm push(0, 20)), used: used + 1} }
   }
@@ -278,22 +278,22 @@ natives {
     k = "slot" then {
       x: c numbered puts([arm ldr(9, 19, 8 * r i), arm tst1(9)])
       l: c n text
-      y: loose then { x to(arm b_if(0), "c", "thing" + l) puts([arm asrv_1(9, 9), arm scvtf(d, 9)]) jump("in" + l) mark("thing" + l) } else { x to(arm b_if(1), "c", slow) }
+      y: loose then x to(arm b_if(0), "c", "thing" + l) puts([arm asrv_1(9, 9), arm scvtf(d, 9)]) jump("in" + l) mark("thing" + l) else x to(arm b_if(1), "c", slow)
       z: y put(arm cmp_i(9, 16)) to(arm b_if(3), "c", slow) puts([arm ldr(10, 9, 0), arm cmp_i(10, 23)]) to(arm b_if(1), "c", slow) put(arm ldr_d(d, 9, 8))
-      loose then { z mark("in" + l) } else { z }
+      loose then z mark("in" + l) else z
     }
     else k = "num" then {
       x: imm(c, 9, r n) put(arm scvtf(d, 9))
-      r d = 1 then { x } else { imm(x, 9, r d) puts([arm scvtf(31, 9), arm fdiv(d, d, 31)]) }
+      r d = 1 then x else imm(x, 9, r d) puts([arm scvtf(31, 9), arm fdiv(d, d, 31)])
     }
-    else r a size = 1 then { load(r a _at 0, c, d, slow, loose) }
+    else r a size = 1 then load(r a _at 0, c, d, slow, loose)
     else {
       p: r a _at 0
       q: r a _at 1
       x: load(q, load(p, c, d, slow, twice(q)), d + 1, slow, twice(p))
       w: r s
-      w = "/" then { ending(x, d + 1, slow) to(arm cbz(9), "c", slow) put(arm fdiv(d, d, d + 1)) }
-      else { x put(w = "+" then { arm fadd(d, d, d + 1) } else w = "-" then { arm fsub(d, d, d + 1) } else { arm fmul(d, d, d + 1) }) }
+      w = "/" then ending(x, d + 1, slow) to(arm cbz(9), "c", slow) put(arm fdiv(d, d, d + 1))
+      else x put(w = "+" then arm fadd(d, d, d + 1) else w = "-" then arm fsub(d, d, d + 1) else arm fmul(d, d, d + 1))
     }
   }
   twice(r IR): r k = "send"
@@ -307,16 +307,16 @@ natives {
     back: arm add_i(20, 19, 8 * (b slots + depth))
     x: sums has r s then {
       load(v ir, v code, 0, slow, false) call("raw:stub.placed") to(arm cbz(0), "c", slow)
-    } else { compared(v ir, v code, slow) puts([arm movz(2, true_, 0), arm movz(3, false_, 0), arm csel(0, 2, 3, condition(r s))]) }
+    } else compared(v ir, v code, slow) puts([arm movz(2, true_, 0), arm movz(3, false_, 0), arm csel(0, 2, 3, condition(r s))])
     z: gen(b, v ir, x jump("whole" + l) mark(slow), depth + v used, false, trap) mark("whole" + l)
-    v used = 0 then { z } else { z put(back) }
+    v used = 0 then z else z put(back)
   }
   compared(r IR, c Code, slow String): {
     p: r a _at 0
     q: r a _at 1
     x: load(q, load(p, c, 0, slow, twice(q)), 1, slow, twice(p))
-    y: twice(p) then { ending(x, 0, slow) } else { x }
-    (twice(q) then { ending(y, 1, slow) } else { y }) put(arm fcmp(0, 1))
+    y: twice(p) then ending(x, 0, slow) else x
+    (twice(q) then ending(y, 1, slow) else y) put(arm fcmp(0, 1))
   }
 
   -- words that are answered at once for lists and small numbers
@@ -326,7 +326,7 @@ natives {
   -- The commonest cases of = without looking for an operation. This place remembers a type that has no = of its own
   equal(b Body, c Code, w String, l String, end String): {
     x: c fetch(2, "c:" + b name + "#=" + l) call("raw:stub.equal") to(arm cbz(0), "c", "unsure" + l)
-    y: w = "=" then { x } else { x puts([arm movz(9, 4, 0), arm eor(0, 0, 9)]) }
+    y: w = "=" then x else x puts([arm movz(9, 4, 0), arm eor(0, 0, 9)])
     y jump(end) mark("unsure" + l) puts([arm push(5, 20), arm push(6, 20)])
   }
   -- goes on when the condition is true, and to the mark when it is false
@@ -343,19 +343,19 @@ natives {
       else: {
         k = "send" and fusing(r) then {
           v: kept_both(b, r, c numbered, 0, depth, trap)
-          back: v used = 0 then { [] } else { [arm add_i(20, 19, 8 * (b slots + depth))] }
+          back: v used = 0 then [] else [arm add_i(20, 19, 8 * (b slots + depth))]
           x: compared(v ir, v code, "apart" + l) puts(back) to(arm b_if(arm flipped(condition(r s))), "c", no) jump("end" + l) mark("apart" + l)
           decide(gen(b, v ir, x, depth + v used, false, trap) puts(back), no, trap) mark("end" + l)
         }
         else k = "send" and ["<", ">", "<=", ">=", "=", "!="] has r s then {
           x: sides(b, r, c numbered, depth, trap) puts([arm band(2, 0, 1), arm tst1(2)]) to(arm b_if(0), "c", "slow" + l)
           y: x put(arm cmp(1, 0)) to(arm b_if(arm flipped(condition(r s))), "c", no) jump("end" + l) mark("slow" + l)
-          z: core map_has(near_signs, r s) then { y call("raw:stub." + core map_get(near_signs, r s)) to(arm cbnz(0), "c", "sure" + l) puts([arm push(5, 20), arm push(6, 20)]) }
-            else r s = "=" or r s = "!=" then { equal(b, y, r s, l, "sure" + l) }
-            else { y puts([arm push(1, 20), arm push(0, 20)]) }
+          z: core map_has(near_signs, r s) then y call("raw:stub." + core map_get(near_signs, r s)) to(arm cbnz(0), "c", "sure" + l) puts([arm push(5, 20), arm push(6, 20)])
+            else r s = "=" or r s = "!=" then equal(b, y, r s, l, "sure" + l)
+            else y puts([arm push(1, 20), arm push(0, 20)])
           decide(asked(b name, z, r s, 2, false, trap) mark("sure" + l), no, trap) mark("end" + l)
         }
-        else { decide(gen(b, r, c, depth, false, trap), no, trap) }
+        else decide(gen(b, r, c, depth, false, trap), no, trap)
       }
     }
   }
@@ -367,13 +367,13 @@ natives {
     l: c n text
     x: test(b, r a _at 0, c numbered, depth, "else" + l, trap)
     y: gen(b, r a _at 1, x, depth, last, trap)
-    z: (last then { y } else { y jump("end" + l) }) mark("else" + l)
-    (r a size = 3 then { gen(b, r a _at 2, z, depth, last, trap) } else { ended(z put(arm movz(0, done_value, 0)), last) }) mark("end" + l)
+    z: (last then y else y jump("end" + l)) mark("else" + l)
+    (r a size = 3 then gen(b, r a _at 2, z, depth, last, trap) else ended(z put(arm movz(0, done_value, 0)), last)) mark("end" + l)
   }
   -- and, or as a value. Things that are not true or false, such as conditions for SQL, are asked themselves
   both(b Body, r IR, c Code, depth Number, last Bool, trap String): {
     l: c n text
-    stop: r k = "and" then { false_ } else { true_ }
+    stop: r k = "and" then false_ else true_
     x: gen(b, r a _at 0, c numbered, depth, false, trap) put(arm cmp_i(0, stop)) to(arm b_if(0), "c", "end" + l) put(arm push(0, 20))
     y: gen(b, r a _at 1, x, depth + 1, false, trap) put(arm push(0, 20)) fetch(2, "s:" + r k)
     ended(runtime(y, "raw:fails.both", 2, trap) mark("end" + l), last)
@@ -381,19 +381,19 @@ natives {
 
   steps(b Body, a List, i Number, c Code, depth Number, last Bool, trap String): {
     r: a _at i
-    i = a size - 1 then { gen(b, r, c, depth, last, trap) }
+    i = a size - 1 then gen(b, r, c, depth, last, trap)
     else r k = "let" then {
       x: gen(b, r a _at 0, c, depth, false, trap) put(arm str(0, 19, 8 * r i))
       waits: r a _at 0 k = "task"
-      next: waits then { Body(name: b name, slots: b slots, tasks: core map_put(b tasks, r i text, true)) } else core map_has(b tasks, r i text) then { Body(name: b name, slots: b slots, tasks: b tasks without(r i text)) } else { b }
+      next: waits then Body(name: b name, slots: b slots, tasks: core map_put(b tasks, r i text, true)) else core map_has(b tasks, r i text) then Body(name: b name, slots: b slots, tasks: b tasks without(r i text)) else b
       steps(next, a, i + 1, x, depth, last, trap)
     }
-    else { steps(b, a, i + 1, gen(b, r, c, depth, false, trap), depth, last, trap) }
+    else steps(b, a, i + 1, gen(b, r, c, depth, false, trap), depth, last, trap)
   }
 
   catch(b Body, r IR, c Code, depth Number, last Bool, trap String): {
     l: c n text
-    x: gen(b, r a _at 0, c numbered, depth, false, "caught" + l) jump(last then { "out" } else { "end" + l }) mark("caught" + l)
+    x: gen(b, r a _at 0, c numbered, depth, false, "caught" + l) jump(last then "out" else "end" + l) mark("caught" + l)
     y: x put(arm add_i(20, 19, 8 * (b slots + depth))) call("raw:fails.caught") put(arm str(0, 19, 8 * r i))
     gen(b, r a _at 1, y, depth, last, trap) mark("end" + l)
   }
@@ -403,7 +403,7 @@ natives {
     list_part: "stub.list_part", list_join: "stub.list_join", list_reverse: "stub.list_reverse", many: "many.go", many_worth: "many.worth", receive: "nets.receive", transmit: "nets.transmit", close: "nets.close", fetch: "nets.fetch"
   }
   prim(b Body, r IR, c Code, depth Number, last Bool, trap String): {
-    near has r s then { ended(small_prim(b, r, c, depth, trap), last) } else { far_prim(b, r, c, depth, last, trap) }
+    near has r s then ended(small_prim(b, r, c, depth, trap), last) else far_prim(b, r, c, depth, last, trap)
   }
   near: ["list_size", "list_at", "text_size", "text_byte", "list_add"]
   -- the smallest work is done in place. Anything unusual goes the long way
@@ -415,15 +415,15 @@ natives {
     l: c n text
     one: r a size = 1
     list: r s starts "list"
-    from: one then { gen(b, r a _at 0, c numbered, depth, false, trap) put(arm mov(1, 0)) } else { sides(b, r, c numbered, depth, trap) put(arm tst1(0)) to(arm b_if(0), "c", "slow" + l) }
+    from: one then gen(b, r a _at 0, c numbered, depth, false, trap) put(arm mov(1, 0)) else sides(b, r, c numbered, depth, trap) put(arm tst1(0)) to(arm b_if(0), "c", "slow" + l)
     a: from put(arm tst1(1)) to(arm b_if(1), "c", "slow" + l) put(arm cmp_i(1, 16)) to(arm b_if(3), "c", "slow" + l) put(arm ldr(2, 1, 0))
-    d: (list then { a put(arm cmp_i(2, 5)) } else { a puts([arm low_byte(3, 2), arm cmp_i(3, 3)]) }) to(arm b_if(1), "c", "slow" + l) put(list then { arm ldr(3, 1, 8) } else { arm over_byte(3, 2) })
-    e: one then { d puts([arm add(0, 3, 3), arm add_i(0, 0, 1)]) } else {
+    d: (list then a put(arm cmp_i(2, 5)) else a puts([arm low_byte(3, 2), arm cmp_i(3, 3)])) to(arm b_if(1), "c", "slow" + l) put(list then arm ldr(3, 1, 8) else arm over_byte(3, 2))
+    e: one then d puts([arm add(0, 3, 3), arm add_i(0, 0, 1)]) else {
       f: d puts([arm asrv_1(4, 0), arm cmp(4, 3)]) to(arm b_if(2), "c", "slow" + l)
-      list then { f puts([arm ldr(1, 1, 16), arm add_i(1, 1, 16), arm ldr_at(0, 1, 4)]) } else { f puts([arm add_i(1, 1, 8), arm ldrb_x(0, 1, 4), arm add(0, 0, 0), arm add_i(0, 0, 1)]) }
+      list then f puts([arm ldr(1, 1, 16), arm add_i(1, 1, 16), arm ldr_at(0, 1, 4)]) else f puts([arm add_i(1, 1, 8), arm ldrb_x(0, 1, 4), arm add(0, 0, 0), arm add_i(0, 0, 1)])
     }
     g: e jump("end" + l) mark("slow" + l) put(arm push(1, 20))
-    runtime(one then { g } else { g put(arm push(0, 20)) }, "raw:prims." + r s, r a size, trap) mark("end" + l)
+    runtime(one then g else g put(arm push(0, 20)), "raw:prims." + r s, r a size, trap) mark("end" + l)
   }
   -- What nobody else can see. Anything besides these is only for the first thread (see rt/many.ore)
   quiet: [
@@ -432,20 +432,20 @@ natives {
   ]
   far_prim(b Body, r IR, c Code, depth Number, last Bool, trap String): {
     given: push_all(b, r a, 0, c, depth, trap)
-    x: quiet has r s or quiet any(q) { q ends "_" and r s starts q } then { given } else { given call("raw:stub.alone") }
+    x: quiet has r s or quiet any(q) { q ends "_" and r s starts q } then given else given call("raw:stub.alone")
     r s = "run" then {
       y: imm(x, 1, r a size - 1)
-      last then { y jump("raw:stub.tail_block") } else { checked(y call("raw:stub.block"), trap) put(arm sub_i(20, 20, 8)) }
-    } else { ended(runtime(x, "raw:" + (core map_has(elsewhere, r s) then { core map_get(elsewhere, r s) } else { "prims." + r s }), r a size, trap), last) }
+      last then y jump("raw:stub.tail_block") else checked(y call("raw:stub.block"), trap) put(arm sub_i(20, 20, 8))
+    } else ended(runtime(x, "raw:" + (core map_has(elsewhere, r s) then core map_get(elsewhere, r s) else "prims." + r s), r a size, trap), last)
   }
 
   item(b Body, r IR, c Code, depth Number, last Bool, trap String): {
     here: c put(arm ldr(0, 19, 8 * r i))
-    r a size = 0 then { asked(b name, here put(arm push(0, 20)), r s, 1, last, trap) } else {
+    r a size = 0 then asked(b name, here put(arm push(0, 20)), r s, 1, last, trap) else {
       l: c n text
       x: here numbered fetch(1, "s:" + r s) fetch(2, "c:" + b name + "#?" + l) call("raw:stub.knows") to(arm cbz(0), "c", "other" + l) puts([arm ldr(0, 19, 8 * r i), arm push(0, 20)])
       y: asked(b name, x, r s, 1, last, trap)
-      gen(b, r a _at 0, (last then { y } else { y jump("end" + l) }) mark("other" + l), depth, last, trap) mark("end" + l)
+      gen(b, r a _at 0, (last then y else y jump("end" + l)) mark("other" + l), depth, last, trap) mark("end" + l)
     }
   }
 
@@ -454,7 +454,7 @@ natives {
     name: b name + "#" + c n text
     caps: core div(r l size, 2)
     x: (lists numbers(0, caps, [])) fold(x: c numbered, i) { x puts([arm ldr(0, 19, 8 * r l _at(2 * i)), arm push(0, 20)]) }
-    tasks: (lists numbers(0, caps, [])) fold(m: {}, i) { core map_has(b tasks, r l _at(2 * i) text) then { core map_put(m, r l _at(2 * i + 1) text, true) } else { m } }
+    tasks: (lists numbers(0, caps, [])) fold(m: {}, i) { core map_has(b tasks, r l _at(2 * i) text) then core map_put(m, r l _at(2 * i + 1) text, true) else m }
     y: x with_more({name: name, params: r i + caps, slots: r n, body: r a _at 0, tasks: tasks}) address(2, name)
     runtime(imm(y, 3, r i), "raw:make.block", caps, trap)
   }
@@ -480,35 +480,36 @@ Raw {
     params: n kids _at 0 kids
     names: params fold(m: {}, q) { core map_put(m, q text, core map_size(m)) }
     named: params size + count(n kids _at 1)
-    room: named < 31 and asks(n kids _at 1) then { 31 } else { named }
-    named > 31 then { bad(n, "too many names") } else {
+    room: named < 31 and asks(n kids _at 1) then 31 else named
+    named > 31 then bad(n, "too many names") else {
       start: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29)])
-      framed: room = 0 then { start } else { start put(arm sub_i(31, 31, 16 * core div(room + 1, 2))) }
+      framed: room = 0 then start else start put(arm sub_i(31, 31, 16 * core div(room + 1, 2)))
       kept: (lists numbers(0, params size, [])) fold(c: framed, i) { c put(arm stur(i, 29, 0 - 8 * (i + 1))) }
       gen(n kids _at 1, names, params size, kept mark("top"), n text, params size, true) mark("out") puts([arm to_sp(29), arm ldp_up(29, 30, 16), arm ret])
     }
   }
   -- An operation that is small enough is written out where it is asked: the values get places of their own
   small_op(n Node): {
-    name: n kind = "own" or n kind = "word" and core map_has(ops, n text) then { object + "." + n text } else n kind = "send" and n kids _at 0 kind = "word" and not known signs has n text then { n kids _at 0 text + "." + n text } else { "" }
-    name = "" or not core map_has(others, name) then { done } else {
+    name: n kind = "own" or n kind = "word" and core map_has(ops, n text) then object + "." + n text else n kind = "send" and n kids _at 0 kind = "word" and not known signs has n text then n kids _at 0 text + "." + n text else ""
+    name = "" or not core map_has(others, name) then done else {
       f: core map_get(others, name)
       body: f node kids _at 1
-      weight(body) > 26 or itself(body, f node text) then { done } else { f }
+      weight(body) > 26 or itself(body, f node text) then done else f
     }
   }
-  weight(n Node): n kids fold(k: 1, x) { k + weight(x) }
+  -- { } around one value weighs the same as the value without it
+  weight(n Node): n kids fold(k: 1, x) { k + weight(x) + (n kind = "then" and x kind != "steps" and x kind != "then" then 1 else 0) } - (n kind = "then" then 1 else 0)
   itself(n Node, w String): (n kind = "own" or n kind = "word") and n text = w or n kids any(k) { itself(k, w) }
   asks(n Node): n kind = "own" or n kind = "send" and not known signs has n text or n kind = "word" and core map_has(ops, n text) or n kids any(k) { asks k }
-  given_to(n Node): n kind = "send" then { lists part(n kids, 1, n kids size) } else { n kids }
+  given_to(n Node): n kind = "send" then lists part(n kids, 1, n kids size) else n kids
   -- {raw, body, names, free, code}, or done when it has to be asked
   opened(n Node, names Map, free Number, c Code): {
-    f: n kind = "word" and core map_has(names, n text) then { done } else { small_op(n) }
-    f = done then { done } else {
+    f: n kind = "word" and core map_has(names, n text) then done else small_op(n)
+    f = done then done else {
       params: f node kids _at 0 kids
       a: given_to(n)
       room: free + params size + count(f node kids _at 1)
-      room > 31 or params size != a size then { done } else {
+      room > 31 or params size != a size then done else {
         s: (lists numbers(0, a size, [])) fold(s: {names: {}, free: free, code: c}, i) {
           x: a _at i
           name: params _at i text
@@ -521,7 +522,7 @@ Raw {
       }
     }
   }
-  count(n Node): n kids fold(k: n kind = "named" then { 1 } else { 0 }, x) { k + count(x) }
+  count(n Node): n kids fold(k: n kind = "named" then 1 else 0, x) { k + count(x) }
 
   -- the answer goes to x0. free is the next place for a name
   gen(n Node, names Map, free Number, c Code, me String, arity Number, last Bool): {
@@ -531,14 +532,14 @@ Raw {
       "str": c fetch(0, "s:" + n text) put(arm add_i(0, 0, 8))
       "word": {
         o: opened(n, names, free, c)
-        o = done then { word(n, names, c) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+        o = done then word(n, names, c) else o raw gen(o body, o names, o free, o code, "", 0, false)
       }
       "steps": steps(n kids, 0, names, free, c, me, arity, last)
       "then": {
         l: c n text
         x: test(n kids _at 0, names, free, c numbered, "else" + l)
         y: gen(n kids _at 1, names, free, x, me, arity, last) jump("end" + l) mark("else" + l)
-        z: n kids size = 3 then { gen(n kids _at 2, names, free, y, me, arity, last) } else { y put(arm movz(0, 0, 0)) }
+        z: n kids size = 3 then gen(n kids _at 2, names, free, y, me, arity, last) else y put(arm movz(0, 0, 0))
         z mark("end" + l)
       }
       "and", "or", "not": truth(n, names, free, c)
@@ -549,50 +550,50 @@ Raw {
           (lists numbers(0, arity, [])) fold(y: x, i) { popped(y, 9) put(arm stur(9, 29, 0 - 8 * (arity - i))) } jump("top")
         } else {
           o: opened(n, names, free, c)
-          o = done then { into(n kids, names, free, c) call("raw:" + object + "." + n text) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+          o = done then into(n kids, names, free, c) call("raw:" + object + "." + n text) else o raw gen(o body, o names, o free, o code, "", 0, false)
         }
       }
       else: {
-        k = "send" and known signs has n text and n kids size = 2 then { sign(n, names, free, c) }
+        k = "send" and known signs has n text and n kids size = 2 then sign(n, names, free, c)
         else k = "send" and n kids _at 0 kind = "word" then {
           o: opened(n, names, free, c)
-          o = done then { into(lists part(n kids, 1, n kids size), names, free, c) call("raw:" + n kids _at 0 text + "." + n text) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+          o = done then into(lists part(n kids, 1, n kids size), names, free, c) call("raw:" + n kids _at 0 text + "." + n text) else o raw gen(o body, o names, o free, o code, "", 0, false)
         }
-        else k = "prim" then { prim(n, names, free, c) }
-        else { bad(n, k + " cannot be used in the runtime") }
+        else k = "prim" then prim(n, names, free, c)
+        else bad(n, k + " cannot be used in the runtime")
       }
     }
   }
   word(n Node, names Map, c Code): {
     w: n text
-    core map_has(names, w) then { c put(arm ldur(0, 29, 0 - 8 * (core map_get(names, w) + 1))) }
+    core map_has(names, w) then c put(arm ldur(0, 29, 0 - 8 * (core map_get(names, w) + 1)))
     else w when {
       "true": c put(arm movz(0, 1, 0))
       "false", "done": c put(arm movz(0, 0, 0))
       else: {
-        core map_has(ops, w) then { c call("raw:" + object + "." + w) }
-        else { bad(n, w + " is not known here") }
+        core map_has(ops, w) then c call("raw:" + object + "." + w)
+        else bad(n, w + " is not known here")
       }
     }
   }
   steps(kids List, i Number, names Map, free Number, c Code, me String, arity Number, last Bool): {
-    i = kids size then { c } else {
+    i = kids size then c else {
       k: kids _at i
-      k kind = "named" then { steps(kids, i + 1, core map_put(names, k text, free), free + 1, gen(k kids _at 0, names, free, c, me, arity, false) put(arm stur(0, 29, 0 - 8 * (free + 1))), me, arity, last) }
-      else { steps(kids, i + 1, names, free, gen(k, names, free, c, me, arity, last and i = kids size - 1), me, arity, last) }
+      k kind = "named" then steps(kids, i + 1, core map_put(names, k text, free), free + 1, gen(k kids _at 0, names, free, c, me, arity, false) put(arm stur(0, 29, 0 - 8 * (free + 1))), me, arity, last)
+      else steps(kids, i + 1, names, free, gen(k, names, free, c, me, arity, last and i = kids size - 1), me, arity, last)
     }
   }
   simple(n Node, names Map): n kind = "num" or n kind = "word" and core map_has(names, n text)
-  load(n Node, names Map, c Code, d Number): n kind = "num" then { codes number(c, d, n n) } else { c put(arm ldur(d, 29, 0 - 8 * (core map_get(names, n text) + 1))) }
-  pushed(a List, i Number, names Map, free Number, c Code): i = a size then { c } else {
+  load(n Node, names Map, c Code, d Number): n kind = "num" then codes number(c, d, n n) else c put(arm ldur(d, 29, 0 - 8 * (core map_get(names, n text) + 1)))
+  pushed(a List, i Number, names Map, free Number, c Code): i = a size then c else {
     pushed(a, i + 1, names, free, gen(a _at i, names, free, c, "", 0, false) puts([arm sub_i(31, 31, 16), arm str(0, 31, 0)]))
   }
   popped(c Code, d Number): c puts([arm ldr(d, 31, 0), arm add_i(31, 31, 16)])
   -- the values of a call go to x0, x1, x2 ...
   into(a List, names Map, free Number, c Code): {
-    a size > 8 then { bad(a _at 0, "too many values") }
-    else a all(x) { simple(x, names) } then { (lists numbers(0, a size, [])) fold(y: c, i) { load(a _at i, names, y, i) } }
-    else a size = 1 then { gen(a _at 0, names, free, c, "", 0, false) }
+    a size > 8 then bad(a _at 0, "too many values")
+    else a all(x) { simple(x, names) } then (lists numbers(0, a size, [])) fold(y: c, i) { load(a _at i, names, y, i) }
+    else a size = 1 then gen(a _at 0, names, free, c, "", 0, false)
     else a size > 1 and (lists part(a, 1, a size) all(x) { simple(x, names) }) then {
       x: gen(a _at 0, names, free, c, "", 0, false)
       (lists numbers(1, a size, [])) fold(y: x, i) { load(a _at i, names, y, i) }
@@ -627,10 +628,10 @@ Raw {
       "or": test(n kids _at 1, names, free, test(n kids _at 0, names, free, c numbered, "or" + l) jump("yes" + l) mark("or" + l), no) mark("yes" + l)
       "not": test(n kids _at 0, names, free, c numbered, "yes" + l) jump(no) mark("yes" + l)
       else: {
-        k = "send" and ["<", ">", "<=", ">=", "=", "!="] has n text then { pair(n, names, free, c) put(arm cmp(0, 1)) to(arm b_if(arm flipped(natives condition(n text))), "c", no) }
+        k = "send" and ["<", ">", "<=", ">=", "=", "!="] has n text then pair(n, names, free, c) put(arm cmp(0, 1)) to(arm b_if(arm flipped(natives condition(n text))), "c", no)
         else {
-          o: k = "own" or k = "send" or k = "word" then { opened(n, names, free, c) } else { done }
-          o = done then { gen(n, names, free, c, "", 0, false) to(arm cbz(0), "c", no) } else { o raw test(o body, o names, o free, o code, no) }
+          o: k = "own" or k = "send" or k = "word" then opened(n, names, free, c) else done
+          o = done then gen(n, names, free, c, "", 0, false) to(arm cbz(0), "c", no) else o raw test(o body, o names, o free, o code, no)
         }
       }
     }
@@ -641,12 +642,12 @@ Raw {
     a: n kids
     -- the clock's own thread has no x21
     w when {
-      "g": object = "ticks" then { c to(arm adrp(9), "world", a _at 0 text) put(arm ldr(0, 9, 0)) } else { c to(arm ldr(0, 21, 0), "world_near", a _at 0 text) }
+      "g": object = "ticks" then c to(arm adrp(9), "world", a _at 0 text) put(arm ldr(0, 9, 0)) else c to(arm ldr(0, 21, 0), "world_near", a _at 0 text)
       "s": {
         x: gen(a _at 1, names, free, c, "", 0, false)
-        object = "ticks" then { x to(arm adrp(9), "world", a _at 0 text) put(arm str(0, 9, 0)) } else { x to(arm str(0, 21, 0), "world_near", a _at 0 text) }
+        object = "ticks" then x to(arm adrp(9), "world", a _at 0 text) put(arm str(0, 9, 0)) else x to(arm str(0, 21, 0), "world_near", a _at 0 text)
       }
-      "world": c to(arm add_i(0, 21, 0), "world_here", a size = 0 then { "limit" } else { a _at 0 text })
+      "world": c to(arm add_i(0, 21, 0), "world_here", a size = 0 then "limit" else a _at 0 text)
       "world_size": c to(arm movz(0, 0, 0), "world_size", "")
       "tried": c call("raw:stub.tried")
       "leap": c call("raw:stub.leap")
@@ -660,18 +661,18 @@ Raw {
       "set_top": gen(a _at 0, names, free, c, "", 0, false) put(arm mov(20, 0))
       "invoke": gen(a _at 0, names, free, c, "", 0, false) put(arm blr(0))
       else: {
-        w starts "limb_" then { into(a, names, free, c) call("raw:limbs." + w _cut(5, w _size)) }
-        else w = "switch" then { into(a, names, free, c) call("raw:stub.switch") }
-        else w starts "c_" then { into(a, names, free, c) fetch(16, "x:" + w _cut(2, w _size)) put(arm blr(16)) }
-        else w starts "d_" then { into(a, names, free, c) fetch(16, "x:" + w _cut(2, w _size)) puts([arm blr(16), arm fmov_from(0)]) }
-        else w starts "m_" then { into(a, names, free, c) puts([arm fmov_in(0, 0), arm fmov_in(1, 1)]) fetch(16, "x:" + w _cut(2, w _size)) puts([arm blr(16), arm fmov_from(0)]) }
+        w starts "limb_" then into(a, names, free, c) call("raw:limbs." + w _cut(5, w _size))
+        else w = "switch" then into(a, names, free, c) call("raw:stub.switch")
+        else w starts "c_" then into(a, names, free, c) fetch(16, "x:" + w _cut(2, w _size)) put(arm blr(16))
+        else w starts "d_" then into(a, names, free, c) fetch(16, "x:" + w _cut(2, w _size)) puts([arm blr(16), arm fmov_from(0)])
+        else w starts "m_" then into(a, names, free, c) puts([arm fmov_in(0, 0), arm fmov_in(1, 1)]) fetch(16, "x:" + w _cut(2, w _size)) puts([arm blr(16), arm fmov_from(0)])
         else w starts "f_" then {
           -- the first value is a decimal, and goes to its own register
           x: into(lists part(a, 1, a size) add a _at 0, names, free, c)
           x put(arm fmov_to(a size - 1)) fetch(16, "x:" + w _cut(2, w _size)) put(arm blr(16))
         }
-        else w starts "v" and w _byte 2 = 95 then { variadic(n, w _byte 1 - 48, w _cut(3, w _size), names, free, c) }
-        else { machine(n, names, free, into(a, names, free, c)) }
+        else w starts "v" and w _byte 2 = 95 then variadic(n, w _byte 1 - 48, w _cut(3, w _size), names, free, c)
+        else machine(n, names, free, into(a, names, free, c))
       }
     }
   }
@@ -731,7 +732,7 @@ Raw {
           }
           c puts([arm fmov_in(0, 0), arm fmov_in(1, 1), i, arm fmov_from(0)])
         }
-        else { bad(n, "core has no " + w) }
+        else bad(n, "core has no " + w)
       }
     }
   }
@@ -901,7 +902,7 @@ stubs {
   quick_divide(rest Bool): {
     a: codes empty puts([arm mov(5, 1), arm mov(6, 0), arm band(9, 0, 1), arm tst1(9)]) to(arm b_if(0), "c", "no") puts([arm asrv_1(1, 1), arm asrv_1(2, 0)]) to(arm cbz(2), "c", "no") puts([arm sdiv(3, 1, 2), arm msub(4, 3, 2, 1)]) to(arm cbz(4), "c", "even")
     b: a puts([arm eor(9, 4, 2), arm cmp_i(9, 0)]) to(arm b_if(10), "c", "even") puts([arm add(4, 4, 2), arm sub_i(3, 3, 1)]) mark("even")
-    (rest then { b puts([arm add(0, 4, 4)]) } else { b puts([arm add(0, 3, 3)]) }) puts([arm add_i(0, 0, 1), arm ret]) mark("no") puts([arm movz(0, 0, 0), arm ret])
+    (rest then b puts([arm add(0, 4, 4)]) else b puts([arm add(0, 3, 3)])) puts([arm add_i(0, 0, 1), arm ret]) mark("no") puts([arm movz(0, 0, 0), arm ret])
   }
   -- x2 words from x1 to x0, moved by x3 bits up. What falls out is the answer
   left: codes empty puts([arm movz(4, 0, 0), arm movz(9, 64, 0), arm sub(9, 9, 3)]) mark("go") to(arm cbz(2), "c", "end") puts([arm next(5, 1), arm lslv(6, 5, 3), arm orr(6, 6, 4), arm push(6, 0), arm lsrv(4, 5, 9), arm sub_i(2, 2, 1)]) jump("go") mark("end") puts([arm mov(0, 4), arm ret])
@@ -919,12 +920,12 @@ stubs {
     a: codes empty puts([arm mov(5, 1), arm mov(6, 0), arm band(9, 0, 1), arm tst1(9)]) to(arm b_if(1), "c", "no")
     b: bits_in(bits_in(a, 5, 1), 6, 2)
     w = "<" or w = ">" then {
-      n: b puts([w = "<" then { arm fcmp(1, 2) } else { arm fcmp(2, 1) }, arm movz(2, 6, 0), arm movz(3, 2, 0), arm csel(0, 2, 3, 4), arm ret]) mark("no") put(arm tst1(5)) to(arm b_if(0), "c", "left") put(arm tst1(6)) to(arm b_if(1), "c", "none")
+      n: b puts([w = "<" then arm fcmp(1, 2) else arm fcmp(2, 1), arm movz(2, 6, 0), arm movz(3, 2, 0), arm csel(0, 2, 3, 4), arm ret]) mark("no") put(arm tst1(5)) to(arm b_if(0), "c", "left") put(arm tst1(6)) to(arm b_if(1), "c", "none")
       -- a small whole number beside a fraction
       r: beside(n, 6, 5, 8, 7) jump("both") mark("left") put(arm tst1(6)) to(arm b_if(0), "c", "none")
-      beside(r, 5, 6, 7, 8) mark("both") puts([arm cmp(7, 8), arm movz(2, 6, 0), arm movz(3, 2, 0), arm csel(0, 2, 3, w = "<" then { 11 } else { 12 }), arm ret]) mark("none") puts([arm movz(0, 0, 0), arm ret])
+      beside(r, 5, 6, 7, 8) mark("both") puts([arm cmp(7, 8), arm movz(2, 6, 0), arm movz(3, 2, 0), arm csel(0, 2, 3, w = "<" then 11 else 12), arm ret]) mark("none") puts([arm movz(0, 0, 0), arm ret])
     } else {
-      c: w = "/" then { b put(arm fmov_from(9) + 2 * 32) put(arm add(9, 9, 9)) to(arm cbz(9), "c", "no") } else { b }
+      c: w = "/" then b put(arm fmov_from(9) + 2 * 32) put(arm add(9, 9, 9)) to(arm cbz(9), "c", "no") else b
       d: c put(w when {
         "+": arm fadd(0, 1, 2)
         "-": arm fsub(0, 1, 2)

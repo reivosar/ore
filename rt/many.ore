@@ -10,17 +10,17 @@ many {
   -- how much of memory a heap may spread over. What is not touched costs nothing
   least: 4294967296
   -- how many work beside each other. They are called the first time that they are needed
-  crew: core g("crew") > 0 then { core g("crew") } else {
+  crew: core g("crew") > 0 then core g("crew") else {
     n: core int(core c_sysconf(58))
-    k: n > 64 then { 64 } else n < 1 then { 1 } else { n }
+    k: n > 64 then 64 else n < 1 then 1 else n
     core s("job", core c_calloc(1, 128))
     core s("over", core c_dispatch_semaphore_create(0))
     core s("workers", core c_calloc(k, 8))
-    k > 1 then { hire(k, 0) } else { 0 }
+    k > 1 then hire(k, 0) else 0
     core s("crew", k)
     k
   }
-  hire(k, i): i = k then { 0 } else {
+  hire(k, i): i = k then 0 else {
     w: core c_calloc(1, core world_size() + 64)
     core c_memcpy(w, core world(), core world_size())
     core store(core g("workers"), 8 * i, w)
@@ -77,16 +77,16 @@ many {
     core store(now, 56, core load(j, 64))
     take(j)
     -- what is not needed any more would have to be copied too
-    core g("free") - core g("begin") > 805306368 then { heap collect(0) } else { 0 }
+    core g("free") - core g("begin") > 805306368 then heap collect(0) else 0
     core store(now, 24, core top())
     core set_top(core load(now, 8))
-    core added_at(j + 24, 0 - 1) = 1 then { core c_dispatch_semaphore_signal(core g("over")) } else { 0 }
+    core added_at(j + 24, 0 - 1) = 1 then core c_dispatch_semaphore_signal(core g("over")) else 0
     work(x)
   }
   -- the answers stay on the stack: the place, and what came out
   take(j): {
     i: core added_at(j, 1)
-    core load(j, 16) != 0 or i >= core load(j, 8) or core top() + 1048576 > core g("limit") then { 0 } else {
+    core load(j, 16) != 0 or i >= core load(j, 8) or core top() + 1048576 > core g("limit") then 0 else {
       hold put(i * 2 + 1)
       hold put(core load(j, 40))
       hold put(core load(core load(j, 32), 8 * i))
@@ -101,13 +101,13 @@ many {
     }
   }
   -- only the first thread may do what comes next
-  alone: core g("worker") then { core leap() } else { 0 }
+  alone: core g("worker") then core leap() else 0
 
   -- Is it worth it? start is when the first one began, and i of the things are done. With long texts nobody waits for the first one
   worth(a): {
     i: prims whole(prims v(a, 1))
     free: core g("worker") = 0 and core g("count") = 1
-    i = 0 then { make truth(free and long(prims v(a, 2), 0) and long(prims v(a, 2), 1)) } else {
+    i = 0 then make truth(free and long(prims v(a, 2), 0) and long(prims v(a, 2), 1)) else {
       e: core ticks() - prims whole(prims v(a, 0))
       left: core load(prims v(a, 2), 8) - i
       least_of_it: core tick_rate() / 4000
@@ -117,11 +117,11 @@ many {
   long(l, i): i < core load(l, 8) then {
     x: core load(core load(l, 16) + 16, 8 * i)
     is kind(x) = 3 and texts size(x) > 262144
-  } else { false }
+  } else false
   -- list, block, and the first place: a list of the answers from there on, as far as nothing stood in the way
   go(a): {
     k: crew
-    core g("begin") + core g("mapped") - core g("free") < least / 2 then { heap collect(least / 2) } else { 0 }
+    core g("begin") + core g("mapped") - core g("free") < least / 2 then heap collect(least / 2) else 0
     l: prims v(a, 0)
     n: core load(l, 8)
     from: prims whole(prims v(a, 2))
@@ -136,34 +136,34 @@ many {
     core store(j, 48, core g("shared"))
     core store(j, 56, core load(now, 48))
     core store(j, 64, core load(now, 56))
-    k < 2 then { 0 } else {
+    k < 2 then 0 else {
       call(k)
       core c_dispatch_semaphore_wait(core g("over"), 0 - 1)
     }
-    answered(from, n, k < 2 then { 0 } else { k })
+    answered(from, n, k < 2 then 0 else k)
   }
-  call(k): k = 0 then { 0 } else {
+  call(k): k = 0 then 0 else {
     core c_dispatch_semaphore_signal(get(core load(core g("workers"), 8 * k - 8), core world("go on")))
     call(k - 1)
   }
   answered(from, n, k): {
     r: core c_calloc(n - from + 1, 8)
     room: core g("begin") + core g("mapped") - core g("free") - 8 * (n - from) - 65536
-    size(k, 0) < room then { copied(k, r - 8 * from) } else { 0 }
+    size(k, 0) < room then copied(k, r - 8 * from) else 0
     m: counted(r, 0, n - from)
     b: heap take(16 + 8 * m, m * 256 + 7)
     core store(b, 8, m)
     core c_memcpy(b + 16, r, 8 * m)
     core c_free(r)
     l: make over(b, m)
-    core g("end") < core g("free") + 65536 then { core s("end", core g("free") + 65536) } else { 0 }
+    core g("end") < core g("free") + 65536 then core s("end", core g("free") + 65536) else 0
     l
   }
-  size(k, sum): k = 0 then { sum } else {
+  size(k, sum): k = 0 then sum else {
     w: core load(core g("workers"), 8 * k - 8)
     size(k - 1, sum + get(w, core world("free")) - get(w, core world("begin")))
   }
-  copied(k, r): k = 0 then { 0 } else {
+  copied(k, r): k = 0 then 0 else {
     w: core load(core g("workers"), 8 * k - 8)
     core s("old", get(w, core world("begin")))
     core s("old end", get(w, core world("free")))
@@ -176,6 +176,6 @@ many {
   pairs(p, q, r): p + 8 < q then {
     core store(r, 8 * core shr(core load(p, 0), 1), heap copy(core load(p, 8)))
     pairs(p + 16, q, r)
-  } else { 0 }
-  counted(r, i, n): i = n or core load(r, 8 * i) = 0 then { i } else { counted(r, i + 1, n) }
+  } else 0
+  counted(r, i, n): i = n or core load(r, 8 * i) = 0 then i else counted(r, i + 1, n)
 }

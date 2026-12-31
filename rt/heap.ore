@@ -28,12 +28,12 @@ heap {
   young: 12582912
   map(n): {
     p: core c_mmap(0, n, 3, 4098, 0 - 1, 0)
-    p = 0 - 1 then { boot stop("there is no memory left") } else { p }
+    p = 0 - 1 then boot stop("there is no memory left") else p
   }
   -- asked before anything is taken, so that nothing moves in the middle of a piece of work
-  room(n): core g("free") + n + 64 > core g("end") then { more(n) } else { 0 }
+  room(n): core g("free") + n + 64 > core g("end") then more(n) else 0
   -- Moving something long costs more than leaving it where it is. So for long things there is more room before that
-  more(n): n > 1048576 and core g("free") + n - core g("begin") < 805306368 then { core s("end", core g("free") + n + core g("young")) } else { collect(n) }
+  more(n): n > 1048576 and core g("free") + n - core g("begin") < 805306368 then core s("end", core g("free") + n + core g("young")) else collect(n)
   -- whether this is a place in the heap of this thread
   mine(p): p >= core g("begin") and p < core g("free")
   take(n, head): {
@@ -48,11 +48,11 @@ heap {
     used: core g("free") - old
     asked: core and(used * 4 + n + 67108864, 0 - 65536)
     -- what is not touched costs nothing
-    want: asked < many least then { many least } else { asked }
+    want: asked < many least then many least else asked
     kept: core g("other") != 0 and core g("other size") >= want
-    core g("other") = 0 or kept then { 0 } else { core c_munmap(core g("other"), core g("other size")) }
-    size: kept then { core g("other size") } else { want }
-    p: kept then { core g("other") } else { map(size) }
+    core g("other") = 0 or kept then 0 else core c_munmap(core g("other"), core g("other size"))
+    size: kept then core g("other size") else want
+    p: kept then core g("other") else map(size)
     core s("old", old)
     core s("old end", core g("free"))
     was: core g("mapped")
@@ -82,30 +82,30 @@ heap {
     core s("answer", copy(core g("answer")))
     0
   }
-  threads(t): t = 0 then { 0 } else {
+  threads(t): t = 0 then 0 else {
     range(core load(t, 8), core load(t, 24))
     range(t + 32, t + 56)
     range(t + 88, t + 104)
     fresh(core load(t, 56))
     threads(core load(t, 80))
   }
-  fresh(f): f = 0 then { 0 } else {
+  fresh(f): f = 0 then 0 else {
     range(core load(f, 8) + 16, core load(f, 8) + 40)
     fresh(core load(f, 16))
   }
-  lazies(l): l = 0 then { 0 } else {
+  lazies(l): l = 0 then 0 else {
     range(l + 16, l + 40)
     lazies(core load(l, 56))
   }
   -- every word from p up to q
   range(p, q): p < q then {
     v: core load(p, 0)
-    v > 15 and core and(v, 1) = 0 then { core store(p, 0, copy(v)) } else { 0 }
+    v > 15 and core and(v, 1) = 0 then core store(p, 0, copy(v)) else 0
     range(p + 8, q)
-  } else { 0 }
-  copy(v): v < 16 or core and(v, 1) = 1 or v < core g("old") or v > core g("old end") - 1 then { v } else {
+  } else 0
+  copy(v): v < 16 or core and(v, 1) = 1 or v < core g("old") or v > core g("old end") - 1 then v else {
     head: core load(v, 0)
-    core and(head, 1) = 0 then { head } else {
+    core and(head, 1) = 0 then head else {
       n: size(head)
       p: core g("free")
       core s("free", p + n)
@@ -113,7 +113,7 @@ heap {
       core store(v, 0, p)
     }
   }
-  words(from, to, n): n > 256 then { core c_memcpy(to, from, n) } else { core limb_words(from, to, n) }
+  words(from, to, n): n > 256 then core c_memcpy(to, from, n) else core limb_words(from, to, n)
   size(head): {
     kind: core and(head, 255)
     n: core shr(head, 8)
@@ -163,7 +163,7 @@ make {
     core store(t, 0, n * 256 + 3)
     t
   }
-  number(n): core sar(core shl(n, 1), 1) = n then { n * 2 + 1 } else { big(n, 1) }
+  number(n): core sar(core shl(n, 1), 1) = n then n * 2 + 1 else big(n, 1)
   big(n, d): {
     heap room(24)
     p: heap take(24, 1)
@@ -171,7 +171,7 @@ make {
     core store(p, 16, d)
     p
   }
-  truth(x): x then { 6 } else { 2 }
+  truth(x): x then 6 else 2
   list(a, n): {
     heap room(8 * n + 48)
     raw_list(a, n)
@@ -213,7 +213,7 @@ make {
     m: maps empty(n)
     fill(a, n, m)
   }
-  fill(a, n, m): n = 0 then { m } else {
+  fill(a, n, m): n = 0 then m else {
     maps append(core load(m, 24), core load(a, 0), core load(a, 8), maps last(core load(m, 24), core load(a, 0), texts hash(core load(a, 0))), texts hash(core load(a, 0)))
     used: core load(core load(m, 24), 8)
     core store(m, 8, used)

@@ -9,15 +9,15 @@ String {
   split(between Any): core text_cuts(self, patterns spans(self, between, 1000000000), false)
   lines: texts lines_of(self)
   words: texts words_of(self)
-  has(part Any): core type_of(part) = "Pattern" then { core pattern_spans(self, part _source, 1) size > 0 } else { core text_find(self, part, 0) >= 0 }
+  has(part Any): core type_of(part) = "Pattern" then core pattern_spans(self, part _source, 1) size > 0 else core text_find(self, part, 0) >= 0
   starts(part String): core text_size(self) >= core text_size(part) and core text_cut(self, 0, core text_size(part)) = part
   ends(part String): {
     at: core text_size(self) - core text_size(part)
     at >= 0 and core text_cut(self, at, core text_size(self)) = part
   }
   replace(old Any, new Any): {
-    quick: core type_of(old) = "String" and core type_of(new) = "String" then { core text_changed(self, old, new) } else { done }
-    quick = done then { texts replaced(self, patterns spans(self, old, 1000000000), new) } else { quick }
+    quick: core type_of(old) = "String" and core type_of(new) = "String" then core text_changed(self, old, new) else done
+    quick = done then texts replaced(self, patterns spans(self, old, 1000000000), new) else quick
   }
   -- every piece that a pattern finds, and with captures what its ( ) held each time
   matches(what Any): core text_cuts(self, patterns spans(self, patterns of(what), 1000000000), true)
@@ -34,12 +34,12 @@ String {
   repeat(n Number): texts repeat(self, n)
   pad_left(width Number): texts repeat(" ", width - texts wide(self)) + self
   pad_right(width Number): texts pad(self, width)
-  first(n Number optional): texts cut(self, 0, n = done then { 1 } else { n })
-  last(n Number optional): texts cut(self, size - (n = done then { 1 } else { n }), size)
+  first(n Number optional): texts cut(self, 0, n = done then 1 else n)
+  last(n Number optional): texts cut(self, size - (n = done then 1 else n), size)
   skip(n Number): texts cut(self, n, size)
   -- from one place to another, both of them included
   cut(from Number, to Number): texts cut(self, from - 1, to)
-  code: size = 1 then { texts code(self) } else { core failure("unexpected", "only one character has a code, not " + texts quoted(self)) }
+  code: size = 1 then texts code(self) else core failure("unexpected", "only one character has a code, not " + texts quoted(self))
   bytes: texts bytes(self)
   sha256: texts hex(core sha256(self))
   base64: coders base64(self)
@@ -62,31 +62,31 @@ String {
 texts {
   -- x pieces n | join s, without making a text for every piece
   pieces_joined(x Any, n Any, s Any): {
-    quick: core type_of(x) = "String" and core type_of(n) = "Number" and core type_of(s) = "String" then { core text_parted(x, at_least_one(n), s) } else { done }
-    quick = done then { (x pieces(n)) join(s) } else { quick }
+    quick: core type_of(x) = "String" and core type_of(n) = "Number" and core type_of(s) = "String" then core text_parted(x, at_least_one(n), s) else done
+    quick = done then (x pieces(n)) join(s) else quick
   }
   -- x slices n | counts, without making a text for every place
   slice_counts(x Any, n Any): {
-    quick: core type_of(x) = "String" and core type_of(n) = "Number" then { core text_counts(x, at_least_one(n)) } else { done }
-    quick = done then { (x slices(n)) counts } else { quick }
+    quick: core type_of(x) = "String" and core type_of(n) = "Number" then core text_counts(x, at_least_one(n)) else done
+    quick = done then (x slices(n)) counts else quick
   }
-  at_least_one(n Number): n >= 1 then { n } else { core failure("unexpected", "a piece has at least one character, not " + n text) }
+  at_least_one(n Number): n >= 1 then n else core failure("unexpected", "a piece has at least one character, not " + n text)
   table(do Block): core text_of((lists numbers(0, 256, [])) each(c) { core run(do, c) })
-  upper_table: table((c) { c >= 97 and c <= 122 then { c - 32 } else { c } })
-  lower_table: table((c) { c >= 65 and c <= 90 then { c + 32 } else { c } })
+  upper_table: table((c) { c >= 97 and c <= 122 then c - 32 else c })
+  lower_table: table((c) { c >= 65 and c <= 90 then c + 32 else c })
   swapped(s String, from String, to String): {
     a: from characters
     b: to characters
-    a size != b size then { core failure("unexpected", "swap needs two texts that are equally long, not " + a size text + " and " + b size text) }
+    a size != b size then core failure("unexpected", "swap needs two texts that are equally long, not " + a size text + " and " + b size text)
     else from _size = a size and to _size = b size then {
       from_bytes: bytes(from)
       core text_swap(s, table((c) {
         i: lists place(from_bytes, c, 0)
-        i < 0 then { c } else { to _byte i }
+        i < 0 then c else to _byte i
       }))
     } else {
       m: (lists numbers(0, a size, [])) fold(m: {}, i) { core map_put(m, a _at i, b _at i) }
-      core text_join(s characters each(c) { core map_has(m, c) then { core map_get(m, c) } else { c } })
+      core text_join(s characters each(c) { core map_has(m, c) then core map_get(m, c) else c })
     }
   }
   words_of(s String): core text_cuts(s, core pattern_spans(s, patterns read("[^ \\t\\r\\n]+") _source, 1000000000), true)
@@ -94,23 +94,23 @@ texts {
     found: core text_cuts(s, spans, true)
     rest: core text_cuts(s, spans, false)
     core text_join((lists numbers(0, found size, [])) fold(out: [rest _at 0], i) { (out add shower text_of(core run(new, found _at i))) add rest _at (i + 1) })
-  } else { core text_filled(s, spans, new) }
+  } else core text_filled(s, spans, new)
   captured(s String, p Pattern): {
     spans: core pattern_spans(s, p _source, 1000000000)
     (lists numbers(0, core div(spans size, 2), [])) each(i) {
       g: core pattern_groups(s, p _source, spans _at (2 * i), spans _at (2 * i + 1))
-      (lists numbers(1, core div(g size, 2), [])) each(k) { g _at (2 * k) < 0 then { done } else { s _cut(g _at (2 * k), g _at (2 * k + 1)) } }
+      (lists numbers(1, core div(g size, 2), [])) each(k) { g _at (2 * k) < 0 then done else s _cut(g _at (2 * k), g _at (2 * k + 1)) }
     }
   }
   place_of(s String, what Any): {
-    at: core type_of(what) = "Pattern" then { core pattern_spans(s, what _source, 1) } else { [core text_find(s, what, 0)] }
-    at size = 0 or at _at 0 < 0 then { core failure("notfound", quoted(shower text_of(what)) + " is not found") } else { s _cut(0, at _at 0) size + 1 }
+    at: core type_of(what) = "Pattern" then core pattern_spans(s, what _source, 1) else [core text_find(s, what, 0)]
+    at size = 0 or at _at 0 < 0 then core failure("notfound", quoted(shower text_of(what)) + " is not found") else s _cut(0, at _at 0) size + 1
   }
   -- the number of a character in Unicode
   code(s String): {
     a: s _byte 0
     more: (n) { s _byte n - 128 }
-    a < 128 then { a } else a < 224 then { (a - 192) * 64 + core run(more, 1) } else a < 240 then { (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2) } else { (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3) }
+    a < 128 then a else a < 224 then (a - 192) * 64 + core run(more, 1) else a < 240 then (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2) else (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3)
   }
   from_json(s String): json read(s)
   to_json(s String): json write(s)
@@ -121,38 +121,38 @@ texts {
   continues(c Number): c >= 128 and c < 192
   lines_of(s String): {
     parts: s split "\n"
-    parts last = "" then { lists part(parts, 0, parts size - 1) } else { parts }
+    parts last = "" then lists part(parts, 0, parts size - 1) else parts
   }
   blank(c Number): c = 32 or c = 9 or c = 10 or c = 13
-  trim(s String, a Number, b Number): a < b and blank(s _byte a) then { trim(s, a + 1, b) } else a < b and blank(s _byte (b - 1)) then { trim(s, a, b - 1) } else { s _cut(a, b) }
-  right(s String, end Number): end > 0 and blank(s _byte (end - 1)) then { right(s, end - 1) } else { s _cut(0, end) }
+  trim(s String, a Number, b Number): a < b and blank(s _byte a) then trim(s, a + 1, b) else a < b and blank(s _byte (b - 1)) then trim(s, a, b - 1) else s _cut(a, b)
+  right(s String, end Number): end > 0 and blank(s _byte (end - 1)) then right(s, end - 1) else s _cut(0, end)
   bytes(s String): lists numbers(0, s _size, []) each(i) { s _byte i }
   -- the byte where character n starts, counted from byte i
   place(s String, i Number, n Number): {
-    i >= s _size then { s _size } else continues(s _byte i) then { place(s, i + 1, n) } else n <= 0 then { i } else { place(s, i + 1, n - 1) }
+    i >= s _size then s _size else continues(s _byte i) then place(s, i + 1, n) else n <= 0 then i else place(s, i + 1, n - 1)
   }
-  cut(s String, from Number, to Number): to <= from then { "" } else { s _cut(core text_place(s, from < 0 then { 0 } else { from }), core text_place(s, to)) }
+  cut(s String, from Number, to Number): to <= from then "" else s _cut(core text_place(s, from < 0 then 0 else from), core text_place(s, to))
   -- the character with this number in Unicode
   encoded(n Number): {
-    not core is_whole_number(n) or n < 0 or n > 1114111 then { core failure("unexpected", n text + " is not the number of a character") }
-    else n < 128 then { core text_of([n]) }
-    else n < 2048 then { core text_of([192 + core div(n, 64), 128 + core mod(n, 64)]) }
-    else n < 65536 then { core text_of([224 + core div(n, 4096), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)]) }
-    else { core text_of([240 + core div(n, 262144), 128 + core mod(core div(n, 4096), 64), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)]) }
+    not core is_whole_number(n) or n < 0 or n > 1114111 then core failure("unexpected", n text + " is not the number of a character")
+    else n < 128 then core text_of([n])
+    else n < 2048 then core text_of([192 + core div(n, 64), 128 + core mod(n, 64)])
+    else n < 65536 then core text_of([224 + core div(n, 4096), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)])
+    else core text_of([240 + core div(n, 262144), 128 + core mod(core div(n, 4096), 64), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)])
   }
-  repeat(s String, n Number): n <= 0 then { "" } else { core text_repeat(s, n) }
+  repeat(s String, n Number): n <= 0 then "" else core text_repeat(s, n)
   pad(s String, n Number): s + repeat(" ", n - wide(s))
   -- how many columns a text takes on the screen: Japanese and the like take two
   wide(s String): wider(s, 0, 0)
   wider(s String, i Number, n Number): {
-    i >= s _size then { n } else {
+    i >= s _size then n else {
       c: s _byte i
-      wider(s, i + 1, n + (c < 128 then { 1 } else c < 192 then { 0 } else c < 227 then { 1 } else { 2 }))
+      wider(s, i + 1, n + (c < 128 then 1 else c < 192 then 0 else c < 227 then 1 else 2))
     }
   }
   quoted(s String): "\"" + core text_join(escaped(s, 0, 0, [])) + "\""
   escaped(s String, from Number, i Number, out List): {
-    i = s _size then { out add s _cut(from, i) } else {
+    i = s _size then out add s _cut(from, i) else {
       c: s _byte i
       sign: c when {
         34: "\\\""
@@ -162,7 +162,7 @@ texts {
         13: "\\r"
         else: ""
       }
-      sign = "" then { escaped(s, from, i + 1, out) } else { escaped(s, i + 1, i + 1, (out add s _cut(from, i)) add sign) }
+      sign = "" then escaped(s, from, i + 1, out) else escaped(s, i + 1, i + 1, (out add s _cut(from, i)) add sign)
     }
   }
 }
@@ -170,10 +170,10 @@ texts {
 Number {
   text: core number_text(self)
   to_json: json write(self)
-  round(places Number optional): numbers round(self, places = done then { 0 } else { places })
+  round(places Number optional): numbers round(self, places = done then 0 else places)
   floor: core number_floor(self)
   ceiling: 0 - core number_floor(0 - self)
-  absolute: self < 0 then { 0 - self } else { self }
+  absolute: self < 0 then 0 - self else self
   remainder(by Number): core number_remainder(self, by)
   -- how many times it goes in
   quotient(by Number): core number_quotient(self, by)
@@ -202,54 +202,54 @@ numbers {
   floor(n Number): core number_floor(n)
   round(n Number, places Number): {
     scale: whole_power(10, places)
-    n < 0 then { 0 - round(0 - n, places) } else { floor(n * scale + 1 / 2) / scale }
+    n < 0 then 0 - round(0 - n, places) else floor(n * scale + 1 / 2) / scale
   }
   power(n Number, times Number): {
-    core is_near(n) or not core is_whole_number(times) then { n < 0 and not core is_whole_number(times) then { core failure("unexpected", "a number below 0 has no such power") } else { core number_function(7, n, times) } }
-    else times < 0 then { 1 / whole_power(n, 0 - times) }
-    else { whole_power(n, times) }
+    core is_near(n) or not core is_whole_number(times) then { n < 0 and not core is_whole_number(times) then core failure("unexpected", "a number below 0 has no such power") else core number_function(7, n, times) }
+    else times < 0 then 1 / whole_power(n, 0 - times)
+    else whole_power(n, times)
   }
   whole_power(n Number, times Number): {
-    times = 0 then { 1 } else times = 1 then { n } else {
+    times = 0 then 1 else times = 1 then n else {
       half: whole_power(n, core number_floor(times / 2))
-      times remainder 2 = 0 then { half * half } else { half * half * n }
+      times remainder 2 = 0 then half * half else half * half * n
     }
   }
   -- exact when it comes out even
   root(n Number): {
-    n < 0 then { core failure("unexpected", "a number below 0 has no root") } else {
+    n < 0 then core failure("unexpected", "a number below 0 has no root") else {
       r: core number_function(0, n)
-      core is_near(n) then { r } else core is_whole_number(n) then {
+      core is_near(n) then r else core is_whole_number(n) then {
         w: core number_floor(r + 1 / 2)
-        w * w = n then { w } else { r }
+        w * w = n then w else r
       } else {
         p: core number_parts(n)
         a: root(p _at 0)
         b: root(p _at 1)
-        core is_near(a) or core is_near(b) then { r } else { a / b }
+        core is_near(a) or core is_near(b) then r else a / b
       }
     }
   }
   logarithm(n Number, base Number): {
-    n <= 0 then { core failure("unexpected", "only a number above 0 has a logarithm") } else base = done then { core number_function(6, n) } else base = 10 then { core number_function(8, n) } else { core number_function(6, n) / core number_function(6, base) }
+    n <= 0 then core failure("unexpected", "only a number above 0 has a logarithm") else base = done then core number_function(6, n) else base = 10 then core number_function(8, n) else core number_function(6, n) / core number_function(6, base)
   }
   digits(n Number, places Number): {
-    core is_near(n) then { core number_digits(n, places) } else {
+    core is_near(n) then core number_digits(n, places) else {
       t: (round(n absolute, places) * whole_power(10, places)) text
-      whole: t _size > places then { t } else { texts repeat("0", places + 1 - t _size) + t }
-      sign: n < 0 and round(n absolute, places) > 0 then { "-" } else { "" }
-      places = 0 then { sign + whole } else { sign + whole _cut(0, whole _size - places) + "." + whole _cut(whole _size - places, whole _size) }
+      whole: t _size > places then t else texts repeat("0", places + 1 - t _size) + t
+      sign: n < 0 and round(n absolute, places) > 0 then "-" else ""
+      places = 0 then sign + whole else sign + whole _cut(0, whole _size - places) + "." + whole _cut(whole _size - places, whole _size)
     }
   }
   digit(c Number): c >= 48 and c <= 57
   read(s String): {
     n: core number_read(s)
-    n = done then { core failure("input", texts quoted(s) + " is not a number") } else { n }
+    n = done then core failure("input", texts quoted(s) + " is not a number") else n
   }
 }
 
 Bool {
-  text: self then { "true" } else { "false" }
+  text: self then "true" else "false"
   to_json: json write(self)
 }
 
