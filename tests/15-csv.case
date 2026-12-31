@@ -115,7 +115,7 @@ Order {
 }
 db tables
 all [Order]: "name,price\napple,1200\npear,0.5" csv
-all each(o) { db orders add o }
+db transaction { all each(o) { db orders add o } }
 files write("out.csv", db orders sort(o) { o price } | to_csv) name
 back [Order]: files find "out.csv" | read | csv
 back each(o) { o name + " " + o price text }

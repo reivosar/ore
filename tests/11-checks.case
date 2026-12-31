@@ -494,7 +494,7 @@ shop {
     "$(order amount) $(order item)"
   }
   many(orders): {
-    orders each(o) { db orders add o }
+    db transaction { orders each(o) { db orders add o } }
     "$(orders size)"
   }
   @check {
@@ -588,7 +588,7 @@ shop {
     "$(order amount) $(order item)"
   }
   many(orders): {
-    orders each(o) { db orders add o }
+    db transaction { orders each(o) { db orders add o } }
     "$(orders size)"
   }
   @check {

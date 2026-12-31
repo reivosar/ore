@@ -67,6 +67,11 @@ sqls {
   past_text(s String, i Number): i >= s _size then i else s _byte i != 39 then past_text(s, i + 1) else i + 1 < s _size and s _byte (i + 1) = 39 then past_text(s, i + 2) else i + 1
   past_list(s String, i Number): i >= s _size then i else s _byte i = 39 then past_list(s, past_text(s, i + 1)) else s _byte i = 41 then i + 1 else past_list(s, i + 1)
 
+  -- with x as ( ... ) can stand before a select, and before a change
+  changing(s String): {
+    text: core text_join(parts(s) where(p) { not (p code) } each(p) { p text }) replace("--[^\n]*|'[^']*'|\"[^\"]*\"" pattern, " ") lower
+    text words any(w) { ["insert", "update", "delete"] has w }
+  }
   first_word(s String): {
     t: core text_join(parts(s) where(p) { not (p code) } each(p) { p text })
     lines: t lines each(l) { core text_find(l, "--", 0) >= 0 then l _cut(0, core text_find(l, "--", 0)) else l } | join " " | trim

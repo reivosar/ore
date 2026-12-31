@@ -482,7 +482,10 @@ Reader {
     k: t _at i kind
     k when { "word": not reserved i, "op": needed and sign(i, "-"), else: ["num", "dur", "date", "str", "weave", "type", "(", "[", "{"] has k }
   }
-  message(i Number, to Node): {
+  message(i Number, to Node): to kind = "word" and to text = "db" and word(i, "transaction") and at(i + 1, "{") then {
+    b: steps(i + 1)
+    node("transaction", "", [to, b], b next) with {line: t _at i line}
+  } else {
     x: t _at i
     s: core map_has(words, x text) then core map_get(words, x text) else shapes none
     a: arguments(i + 1, x text, s)

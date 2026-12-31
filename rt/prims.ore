@@ -436,6 +436,10 @@ prims {
     k
   }
 
+  sql_close(a): {
+    core c_sqlite3_close(whole(v(a, 0)))
+    10
+  }
   lock(a): locked(lock_of(words of(v(a, 0))))
   lock_of(w): {
     l: tables get(core g("locks"), w)
@@ -767,6 +771,10 @@ sqls {
     core int(core c_sqlite3_open(prims v(a, 0) + 8, core world("base"))) != 0 then said("", core g("base")) else {
       db: core g("base")
       core c_sqlite3_busy_timeout(db, 5000)
+      -- on macOS the files beside the database stay after the last connection is closed, unless it is told not to
+      no: core c_calloc(1, 8)
+      core c_sqlite3_file_control(db, 0, 10, no)
+      core c_free(no)
       core c_sqlite3_create_function(db, "sum", 1, 2049, 0, 0, core address("sqls.step"), core address("sqls.finish"))
       make number(db)
     }

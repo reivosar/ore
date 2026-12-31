@@ -12,12 +12,26 @@ IR {
   keys List
 }
 
--- A piece of middle form, the kind of its answer, what it does (1 waits, 2 changes, 4 changes the database), and the mistakes in it.
+-- A piece of middle form, the kind of its answer, what it does, and the mistakes in it.
 Piece {
   ir IR
   kind String
   does Number
   wrong List
+}
+
+-- What a piece does: 1 waits, 2 changes, 4 changes the database, 8 sends what cannot be taken back, 16 reads the database,
+-- 32 changes the database more than once with nothing around it, 64 changes it in a transaction of its own
+acts {
+  -- one after the other
+  both(a Number, b Number): core bit_and(core bit_and(a, b), 4) = 0 then core bit_or(a, b) else core bit_or(core bit_or(a, b), 32)
+  -- over and over
+  often(a Number): both(a, a)
+  -- a transaction, or what is sent off with @async, is not a part of what is around it
+  apart(a Number): core bit_and(a, 68) = 0 then core bit_and(a, 19) else core bit_or(core bit_and(a, 19), 64)
+  -- for whoever asks an operation, it is one change
+  asked(a Number): core bit_and(a, 68) = 0 then core bit_and(a, 27) else core bit_or(core bit_and(a, 27), 4)
+  changes(a Number): core bit_and(a, 68) != 0
 }
 
 -- What can be named in one body.
@@ -99,13 +113,13 @@ Lowerer {
   file String
   folder String
   cur String     -- the id of the type or object that is being read, or ""
-  within String  -- "whole" inside an operation that changes the database
+  within String  -- "whole" inside db transaction { }
 
   problem(n Node, t String): {file: file, line: n line, text: t}
   piece(r IR, kind String): Piece(ir: r, kind: kind, does: 0, wrong: [])
   bad(n Node, t String): Piece(ir: irs of("done", "", []), kind: "?", does: 0, wrong: [problem(n, t)])
   blame(p Piece, n Node, t String): p with {wrong: p wrong add problem(n, t)}
-  gather(all List, r IR, kind String): Piece(ir: r, kind: kind, does: all fold(d: 0, p) { core bit_or(d, p does) }, wrong: all fold(w: [], p) { p wrong _count = 0 then w else w + p wrong })
+  gather(all List, r IR, kind String): Piece(ir: r, kind: kind, does: all fold(d: 0, p) { acts both(d, p does) }, wrong: all fold(w: [], p) { p wrong _count = 0 then w else w + p wrong })
   irs_of(all List): all each(p) { p ir }
 
   exprs(kids List, e Env): kids each(k) { expr(k, e) }
@@ -149,8 +163,14 @@ Lowerer {
         known_kind: maybe inner(a kind)
         asked_for: n kids _at 0
         may_lack: maybe is(a kind) or a kind = "?" and asked_for kind = "send" and lacking(asked_for text)
-        from: may_lack then irs of("call", "checks.present", [irs of("global", "checks", []), a ir, irs of("str", asked_for text, [])]) else a ir
-        gather([a, b], irs at("catch", "", e next, [from, b ir]), same_kind(known_kind, b kind))
+        tried: not world lib and acts changes(a does) then put_back(a ir, e next) else a ir
+        from: may_lack then irs of("call", "checks.present", [irs of("global", "checks", []), tried, irs of("str", asked_for text, [])]) else tried
+        gather([a, b], irs at("catch", "", e next, [from, b ir]), same_kind(known_kind, b kind)) with {does: core bit_or(a does, b does)}
+      }
+      "transaction": {
+        to: expr(n kids _at 0, e)
+        b: self with {within: "whole"} | block(quiet(n kids _at 1), e, [])
+        gather([to, b], irs of("call", "wholes.run", [irs of("global", "wholes", []), b ir]), b kind) with {does: core bit_or(acts apart(b does), 66)}
       }
       "fail": {
         a: expr(n kids _at 0, e)
@@ -172,6 +192,13 @@ Lowerer {
       "answer": bad(n, "-> can be written only in a test, such as index.test.ore")
       else: bad(n, k + " cannot be used here")
     }
+  }
+
+  -- When it fails inside a transaction, what it changed so far is put back before the failure goes on to else
+  put_back(r IR, slot Number): {
+    asks: irs of("global", "wholes", [])
+    failed: irs of("call", "wholes.undo", [asks, irs at("slot", "", slot, [])])
+    irs at("catch", "", slot, [irs of("steps", "", [irs of("call", "wholes.mark", [asks]), irs of("call", "wholes.settle", [asks, r])]), failed])
   }
 
   truth(p Piece, n Node, kind String): kind = "Bool" or kind = "?" or kind = "never" then p else blame(p, n, "true or false is needed here, not " + a_kind(kind))
@@ -255,7 +282,7 @@ Lowerer {
     a: expr(n kids _at 1, e)
     p: n kids _count = 3 then {
       b: expr(n kids _at 2, e)
-      gather([q, a, b], irs of("if", "", [q ir, a ir, b ir]), same_kind(a kind, b kind))
+      gather([q, a, b], irs of("if", "", [q ir, a ir, b ir]), same_kind(a kind, b kind)) with {does: acts both(q does, core bit_or(a does, b does))}
     } else gather([q, a], irs of("if", "", [q ir, a ir]), "Done")
     world lib then p else truth(p, n kids _at 0, q kind)
   }
@@ -274,7 +301,7 @@ Lowerer {
       }
       else {
         v: named_value(k, e)
-        p: sends(v) then blame(v, k, too_early) else i = kids _count - 1 then blame(v, k, "the last line should be the answer, not a name")
+        p: sends(v) then blame(v, k, core bit_and(v does, 4) != 0 then mixed else too_early) else i = kids _count - 1 then blame(v, k, "the last line should be the answer, not a name")
           else core map_has(here, k text) then blame(v, k, k text + " is already a name here")
           else not world lib and not (used_later(kids, i + 1, k text)) then blame(v, k, k text + " is never used")
           else v
@@ -284,13 +311,21 @@ Lowerer {
       }
     }
   }
-  -- What is sent cannot be taken back. In an operation that changes the database it goes out after the changes are settled.
-  sends(p Piece): within = "whole" and core bit_and(p does, 12) = 8
-  too_early: "this is sent only after the changes to the database are settled, so its answer cannot be used here"
+  -- What is sent cannot be taken back. In a transaction it goes out after the changes are settled.
+  sends(p Piece): within = "whole" and core bit_and(p does, 8) != 0
+  too_early: "this is sent only after db transaction { } has ended, so its answer cannot be used here"
+  mixed: "this changes the database and uses the answer of what it sends, which goes out only after db transaction { } has ended. Send it outside"
   settled(k Node, last Bool, p Piece, e Env): {
-    not sends(p) then p else last then blame(p, k, too_early) else {
+    not sends(p) then { last or world lib or cur = "" or core bit_and(p does, 12) != 8 then p else later_on(k, e) }
+    else core bit_and(p does, 4) != 0 then blame(p, k, mixed)
+    else last then blame(p, k, too_early) else {
       Lowerer(world: world, file: file, folder: folder, cur: cur, within: "") expr(Node(kind: "mark", text: "async", n: 0, d: 1, line: k line, kids: [k, k], next: 0), e)
     }
+  }
+  -- whoever asks this operation may do it inside a transaction, which is known only when it runs
+  later_on(k Node, e Env): {
+    b: block(quiet(k), e, [])
+    Piece(ir: irs of("call", "later.send", [irs of("global", "later", []), b ir]), kind: "Done", does: core bit_and(b does, 19), wrong: b wrong)
   }
   used_later(kids List, i Number, name String): i = kids _count then false else core map_has(used(kids _at i, {}), name) then true else used_later(kids, i + 1, name)
 
@@ -360,7 +395,7 @@ Lowerer {
   }
   place_of(l List, x String, i Number): i = l _count then 0 - 1 else l _at i = x then i else place_of(l, x, i + 1)
   -- the database is told which folder is asking
-  target(t Map): t how = "db" then piece(irs of("new", "Database", [irs of("str", folder, [])]), "db") else Piece(ir: irs of("global", t id, []), kind: t kind, does: t does, wrong: [])
+  target(t Map): t how = "db" then piece(irs of("new", "Database", [irs of("str", folder, [])]), "db") with {does: 16} else Piece(ir: irs of("global", t id, []), kind: t kind, does: t does, wrong: [])
 
   own_call(n Node, e Env): {
     s: core map_get(world def(cur) ops, n text)
@@ -372,7 +407,7 @@ Lowerer {
   arguments(p Piece, s Sig, all List, n Node, kids List, head List): {
     fits: (lists numbers(0, all _count, [])) each(i) { fitted(all _at i, s kinds _at i, kids _at i, s params _at i) }
     g: gather(fits, p ir with {a: head + irs_of(fits)}, s kind)
-    g with {does: core bit_or(g does, s does)}
+    g with {does: acts both(g does, s does)}
   }
 
   -- a value where a kind is wanted: known to fit, known not to, or looked at while running
@@ -472,17 +507,19 @@ Lowerer {
     }
     s: signature(k, w)
     all: s != done then all0 else ["each", "fold", "where", "any", "all", "group"] has w then all0 else there(all0, lists part(n kids, 1, n kids _count))
-    p: gather([to] + all, irs of("send", w, [to ir] + irs_of(all)), "?")
+    -- a block runs once for each thing
+    over: (lists numbers(0, all _count, [])) each(i) { n kids _at (i + 1) kind = "block" or n kids _at (i + 1) kind = "about" then all _at i with {does: acts often(all _at i does)} else all _at i }
+    p: gather([to] + over, irs of("send", w, [to ir] + irs_of(all)), "?")
     given: all _count = 1 and n kids _at 1 kind = "word" and n kids _at 1 text = "done" then 0 else all _count
     s != done then {
       s params _count != given and s params _count != all _count then blame(p, n, w + " takes " + count_text(s params _count) + ", not " + given text)
-      else s params _count = 0 then p with {kind: s kind, does: core bit_or(to does, s does)}
+      else s params _count = 0 then p with {kind: s kind, does: acts both(p does, s does)}
       else {
         q: arguments(p, s, all, n, lists part(n kids, 1, n kids _count), [to ir])
-        q with {does: core bit_or(q does, to does), wrong: to wrong + q wrong}
+        q with {does: acts both(q does, to does), wrong: to wrong + q wrong}
       }
     }
-    else k = "?" or k = "never" then p with {does: core bit_or(p does, guess(w))}
+    else k = "?" or k = "never" then p with {does: acts both(p does, guess(w))}
     else k = "Map" and not core map_has(core map_get(known kinds, "Map"), w) then p
     else {
       a: answer_of(k, w)
@@ -491,7 +528,7 @@ Lowerer {
         by: all _count > 0 then (all last) kind else "?"
         r: a _at 0
         kind: r when { "B": by, "[B]": "[" + by + "]", else: w = "total" and given > 0 then by else (w = "first" or w = "last") and given > 0 and k != "String" then "[" + item + "]" else r }
-        q: p with {kind: kind, does: core bit_or(p does, a _at 1)}
+        q: p with {kind: kind, does: acts both(p does, a _at 1)}
         w = "add" and all _count = 1 and k = "[never]" then q with {kind: "[" + all _at 0 kind + "]"}
         else w = "add" and all _count = 1 and k starts "[" and not (fits(all _at 0 kind, item)) and item != "?" and all _at 0 kind != "?" then q with {kind: "[?]"}
         else w = "with" and world has_def(k) and n kids _at 1 kind = "map" then attributes_known(q, k, n kids _at 1, e)
@@ -686,7 +723,7 @@ Lowerer {
   marked(n Node, e Env): {
     n text = "async" then {
       b: block(n kids _at 1 with {kind: "block", kids: [n with {kind: "params", kids: []}, n kids _at 1]}, e, [])
-      Piece(ir: irs of("call", "later.start", [irs of("global", "later", []), b ir]), kind: "Done", does: core bit_and(b does, 6), wrong: b wrong)
+      Piece(ir: irs of("call", "later.start", [irs of("global", "later", []), b ir]), kind: "Done", does: acts apart(core bit_and(b does, 70)), wrong: b wrong)
     } else bad(n, "@" + n text + " cannot be written here")
   }
 
@@ -710,7 +747,7 @@ Lowerer {
       names: n kids _count > 1 and n kids _at 1 kind = "map" then n kids _at 1 kids each(x) { x text } else given ir k = "map" then [] else done
       strange: names = done then [] else names where(x) { not (q needs has x) and not (q may has x) }
       lost: names = done then [] else q needs where(x) { not (names has x) and not (q may has x) }
-      p: Piece(ir: irs of("call", "queries.ask", [irs of("global", "queries", []), to ir, irs of("str", path, []), given ir, irs of("str", kind, [])]), kind: "[" + (kind = "" then "Map" else kind) + "]", does: q changes then 6 else 0, wrong: given wrong)
+      p: Piece(ir: irs of("call", q changes then "queries.change" else "queries.ask", [irs of("global", "queries", []), to ir, irs of("str", path, []), given ir, irs of("str", kind, [])]), kind: "[" + (kind = "" then "Map" else kind) + "]", does: acts both(v does, q changes then 22 else 16), wrong: given wrong)
       given kind != "Map" and given kind != "?" then blame(p, n, n text + " takes names and values in { }")
       else strange _count > 0 then blame(p, n, n text + ".sql does not use " + strange _at 0)
       else lost _count > 0 then blame(p, n, n text + ".sql needs " + lost _at 0)

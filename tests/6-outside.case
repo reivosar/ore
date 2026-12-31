@@ -44,7 +44,7 @@ shop {
   find(name String): db orders where (order_name(name)) | first
   order_name(name String): name
   price_of(name String, times Number): times * 100
-  close_it(reason String): {
+  close_it(reason String): db transaction {
     db orders delete
     fail "closed: " + reason
   }
@@ -77,7 +77,7 @@ shop {
   }
   look(wanted String): db orders where name = wanted | first
   price_of(name String, times Number): times * 100
-  close_it(reason String): {
+  close_it(reason String): db transaction {
     db orders delete
     fail "closed: " + reason
   }
@@ -325,7 +325,7 @@ mail {
 }
 shop {
   @use(db)
-  place(name String): {
+  place(name String): db transaction {
     db orders add Order(name: name)
     mail send ("thank you " + name)
     name = "b" then { fail "no b" } else { "placed" }
@@ -347,17 +347,17 @@ db orders size
 --- file more.ore
 other {
   @use(db)
-  place_it(name String): {
+  place_it(name String): db transaction {
     db orders add Order(name: name)
     answer: mail send name
     answer
   }
-  last_one(name String): {
+  last_one(name String): db transaction {
     db orders add Order(name: name)
     mail send name
   }
 }
 --- ore .
-more.ore line 5: this is sent only after the changes to the database are settled, so its answer cannot be used here
-more.ore line 10: this is sent only after the changes to the database are settled, so its answer cannot be used here
+more.ore line 5: this is sent only after db transaction { } has ended, so its answer cannot be used here
+more.ore line 10: this is sent only after db transaction { } has ended, so its answer cannot be used here
 (exit 2)

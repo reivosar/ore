@@ -1,31 +1,58 @@
 -- The database: one file, asked in the same way as a list.
 
--- The connection. Everyone waits for their turn, and what one operation changes is kept or dropped as a whole.
+-- The connections. One changes things, and everyone waits for their turn with it. The others only read, and wait for nobody.
 base {
-  handle: core shared("database") = done then opened else core shared("database")
+  handle: core shared("database") = done then { opened | else(e) {
+    core unlock("opening")
+    core failure("unexpected", e)
+  } } else core shared("database")
   opened: {
+    core lock("opening")
     path: core shared("database file")
     path = done then core failure("unexpected", "there is no database here") else {
-      h: core sql_open(path)
-      core share("database", h)
-      h
+      core shared("database") != done then done else {
+        h: core sql_open(path)
+        -- What is being changed is written next to the file, so that others can read what is there.
+        -- It goes into the file at every commit, so that data.db alone is always everything
+        { core sql(h, "pragma journal_mode = wal", []) } | else(e) { done }
+        core sql(h, "pragma wal_autocheckpoint = 1", [])
+        core share("reader", views connection(path))
+        core share("database", h)
+      }
+      core unlock("opening")
+      core shared("database")
     }
   }
   do(sql String): core sql(handle, sql, [])
-  ask(sql String, args List): {
-    core cell("whole") = true then core sql(handle, sql, args) else {
-      core lock("database")
-      r: { ["", core sql(handle, sql, args)] } | else(e) { [core cell("kind"), e] }
-      core unlock("database")
-      r _at 0 = "" then r _at 1 else core failure(r _at 0, r _at 1)
-    }
-  }
+  ask(sql String, args List): wholes inside then core sql(handle, sql, args) else core sql(views handle, sql, args)
+  change(sql String, args List): wholes run(() { core sql(handle, sql, args) })
   -- many statements, such as a file that makes the tables
   run(sql String): {
-    pieces(sql) each(s) { ask(s, []) }
+    all: pieces(sql)
+    words: all each(s) { sqls first_word(s) }
+    words any(w) { ["begin", "commit", "end", "rollback", "savepoint", "release"] has w } then core failure("input", "write db transaction { } around what belongs together. ore does the rest") else done
+    -- these are about the connection or the whole file, and SQLite does not take them inside a transaction
+    words any(w) { ["pragma", "vacuum", "attach", "detach"] has w } then all each(s) { alone(s) } else wholes run(() { all each(s) { do(s) } })
     done
   }
+  alone(sql String): wholes inside then do(sql) else {
+    core lock("database")
+    r: { ["", do(sql)] } | else(e) { [core cell("kind"), e] }
+    core unlock("database")
+    r _at 0 = "" then r _at 1 else core failure(r _at 0, r _at 1)
+  }
   pieces(sql String): sqls pieces(sql, 0, 0, "", []) where(s) { s trim != "" }
+  -- a connection that is left open leaves its files behind
+  close: {
+    core shared("reader") = done then done else {
+      (core shared("spare") = done then [] else core shared("spare")) each(h) { core sql_close(h) }
+      core sql_close(core shared("reader"))
+      core sql_close(core shared("database"))
+      core share("spare", done)
+      core share("reader", done)
+      core share("database", done)
+    }
+  }
 
   -- the columns of a table, or an empty list when there is no such table
   columns(name String): lists part(ask("select name, type from pragma_table_info(?)", [name]), 1, 1000000)
@@ -34,6 +61,79 @@ base {
     c size = 0 then core failure("unexpected", "there is no table " + name + " in the database. Make it with create table") else c each(r) { r _at 0 }
   }
   quoted(name String): "\"" + name replace("\"", "\"\"") + "\""
+}
+
+-- An operation that only reads sees the database as it was at its first look, until its end.
+views {
+  most: 64
+  live: core cell("view") != done and core map_has(all, core cell("view"))
+  all: core shared("views") = done then { {} } else core shared("views")
+  run(do Block): wholes inside or live then core run(do) else {
+    core lock("views")
+    n: (core shared("view") = done then 0 else core shared("view")) + 1
+    core share("view", n)
+    core share("views", core map_put(all, n text, done))
+    core unlock("views")
+    core set_cell("view", n text)
+    r: { ["", core run(do)] } | else(e) { [core cell("kind"), e] }
+    core set_cell("view", done)
+    let_go(n text, false)
+    r _at 0 = "" then r _at 1 else core failure(r _at 0, r _at 1)
+  }
+  -- what is read after waiting for a time is read anew
+  renew: wholes inside or not live then done else let_go(core cell("view"), true)
+  let_go(id String, stays Bool): {
+    h: core map_get(all, id)
+    h = done then done else core sql(h, "commit", [])
+    core lock("views")
+    rest: all without id
+    core share("views", stays then core map_put(rest, id, done) else rest)
+    h = done then done else core share("spare", spare add h)
+    core unlock("views")
+    h != done and core shared("behind") = true and opened = 0 then catch_up(h) else done
+  }
+  opened: maps values(all) where(h) { h != done } size
+  -- what was changed while someone was reading goes into data.db when the last one has read to the end
+  catch_up(h Number): {
+    r: core sql(h, "pragma wal_checkpoint", []) _at 1
+    r _at 0 = 0 and r _at 1 = r _at 2 then core share("behind", false) else done
+  } | else(e) { done }
+  spare: core shared("spare") = done then [] else core shared("spare")
+
+  handle: {
+    main: base handle
+    core shared("reader") = done then main else live then own(core cell("view")) else core shared("reader")
+  }
+  own(id String): {
+    core map_get(all, id) != done then core map_get(all, id) else {
+      core lock("views")
+      h: { taken(id) } | else(e) { e }
+      core unlock("views")
+      core type_of(h) = "String" then core failure("unexpected", h)
+      else h = done then {
+        core wait(5)
+        own(id)
+      } else h
+    }
+  }
+  -- done when all of them are taken. The first look comes right after begin, so that the view starts here
+  taken(id String): {
+    core map_get(all, id) != done then core map_get(all, id) else {
+      spare size = 0 and opened >= most then done else {
+        h: spare size > 0 then spare last else connection(core shared("database file"))
+        spare size > 0 then core share("spare", lists part(spare, 0, spare size - 1)) else done
+        core sql(h, "begin", [])
+        core sql(h, "select 1 from sqlite_master limit 1", [])
+        core share("views", core map_put(all, id, h))
+        h
+      }
+    }
+  }
+  connection(path String): {
+    h: core sql_open(path)
+    core sql(h, "pragma query_only = 1", [])
+    h
+  }
 }
 
 -- a value as the database keeps it
@@ -166,11 +266,15 @@ tables {
   order(t Table): " order by " + (t _sort add "rowid" | join ", ")
   shown(t Table): "select * from " + t _name + filter(t) + (t _sort size = 0 then "" else " order by " + (t _sort join ", "))
 
-  rows(t Table, more String): {
+  -- what a record holds from other tables is read in the same look
+  together(kind String, do Block): kind = "" or (core attributes(kind) all(a) { a _at 0 = "_saved" or kept scalar(maybe inner(a _at 1)) }) then core run(do) else views run(do)
+  rows(t Table, more String): together(t _kind, () { rows_now(t, more) })
+  one(t Table, id Any): together(t _kind, () { one_now(t, id) })
+  rows_now(t Table, more String): {
     r: base ask("select * from " + base quoted(t _name) + filter(t) + order(t) + more, t _args)
     lists part(r, 1, r size) each(x) { record(t _name, t _kind, r _at 0, x) }
   }
-  one(t Table, id Any): {
+  one_now(t Table, id Any): {
     r: base ask("select * from " + base quoted(t _name) + filter(with_id(t, id)), t _args add kept value(id))
     r size = 1 then core failure("notfound", shower text_of(id) + " is not found in " + t _name) else record(t _name, t _kind, r _at 0, r _at 1)
   }
@@ -251,8 +355,8 @@ tables {
         full: core map_keys(extra) fold(m: names has "id" and not counted and not core map_has(noted, "id") then core map_put(noted, "id", ids new text) else noted, k) { core map_put(m, k, core map_get(extra, k)) }
         keys: core map_keys(full)
         keys each(k) { names has k then k else missing(t _name, k) }
-        keys size = 0 then base ask("insert into " + base quoted(t _name) + " default values", []) else {
-          base ask("insert into " + base quoted(t _name) + " (" + (keys each(k) { base quoted(k) } | join ", ") + ") values (" + (keys each(k) { "?" } | join ", ") + ")", keys each(k) { core map_get(full, k) })
+        keys size = 0 then base change("insert into " + base quoted(t _name) + " default values", []) else {
+          base change("insert into " + base quoted(t _name) + " (" + (keys each(k) { base quoted(k) } | join ", ") + ") values (" + (keys each(k) { "?" } | join ", ") + ")", keys each(k) { core map_get(full, k) })
         }
         r: base ask("select * from " + base quoted(t _name) + " where rowid = last_insert_rowid()", [])
         children(t, one, r)
@@ -314,7 +418,7 @@ tables {
     noted: names has "updated" and not core map_has(given, "updated") then core map_put(given, "updated", dates universal(clock now)) else given
     keys: core map_keys(noted)
     keys size = 0 then done else {
-      base ask("update " + base quoted(t _name) + " set " + (keys each(k) { base quoted(k) + " = ?" } | join ", ") + " where id = ?", keys each(k) { core map_get(noted, k) } | add kept value(id))
+      base change("update " + base quoted(t _name) + " set " + (keys each(k) { base quoted(k) + " = ?" } | join ", ") + " where id = ?", keys each(k) { core map_get(noted, k) } | add kept value(id))
     }
     one(t, id)
   }
@@ -331,8 +435,8 @@ tables {
     id != done then {
       one(t, id)
       n: with_id(t, id)
-      base ask("delete from " + base quoted(t _name) + filter(n), n _args)
-    } else base ask("delete from " + base quoted(t _name) + filter(t), t _args)
+      base change("delete from " + base quoted(t _name) + filter(n), n _args)
+    } else base change("delete from " + base quoted(t _name) + filter(t), t _args)
     done
   }
 }
@@ -346,6 +450,7 @@ queries {
     r: base ask(sql, args each(a) { kept value(a) })
     lists part(r, 1, r size) each(x) { tables record(path, kind, r _at 0, x) }
   }
+  change(db Any, path String, given Map, kind String): wholes run(() { ask(db, path, given, kind) })
   parts_text(p Any): p fold(out: [], x) { core type_of(x) = "String" then out add x else core type_of(x) = "List" then out + parts_text(x) else out add x sql }
   parts_args(p Any): p fold(out: [], x) { core type_of(x) = "String" then out else core type_of(x) = "List" then out + parts_args(x) else out + x args }
 

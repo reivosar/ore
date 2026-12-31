@@ -44,6 +44,7 @@ clock {
   now: Date(_moment: core now())
   today: dates of_day(numbers floor((core now() + core zone(core now())) / 86400000))
   wait(length Duration): {
+    views renew
     core wait(length _ms floor)
     done
   }

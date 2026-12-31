@@ -114,7 +114,16 @@ flowchart LR
   S --> A["returned by the API: 404"]
 ```
 
-A failure halfway through must not leave a mess either. What one operation changes in the database happens as a whole, or not at all. If the order cannot be saved, the stock is put back.
+A failure halfway through must not leave a mess either. Changes that belong together are written together:
+
+```
+db transaction {
+  db stocks update id {count: stock count - 1}
+  db orders add {name: stock name}
+}
+```
+
+They happen as a whole, or not at all. If the order cannot be saved, the stock is put back. There is no commit and no rollback to write, and if you forget the `{ }`, ore says so before the program runs.
 
 **What this costs.** You cannot tell from the code alone which lines can fail. Go and Rust show it on the page. And what has left for the outside world cannot be taken back. That is why mail goes out last, after everything else has gone well.
 

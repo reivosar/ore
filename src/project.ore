@@ -319,11 +319,11 @@ projects {
   -- the body of an operation, with what @log and the database add around it
   body(world World, d Def, s Sig): {
     n: s node
-    changes: core bit_and(s does, 4) != 0
-    l: Lowerer(world: world, file: d file, folder: d folder, cur: d id, within: changes then "whole" else "")
+    looks: core bit_and(s does, 20) = 16
+    l: Lowerer(world: world, file: d file, folder: d folder, cur: d id, within: "")
     e: (lists numbers(0, s params size, [])) fold(e: envs bind(envs empty, "self", d id, false), i) { envs bind(e, s params _at i, s kinds _at i, false) }
     inner: n kids _at 1
-    whole: changes then node("inner", "wholes.run", [quiet_block(inner)], n line) else inner
+    whole: looks then node("inner", "views.run", [quiet_block(inner)], n line) else inner
     tree: s marks size = 0 then whole else {
       only: given(s marks _at (s marks size - 1))
       node("inner", "logs.watch", [
@@ -335,13 +335,14 @@ projects {
       ], n line)
     }
     q: l expr(tree, e)
-    -- what it sends is sent by itself, later, so whoever asks it need not mind
-    p: changes and core bit_and(q does, 8) != 0 then q with {does: q does - 8} else q
+    p: gathered(l, q, n) with {does: acts asked(q does)}
     n kids size > 2 then l fitted(p, s kind, n, "the answer of " + n text) else p
   }
+  -- several changes with nothing around them could be left half done
+  gathered(l Lowerer, p Piece, n Node): core bit_and(p does, 32) = 0 then p else l blame(p, n, (n kind = "operation" then n text else "this line") + " changes the database more than once. Write db transaction { } around what belongs together, so that a failure leaves nothing half done")
   named_line(world World, everyone Map, file Map, n Node): {
     l: outer(world, everyone, file path, file folder)
-    l named_value(n, envs empty)
+    gathered(l, l named_value(n, envs empty), n)
   }
   outer(world World, everyone Map, path String, folder String): {
     names: core map_has(world names, folder) then core map_get(world names, folder) else { {} }
@@ -358,7 +359,7 @@ projects {
     lines: (lists numbers(0, others size, [])) each(i) {
       x: others _at i
       l: outer(world, everyone, x file path, x file folder)
-      {word: "_" + i text, piece: top_line(l, x node, envs bind(envs empty, "self", "?", false)), line: x node line, name: ""}
+      {word: "_" + i text, piece: gathered(l, top_line(l, x node, envs bind(envs empty, "self", "?", false)), x node), line: x node line, name: ""}
     }
     asked: queries where(q) { not (q making) } each(q) {
       l: Lowerer(world: world with {names: core map_put(world names, q folder, {})}, file: q path, folder: q folder, cur: "", within: "")
@@ -452,7 +453,7 @@ projects {
     sql: core file_read(f path)
     first: sqls first_word(sql)
     making: first = "create"
-    changes: first != "select" and first != "with"
+    changes: first = "with" then sqls changing(sql) else first != "select"
     empty: node("list", "", [], 1)
     r: making then { {value: empty, wrong: []} } else tried(() { sqls tree(sql, f path, words) }, empty)
     names: sqls names(r value)

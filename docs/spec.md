@@ -568,7 +568,7 @@ stock > 0 then db orders add order else fail "sold out"
 
 - When it goes well, the value is used as it is. There is nothing to unwrap.
 - Without `else`, the failure goes to the sender by itself. No symbol marks it.
-- A failure undoes what the operation changed in the database. See [All or nothing](#all-or-nothing).
+- Inside `db transaction { }`, a failure puts back what was changed in the database. See [All or nothing](#all-or-nothing).
 - It never disappears. A failure that nobody handles is shown at the prompt, or returned by the API.
 - ore knows before running which operations can fail, and can be asked.
 
@@ -804,11 +804,47 @@ Inside an object, `db` has to be asked for with `@use(db)`.
 
 ### All or nothing
 
-What one operation changes in the database happens as a whole, or not at all. This includes what the objects it calls change.
+Changes that belong together go inside `db transaction { }`. They are kept as a whole, or not at all:
 
-- Changes that arrive at the same time wait for each other, so the last item in stock is sold once.
-- What cannot be undone, such as mail, goes out after the changes are settled.
-- So its answer cannot decide those changes. Trying to use it that way is reported before running.
+```
+shop {
+  @use(db)
+  place(id Number): db transaction {
+    stock: db stocks find id
+    db stocks update id {count: stock count - 1}
+    db orders add {name: stock name}
+    stock count > 0 then { "sold" } else { fail "sold out" }
+  }
+}
+```
+
+- When the last line is reached, everything is kept. When something fails on the way, everything inside is put back, and the failure goes on. There is no commit and no rollback to write.
+- The last line is the answer, so `order: db transaction { ... }` works too.
+- What the objects it calls change belongs to it. A `db transaction { }` inside another one is a part of the outer one.
+- One change alone needs nothing around it. It is kept at once, and stays when a later line fails.
+- An operation or a line that changes the database more than once with nothing around it is reported before running. Changes in different branches of `then` or `when` count as one, and a change inside `each` counts as many.
+
+A failure that is caught puts back only what was changed on its way:
+
+```
+place(name String): db transaction {
+  db orders add {name: name}
+  parts take 1 | else(e) { "no part" }
+}
+```
+
+If `parts take 1` fails, what it changed is put back, and the order stays. Without `else`, both are put back.
+
+- Transactions wait for each other, so the last item in stock is sold once. What a change depends on is read inside the same `{ }`.
+- Something slow, such as `fetch`, is better written before `db transaction`, because other changes wait until it ends.
+- What cannot be undone, such as mail, goes out after the end. When everything is put back, it does not go out.
+- So its answer cannot be used inside. Trying to use it that way is reported before running.
+
+### Reading while others change
+
+Reading waits for nobody. Until a transaction ends, everyone else sees the database as it was before.
+
+An operation that only reads sees one moment, from its first look at the database until its end. Reading the same thing twice gives the same answer, whatever others change in between. After `clock wait`, it looks anew, so an operation can wait for something to change.
 
 ### Writing SQL
 
@@ -852,7 +888,8 @@ db search {words: ["%red%", "%apple%"], match: "or"}
 - The SQL behind any line can be shown before it is sent.
 - A table and a `.sql` file with the same name are reported before running.
 - Numbers stay exact in the database too. ore stores and totals them itself, because SQLite alone does not.
-- The database is SQLite. It is the file `data.db` in the folder of the app.
+- The database is SQLite. It is the file `data.db` in the folder of the app. While the app runs, `data.db-wal` and `data.db-shm` stand beside it. An app that is stopped from outside, as with Ctrl-C, leaves them there, and the next run goes on with them.
+- `db run "..."` runs SQL as it is written. Several statements with `;` between them are kept as a whole. `begin`, `commit`, and `rollback` are not taken: `db transaction { }` does that.
 - `db tables` runs `tables.sql`, where the `create table` lines are written.
 
 ## Conventions instead of settings

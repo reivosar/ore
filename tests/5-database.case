@@ -91,10 +91,12 @@ Stock {
 shop {
   @use(db)
   place(name String): {
-    stock: db stocks where (name = "apple") | first
-    db stocks update (stock id) {count: stock count - 1}
-    db orders add Order(name: name)
-    stock count > 1 then { "sold" } else { fail "sold out" }
+    db transaction {
+      stock: db stocks where (name = "apple") | first
+      db stocks update (stock id) {count: stock count - 1}
+      db orders add Order(name: name)
+      stock count > 1 then { "sold" } else { fail "sold out" }
+    }
   }
 }
 db tables
@@ -272,3 +274,205 @@ the table orders has no column price
 --- ore .
 index.ore line 1: the table orders has no column price
 (exit 2)
+
+=== a failure that is caught puts back only what was changed on its way
+--- file tables.sql
+create table if not exists stocks (id integer primary key, name text, count integer);
+create table if not exists orders (id integer primary key, name text, memo text);
+--- file index.ore
+Network {
+  answer(request Map) String
+}
+@share(network)
+fakenet {
+  @use(files)
+  answer(request Map): files append("sent.txt", request content + " ") | name
+}
+Stock {
+  id Number
+  name String
+  count Number
+}
+Order {
+  id Number
+  name String
+  memo Optional[String]
+}
+mail {
+  @use(network)
+  send(text String): "http://example.com" post text
+}
+parts {
+  @use(db)
+  take(id Number): db transaction {
+    db stocks update id {count: 0}
+    mail send "took"
+    fail "no part"
+  }
+  bare(id Number): {
+    db stocks update id {count: 1}
+    mail send "bare"
+    fail "no bare"
+  }
+}
+shop {
+  @use(db)
+  caught(name String): db transaction {
+    db orders add {name: name}
+    r: parts take 1 | else(e) { "went on after: " + e }
+    b: parts bare 1 | else(e) { e }
+    mail send ("order-" + name)
+    [r, b]
+  }
+  lost(name String): db transaction {
+    db orders add {name: name}
+    parts take 1
+  }
+  deep: db transaction {
+    db orders add {name: "one"}
+    x: {
+      db orders add {name: "two"}
+      {
+        db orders add {name: "three"}
+        fail "deep"
+      } | else(e) { db orders add {name: "after " + e} | name }
+    } | else(e) { "never" }
+    -- what is not there is not a failure, so the change stays
+    m: db orders update 1 {name: "new"} | memo | else "no memo"
+    [x, m]
+  }
+  later(name String): {
+    db orders add {name: name}
+    fail "after it"
+  }
+}
+db tables
+db stocks add {name: "apple", count: 2}
+shop caught "a"
+db stocks first | count
+shop lost "b" | else(e) e
+db stocks first | count
+shop deep
+db orders each(o) { o name }
+shop later "outside" | else(e) e
+db orders size
+total: db transaction {
+  db orders add {name: "x"}
+  db orders add {name: "y"}
+  db orders size
+}
+total
+clock wait 200 ms
+files find "sent.txt" | read
+--- ore .
+Stock(id: 1, name: "apple", count: 2)
+["went on after: no part", "no bare"]
+2
+"no part"
+2
+["after deep", "no memo"]
+["new", "one", "two", "after deep"]
+"after it"
+5
+7
+"order-a "
+
+=== changes that belong together are written together
+--- file index.ore
+Order {
+  name String
+}
+shop {
+  @use(db)
+  two(name String): {
+    db orders add {name: name}
+    db orders add {name: name}
+  }
+  many(names List): names each(n) { db orders add {name: n} }
+  asks(name String): {
+    one name
+    one name
+  }
+  one(name String): db orders add {name: name}
+  either(name String): name = "a" then { db orders add {name: "x"} } else { db orders add {name: "y"} }
+  apart(names List): names each(n) { db transaction { one n } }
+}
+shop one "a"
+--- ore .
+index.ore line 6: two changes the database more than once. Write db transaction { } around what belongs together, so that a failure leaves nothing half done
+index.ore line 10: many changes the database more than once. Write db transaction { } around what belongs together, so that a failure leaves nothing half done
+index.ore line 11: asks changes the database more than once. Write db transaction { } around what belongs together, so that a failure leaves nothing half done
+(exit 2)
+--- file index.ore
+mail {
+  @use(network)
+  send(text String): "http://example.com" post text
+}
+shop {
+  @use(db)
+  one(name String): {
+    db orders add {name: name}
+    mail send name
+  }
+  two(name String): db transaction {
+    one name
+    done
+  }
+}
+shop two "a"
+--- ore .
+index.ore line 12: this changes the database and uses the answer of what it sends, which goes out only after db transaction { } has ended. Send it outside
+(exit 2)
+--- file index.ore
+db run "create table if not exists orders (id integer primary key, name text)"
+db run "insert into orders (name) values ('a'); insert into nowhere values (1)" | else(e) e
+db orders size
+db run "begin" | else(e) e
+db transaction { db run "commit" } | else(e) e
+--- ore .
+"the database says: no such table: nowhere"
+0
+"write db transaction { } around what belongs together. ore does the rest"
+"write db transaction { } around what belongs together. ore does the rest"
+
+=== those who read wait for nobody, and see one moment
+--- mirrors
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text);
+--- file add_two.sql
+with fresh as (select 'c' as name union all select 'd') insert into orders (name) select name from fresh
+--- file index.ore
+settings { mirror String }
+shop {
+  @use(db, clock, network, settings)
+  slow: db transaction {
+    db orders add {name: "a"}
+    clock wait 400 ms
+    db orders add {name: "b"}
+  }
+  twice: {
+    before: db orders size
+    got: settings mirror | fetch
+    [before = db orders size, got size > 0]
+  }
+  anew: {
+    before: db orders size
+    clock wait 600 ms
+    [before, db orders size]
+  }
+  quick: db add_two
+}
+db tables
+@async shop slow
+clock wait 100 ms
+db orders size
+shop anew
+@async shop quick
+shop twice
+clock wait 200 ms
+db orders size
+--- ore .
+0
+[0, 2]
+[true, true]
+4

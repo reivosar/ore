@@ -87,9 +87,11 @@ closing {
   @use(db)
   prepare: {
     db tables
-    db orders add Order(day: "2026-12-30" date, amount: 100)
-    db orders add Order(day: "2026-12-31" date, amount: 20)
-    db orders add Order(day: "2026-12-31" date, amount: 3)
+    db transaction {
+      db orders add Order(day: "2026-12-30" date, amount: 100)
+      db orders add Order(day: "2026-12-31" date, amount: 20)
+      db orders add Order(day: "2026-12-31" date, amount: 3)
+    }
     done
   }
   close(day Date): {

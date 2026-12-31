@@ -107,9 +107,11 @@ main {
     p: load(path, false)
     { typed size = 0 then run(p lines, 0) else show(typed_message(p, typed)) } | else(e) {
       core err(e + "\n")
+      base close
       core exit(1)
     }
     typed size > 0 then later finish else core shared("open") != done then http serve else core shared("batches") = true then asleep else later finish
+    base close
   }
   -- one message from the terminal. The lines of index.ore do not run, so a batch does not open an API on its way
   typed_message(p Program, typed List): {
@@ -192,14 +194,15 @@ machine {
 -- One line at a time. What a line names stays for the lines after it.
 prompt {
   start: {
-    base: exists("index.ore") then main load(".", false) else {
+    mine: exists("index.ore") then main load(".", false) else {
       p: projects build(".", projects no_files, false, "index.ore")
       main ready(p, "data.db", false)
       p
     }
     -- the lines of the app wait for ore to be given its folder. Here only its names are used
-    kept: base read each(r) { {file: r file, nodes: r nodes where(x) { ["typedef", "object", "named"] has x node kind }, wrong: []} }
-    talk({read: kept, mine: [], queries: base queries, words: base words, line: "", answer: ""}, core terminal())
+    kept: mine read each(r) { {file: r file, nodes: r nodes where(x) { ["typedef", "object", "named"] has x node kind }, wrong: []} }
+    talk({read: kept, mine: [], queries: mine queries, words: mine words, line: "", answer: ""}, core terminal())
+    base close
   }
   exists(path String): { core file_info(path) _at 1 >= 0 } | else(e) { false }
 
