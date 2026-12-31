@@ -22,7 +22,7 @@ dna {
     done
   }
   -- x is where the row of random numbers is, and the answer is where it ended
-  chosen(numbers, n, x): n < 1 then { x } else {
+  chosen(numbers, n, x): n < 1 then x else {
     line: 1 to ([n, 60] smallest) | fold(all: [x], i) { all add ((all last * 3877 + 29573) remainder 139968) }
     screen show (line skip 1 | each(i) { numbers at (i + 1) } | bytes)
     chosen(numbers, n - 60, line last)

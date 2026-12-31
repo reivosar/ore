@@ -84,7 +84,7 @@ shop place ""
 - Everything is an object: a number, a piece of text, a record, a file, a page, an API.
 - There is one thing to do: send a message to an object and get an answer.
 - `3 + 4` sends `+ 4` to `3`. Arithmetic is not a special case.
-- Choosing and repeating are messages too, not special syntax: `vip then { 100 } else { 10 }`, `[1, 2, 3] each(n) { n * 2 }`.
+- Choosing and repeating are messages too, not special syntax: `vip then 100 else 10`, `[1, 2, 3] each(n) { n * 2 }`.
 - The receiver decides how to answer. The sender never reaches inside it.
 - An answer is an object, so it can take the next message.
 - A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
@@ -109,8 +109,12 @@ shop place ""
 `then` asks whether something is true. More questions follow one after the other, and nothing has to be put inside anything:
 
 ```
-stock > 5 then { "many" } else stock > 0 then { "few" } else { "none" }
+stock > 5 then "many" else stock > 0 then "few" else "none"
 ```
+
+- One value needs no `{ }`. More than one step goes in `{ }`, and so does a value with a `|` in it.
+- A `|` after the last value belongs to the whole: `big then a else b | size` is the size of the one that was chosen.
+- Without `else`, and when the question is not true, the answer is `done`.
 
 `when` compares one thing with several values:
 

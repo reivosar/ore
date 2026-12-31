@@ -1,7 +1,7 @@
 trees {
   @use(screen)
-  grow(n): n = 0 then { [] } else { [grow(n - 1), grow(n - 1)] }
-  count(tree List): tree size = 0 then { 1 } else { 1 + count(tree first) + count(tree last) }
+  grow(n): n = 0 then [] else [grow(n - 1), grow(n - 1)]
+  count(tree List): tree size = 0 then 1 else 1 + count(tree first) + count(tree last)
 
   run(k): {
     n: [k, 6] largest

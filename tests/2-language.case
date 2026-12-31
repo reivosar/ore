@@ -355,3 +355,109 @@ index.ore line 10: x should be a Number, not a String
 index.ore line 11: a Point has no colour
 index.ore line 12: n should be a Number, not a String
 (exit 2)
+
+=== one value after then and else needs no braces
+--- file index.ore
+Point {
+  x
+}
+t {
+  few(n): n > 5 then "many" else n > 0 then "few" else "none"
+  half(n): n remainder 2 = 0 then n / 2 else n * 3 + 1
+  only(n): n > 1 then "yes"
+  long(n): n > 1
+    then "a"
+    else "b"
+  piped(n): n > 1 then [1, 2] else [3] | size
+  both(n): n > 1 and n < 9 then n = 3 or n = 4 else false
+  sent(all List): all size = 0 then 0 else all total(x) { x > 1 then x else 0 }
+  mixed(n): n > 1 then { 1 } else 2
+  other(n): n > 1 then 1 else { 2 }
+  list(n): n = 0 then [] else [n, n - 1]
+  point(n): n = 0 then Point(x: 1) else Point(x: 2)
+  broken(n): n = 0 then fail "no" else n
+}
+t few 9
+t few 1
+t few 0
+t half 8
+t half 7
+t only 2
+t only 1
+t long 3
+t long 0
+t piped 3
+t piped 0
+t both 3
+t both 5
+t both 0
+t sent []
+t sent [1, 2, 3]
+t mixed 3
+t mixed 0
+t other 3
+t other 0
+t list 0
+t list 3
+t point 0
+t broken 3
+t broken 0 | else(e) { e text }
+--- ore .
+"many"
+"few"
+"none"
+4
+22
+"yes"
+"a"
+"b"
+2
+1
+true
+false
+false
+0
+5
+1
+2
+1
+2
+[]
+[3, 2]
+Point(x: 1)
+3
+"no"
+
+=== else without braces after a failure
+--- file index.ore
+{a: 1} find "b" | else 0
+{a: 1} find "b" | else(e) e text
+{a: 1} find "a" | else 0
+"12" number | else 0 | text
+"x" number | else 0 | text
+"x" number | else [1, 2] first
+fail "a" | else(e) { e text }
+--- ore .
+0
+"b is not found"
+1
+"12"
+"0"
+1
+"a"
+
+=== mistakes after then and else
+--- type
+1 = 1 then
+1 = 1 then else 2
+1 = 1 then 2 = 2 then 3 else 4
+1 = 1 then 2 3
+1 = 1 | else
+1 = 1 | else 2 3
+--- ore
+something is missing before the end of the line
+something is missing before else
+the line should end before then
+the line should end before a number
+something is missing before the end of the line
+the line should end before a number

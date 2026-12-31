@@ -29,7 +29,7 @@ def apart(a, b):
 def energy():
     e = 0
     for i, b in enumerate(bodies):
-        e += 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz)
+        e += 0.5 * b.mass * (b.vx ** 2 + b.vy ** 2 + b.vz ** 2)
         for o in bodies[i + 1:]:
             e -= b.mass * o.mass / apart(b, o)
     return e

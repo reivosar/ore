@@ -21,29 +21,28 @@ planets {
   ] each(b) { Body(x: b at 1, y: b at 2, z: b at 3, vx: (b at 4) * year, vy: (b at 5) * year, vz: (b at 6) * year, mass: (b at 7) * sun) }
 
   run(n): {
-    bodies: still start
+    -- the sun moves so that the middle of everything stays where it is
+    bodies: [
+      start fold(p: start first, b) { p with {vx: p vx - b vx * b mass / sun, vy: p vy - b vy * b mass / sun, vz: p vz - b vz * b mass / sun} }
+    ] + (start skip 1)
     screen show (energy bodies | decimals 9)
     screen show (energy(moved(bodies, n)) decimals 9)
   }
-  -- the sun moves so that the middle of everything stays where it is
-  still(bodies): [
-    bodies fold(p: bodies first, b) { p with {vx: p vx - b vx * b mass / sun, vy: p vy - b vy * b mass / sun, vz: p vz - b vz * b mass / sun} }
-  ] + (bodies skip 1)
-  moved(bodies, n): n = 0 then { bodies } else { moved(bodies each(b) { step(b, bodies) }, n - 1) }
+  moved(bodies, n): n = 0 then bodies else moved(bodies each(b) { step(b, bodies) }, n - 1)
   step(body, bodies): {
     b: bodies fold(p: body, o) {
       x: body x - o x
       y: body y - o y
       z: body z - o z
       far: x * x + y * y + z * z
-      far = 0 then { p } else {
-        m: o mass * (0.01 / (far * far root))
+      far = 0 then p else {
+        m: o mass * 0.01 / (far * far root)
         p with {vx: p vx - x * m, vy: p vy - y * m, vz: p vz - z * m}
       }
     }
     b with {x: b x + b vx * 0.01, y: b y + b vy * 0.01, z: b z + b vz * 0.01}
   }
   energy(bodies): bodies total(b) {
-    b mass / 2 * (b vx ** 2 + b vy ** 2 + b vz ** 2 - (bodies total(o) { o = b then { 0 } else { o mass / ((b x - o x) ** 2 + (b y - o y) ** 2 + (b z - o z) ** 2 | root) } }))
+    b mass / 2 * (b vx ** 2 + b vy ** 2 + b vz ** 2 - (bodies total(o) { o = b then 0 else o mass / ((b x - o x) ** 2 + (b y - o y) ** 2 + (b z - o z) ** 2 | root) }))
   }
 }

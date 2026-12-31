@@ -279,7 +279,8 @@ Reader {
       named: at(i + 2, "(")
       name: named then { need(i + 3, "word") text } else { "" }
       named then { need(i + 4, ")") } else { done }
-      b: knowing([name]) steps(named then { i + 5 } else { i + 2 })
+      from: named then { i + 5 } else { i + 2 }
+      b: at(from, "{") then { knowing([name]) steps(from) } else { knowing([name]) either(from) }
       piped(node("catch", name, [e, b], b next))
     }
     else {
@@ -292,7 +293,7 @@ Reader {
   choice(i Number): decided(either i)
   decided(c Node): word(c next, "then") then { then_else c } else chooses(c next) then { compared c } else { c }
   then_else(c Node): {
-    a: steps(c next + 1)
+    a: at(c next + 1, "{") then { steps(c next + 1) } else { either(c next + 1) }
     not word(a next, "else") then { node("then", "", [c, a], a next) } else {
       b: at(a next + 1, "{") then { steps(a next + 1) } else { choice(a next + 1) }
       node("then", "", [c, a, b], b next)

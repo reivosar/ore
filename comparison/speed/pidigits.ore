@@ -4,11 +4,11 @@ digits_of_pi {
   -- x / z is what is known of pi so far, and y / z is how much is still open. k is the next step, and i the next digit
   next(n, i, k, x, y, z): {
     d: y * 3 + x | quotient z
-    i > n then { done } else y > x or d != (y * 4 + x | quotient z) then {
+    i > n then done else y > x or d != (y * 4 + x | quotient z) then {
       odd: k * 2 + 1
       next(n, i, k + 1, (x + y * 2) * odd, y * k, z * odd)
     } else {
-      screen add (i remainder 10 = 0 then { "$d\t:$i\n" } else { d })
+      screen add (i remainder 10 = 0 then "$d\t:$i\n" else d)
       next(n, i + 1, k, (x - z * d) * 10, y * 10, z)
     }
   }

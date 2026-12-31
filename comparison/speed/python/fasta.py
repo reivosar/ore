@@ -11,15 +11,6 @@ HUMAN = {"a": 0.3029549426680, "c": 0.1979883004921, "g": 0.1975473066391, "t": 
 
 seed = 42
 
-def repeated(n):
-    twice = ALU + ALU
-    at = 0
-    while n > 0:
-        size = min(n, 60)
-        print(twice[at:at + size])
-        at = (at + size) % len(ALU)
-        n -= size
-
 def chosen(chances, n):
     global seed
     upto = []
@@ -37,7 +28,9 @@ def chosen(chances, n):
 
 n = int(sys.argv[1])
 print(">ONE Homo sapiens alu")
-repeated(n * 2)
+long = (ALU * (n // 100 + 1))[:n * 2]
+for i in range(0, n * 2, 60):
+    print(long[i:i + 60])
 print(">TWO IUB ambiguity codes")
 chosen(IUB, n * 3)
 print(">THREE Homo sapiens frequency")

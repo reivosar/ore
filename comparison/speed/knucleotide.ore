@@ -8,6 +8,6 @@ counted {
     all pairs | sort first | sort(0 - last) | each(p) { "$(p first) $(p last * 100 / (all values total) | decimals 3)\n" } | join
   } else {
     word: "GGTATTTTAATTTATAGT" first k
-    "$(all find word | else { 0 })\t$word"
+    "$(all find word | else 0)\t$word"
   }
 }

@@ -3,8 +3,8 @@ picture {
   run(n): screen add "P4\n$n $n\n$(0 to (n - 1) | each(y) { row(2 near * y / n - 1, n) } | join)"
   -- eight points are one byte
   row(y, n): 0 to ((n - 1) quotient 8) | each(i) {
-    (i * 8) to (i * 8 + 7) | fold(bits: 0, x) { bits * 2 + (x < n and stays(2 near * x / n - 1.5, y, 0, 0, 50) then { 1 } else { 0 }) }
+    (i * 8) to (i * 8 + 7) | fold(bits: 0, x) { bits * 2 + (x < n and stays(2 near * x / n - 1.5, y, 0, 0, 50) then 1 else 0) }
   } | bytes
   -- the point i, j starts in the middle and moves n times
-  stays(i, j, x, y, n): x * x + y * y > 4 then { false } else n = 0 or stays(i, j, x * x - y * y + i, 2 * x * y + j, n - 1)
+  stays(i, j, x, y, n): x * x + y * y > 4 then false else n = 0 or stays(i, j, x * x - y * y + i, 2 * x * y + j, n - 1)
 }
