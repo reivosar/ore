@@ -5,12 +5,11 @@ picture {
     0 to (n - 1) | each(y) { row(y, n) } | each(r) { screen add r }
     done
   }
-  row(y Number, n Number): 0 to ((n - 1) / 8 | floor) | each(i) { eight(i * 8, y, n, 0, 0) } | bytes
   -- eight points are one byte
-  eight(x Number, y Number, n Number, i Number, bits Number): i = 8 then { bits } else {
-    inside: x + i < n and stays(2 near * (x + i) / n - 1.5 near, 2 near * y / n - 1 near, 0 near, 0 near, 50)
-    eight(x, y, n, i + 1, bits * 2 + (inside then { 1 } else { 0 }))
-  }
+  row(y Number, n Number): 0 to ((n - 1) quotient 8) | each(i) {
+    0 to 7 | fold(bits: 0, k) { bits * 2 + (inside(i * 8 + k, y, n) then { 1 } else { 0 }) }
+  } | bytes
+  inside(x Number, y Number, n Number): x < n and stays(2 near * x / n - 1.5, 2 near * y / n - 1, 0 near, 0 near, 50)
   stays(a Number, b Number, x Number, y Number, left Number): {
     x * x + y * y > 4 then { false } else left = 0 then { true } else { stays(a, b, x * x - y * y + a, 2 * x * y + b, left - 1) }
   }

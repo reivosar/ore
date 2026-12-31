@@ -61,7 +61,7 @@ chance {
 
 screen {
   show(content Any): {
-    core out(shower text_of(content) + "\n")
+    core out_line(shower text_of(content))
     done
   }
   -- just this, without going to the next line

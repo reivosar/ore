@@ -187,7 +187,7 @@ while True:
 
 - They have been used by many people for years. ore is new, and runs only on a Mac with Apple silicon.
 - Python and Elixir need fewer lines than ore in the seventh task, and Python needs as many in the sixth.
-- Go, Rust, and Java are faster. ore is faster than Python in nine of [ten standard programs](../speed/README.md), but not faster than these three.
+- Go, Rust, and Java are faster. ore is faster than Python in [ten standard programs](../speed/README.md), but not faster than these three.
 - A number that changes in memory is easy in all five. ore has no way to write it.
 - What ore does by convention is not written anywhere in the code. A reader has to know the rule. The other five show it.
 - They have libraries, tools, and years of answers to look up.

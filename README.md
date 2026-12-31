@@ -90,7 +90,7 @@ The same is true inside one line. When there is a lot to work out, `each` spread
 pages each(p) { p count_of "ore" }
 ```
 
-**What this costs.** You cannot keep a counter in memory and add to it. A number that changes has to live in the database. Making new values instead of changing old ones also takes time. ore is faster than Python in nine of [ten standard programs](comparison/speed/README.md), and well behind Rust. For games, video, or heavy calculation it is still the wrong choice.
+**What this costs.** You cannot keep a counter in memory and add to it. A number that changes has to live in the database. Making new values instead of changing old ones also takes time. ore is faster than Python in [ten standard programs](comparison/speed/README.md), and well behind Rust. For games, video, or heavy calculation it is still the wrong choice.
 
 ## 3. Let failure travel by itself
 

@@ -2,10 +2,14 @@ matrix {
   @use(screen)
   -- one number of a table without an end
   at_place(i Number, j Number): 1 near / ((i + j) * (i + j + 1) / 2 + i + 1)
-  times(u [Number]): 0 to (u size - 1) | each(i) { row(u, i, 0, 0 near) }
-  row(u [Number], i Number, j Number, sum Number): j = u size then { sum } else { row(u, i, j + 1, sum + at_place(i, j) * (u at (j + 1))) }
-  turned(u [Number]): 0 to (u size - 1) | each(i) { column(u, i, 0, 0 near) }
-  column(u [Number], i Number, j Number, sum Number): j = u size then { sum } else { column(u, i, j + 1, sum + at_place(j, i) * (u at (j + 1))) }
+  times(u [Number]): {
+    places: 0 to (u size - 1)
+    places each(i) { places total(j) { at_place(i, j) * (u at (j + 1)) } }
+  }
+  turned(u [Number]): {
+    places: 0 to (u size - 1)
+    places each(i) { places total(j) { at_place(j, i) * (u at (j + 1)) } }
+  }
   both(u [Number]): turned(times u)
   dot(a [Number], b [Number]): a pair_with b | total(p) { p first * p last }
 

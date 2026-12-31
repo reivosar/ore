@@ -320,3 +320,49 @@ talk {
 }
 --- ore . talk begin
 ab
+
+=== totals and long texts on many cores
+--- file index.ore
+work {
+  @use(screen)
+  spin(n Number, s Number): n = 0 then { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
+  -- the same added up one after the other, and at the same time
+  same: {
+    a: 1 to 300 | fold(sum: 0, i) { sum + spin(3000, i) }
+    b: 1 to 300 | total(i) { spin(3000, i) }
+    a = b
+  }
+  failing: 1 to 300 | total(i) { spin(3000, i) > 0 and i = 250 then { fail "no 250" } else { 1 } }
+  told: 1 to 60 | total(i) {
+    spin(20000, i) >= 0 and i > 57 then { screen show "at $i" } else { done }
+    i
+  }
+  long: {
+    texts: ["ab" repeat 200000, "cd" repeat 300000, "ef" repeat 150000]
+    texts each(t) { t reverse } | each(t) { "$(t size) $(t first 3)" }
+  }
+  shown: {
+    ["ab" repeat 200000, "cd" repeat 150000] each(t) { screen show t }
+    screen show "x" repeat 65536
+    screen show "x" repeat 65535
+    screen show "end"
+  }
+}
+work same
+work failing | else(e) { e }
+work told
+work long
+[] total(x) { x * 2 }
+[4] total(x) { x * 2 }
+[Money(amount: 1.5, currency: "USD"), Money(amount: 2, currency: "USD")] total(x) { x * 2 }
+--- ore .
+true
+"no 250"
+at 58
+at 59
+at 60
+1830
+["400000 bab", "600000 dcd", "300000 fef"]
+0
+8
+7.00 USD

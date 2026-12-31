@@ -348,18 +348,25 @@ prims {
   }
   -- What is shown is gathered, and goes out when there is much of it, when ore waits for something, and at the end.
   -- For a person at a terminal it goes out at once
-  out(a): {
-    n: texts size(v(a, 0))
+  out(a): put_out(v(a, 0), 0)
+  -- the same with an end of the line after it. A long text is not copied for that
+  out_line(a): put_out(v(a, 0), 1)
+  put_out(t, ends): {
+    n: texts size(t)
     core g("out is") = 0 then {
       core s("out is", 1 + core int(core c_isatty(1)))
       core s("out", core c_malloc(65536))
     } else { 0 }
-    core g("out used") + n > 65536 then { flush } else { 0 }
-    n > 65536 then { written(1, v(a, 0) + 8, n) } else {
-      core c_memcpy(core g("out") + core g("out used"), v(a, 0) + 8, n)
+    core g("out used") + n + ends > 65536 then { flush } else { 0 }
+    n + ends > 65536 then { written(1, t + 8, n) } else {
+      core c_memcpy(core g("out") + core g("out used"), t + 8, n)
       core s("out used", core g("out used") + n)
-      core g("out is") = 2 then { flush } else { 10 }
     }
+    ends then {
+      core set_byte(core g("out"), core g("out used"), 10)
+      core s("out used", core g("out used") + 1)
+    } else { 0 }
+    core g("out is") = 2 then { flush } else { 10 }
   }
   flush: {
     n: core g("out used")

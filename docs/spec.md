@@ -425,7 +425,7 @@ ore aims for the safety of Rust and takes the work out of it.
 - Sharing needs no locks. A value cannot change, so any number of objects can read it.
 - Waiting needs no special marks. Code that waits reads the same as code that does not.
 - Passing a failure on to the sender takes nothing at all. It happens unless the failure is handled.
-- The price is speed. In nine of ten standard programs ore is faster than Python, and in most of them it is well behind Rust. See [the measurements](../comparison/speed/README.md).
+- The price is speed. In ten standard programs ore is faster than Python, and well behind Rust. See [the measurements](../comparison/speed/README.md).
 
 ## Let it fail
 
