@@ -1,0 +1,242 @@
+=== settings are given from outside, turned into their types, and looked at before anything runs
+--- file index.ore
+@check {
+  workers: 1 to 8
+  zones: max 2
+  fail when { workers = 7 and mail_from empty: "seven workers need a sender" }
+}
+settings {
+  api_key Secret
+  workers Number: 2
+  mail_from Optional[String]
+  zones [String]: []
+  pause: 30 seconds
+  loud: false
+  greeting: "$workers at work"
+  begins Date
+}
+
+shop {
+  look: {
+    key: settings api_key matches "abc # 1"
+    "$(settings greeting) $(settings api_key) $key $(settings mail_from | else "nobody") $(settings zones) $(settings pause) $(settings loud) $(settings begins)"
+  }
+}
+shop look
+settings workers + 1
+--- ore .
+settings: API_KEY is required
+settings: BEGINS is required
+(exit 2)
+--- file .env
+# a note
+
+export API_KEY="abc # 1"  # a key
+WORKERS = 9
+BEGINS=2027-01-01
+--- ore .
+settings: WORKERS must be from 1 to 8
+(exit 2)
+--- file .env
+API_KEY=
+WORKERS=many
+ZONES=a,b,c
+BEGINS=soon
+PAUSE=long
+--- ore .
+settings: API_KEY is required
+settings: WORKERS should be a Number, not "many"
+settings: PAUSE should be a Duration, such as 30 days, not "long"
+settings: BEGINS should be a Date, not "soon"
+settings: ZONES must have at most 2 items
+(exit 2)
+--- file .env
+API_KEY="abc # 1"
+WORKERS=7
+BEGINS=2027-01-01
+--- ore .
+settings: seven workers need a sender
+(exit 2)
+--- file .env
+API_KEY='abc # 1'
+BEGINS=2027-01-01 # the first
+WORKERS=3
+MAIL_FROM=me@b.jp
+ZONES=a, b
+PAUSE=5 minutes
+LOUD=true
+--- ore .
+"3 at work *** true me@b.jp [\"a\", \"b\"] 5 minutes true 2027-01-01"
+4
+--- ore . shop look
+"3 at work *** true me@b.jp [\"a\", \"b\"] 5 minutes true 2027-01-01"
+
+=== a line of .env that cannot be read is told without what is in it
+--- file index.ore
+settings { a_key String }
+settings a_key
+--- file .env
+A_KEY=1
+this is a secret
+A_KEY=2
+B_KEY="open
+C_KEY="shut" and more
+1D=3
+--- ore .
+.env line 2: NAME=value is expected here
+.env line 3: A_KEY is written twice
+.env line 4: the quotes around B_KEY are not closed, or something follows them
+.env line 5: the quotes around C_KEY are not closed, or something follows them
+.env line 6: NAME=value is expected here
+(exit 2)
+--- file .env
+A_KEY="two\nlines, a \"quote\", a \\ and a \$"
+--- ore .
+"two\nlines, a \"quote\", a \\ and a $"
+--- file .env
+A_KEY='as \n it is'
+--- ore .
+"as \\n it is"
+
+=== each folder names its own settings, and a test reads .env.test
+--- file index.ore
+settings { a_name String }
+Shop { look(text String) String }
+shop {
+  @use(mail)
+  look(text String): mail send ("$text " + settings a_name)
+}
+shop look "hi"
+--- file mail/index.ore
+Mail { send(text String) String }
+settings { mail_key Secret }
+@share(mail)
+sender {
+  @use(settings)
+  send(text String): "$text $(settings mail_key matches "k")"
+}
+@share(mail, test)
+fake { send(text String): "fake " + text }
+--- file index.test.ore
+shop look "hi"
+-> "fake hi bob"
+
+1 + 1
+-> 2
+--- ore .
+settings: A_NAME is required
+settings: MAIL_KEY is required
+(exit 2)
+--- file .env
+A_NAME=ann
+MAIL_KEY=k
+--- ore .
+"hi ann true"
+--- ore test
+index.test.ore line 1
+  wanted  "fake hi bob"
+  got     fail "A_NAME is required"
+1 passed, 1 failed
+(exit 1)
+--- file .env.test
+A_NAME=bob
+--- ore test
+2 passed, 0 failed
+
+=== settings without settings { }
+--- file index.ore
+shop {
+  @use(settings)
+  look: (settings find "SOME_NAME") + (settings secret "SOME_KEY" | text)
+}
+shop look
+--- ore .
+the setting SOME_NAME is not found
+(exit 1)
+--- file .env
+SOME_NAME=x
+SOME_KEY=y
+--- ore .
+"x***"
+
+=== mistakes in settings: no type
+--- file index.ore
+settings { foo }
+--- ore .
+index.ore line 1: what foo is cannot be told from its name. Write its type, as in foo Number
+(exit 2)
+
+=== mistakes in settings: a value that is taken
+--- file index.ore
+settings { b(x Number): x }
+--- ore .
+index.ore line 1: settings { } holds names with their types, and with what to use when nothing is given, as in port Number: 8000
+(exit 2)
+
+=== mistakes in settings: a rule for a name that is not there
+--- file index.ore
+@check { nope: max 1 }
+settings { workers Number: 1 }
+--- ore .
+index.ore line 1: settings has no nope
+(exit 2)
+
+=== mistakes in settings: a rule that does not suit
+--- file index.ore
+@check { workers: not empty }
+settings { workers Number: 1 }
+--- ore .
+index.ore line 1: not empty cannot be asked of WORKERS, which is a Number
+(exit 2)
+
+=== mistakes in settings: twice in one folder
+--- file index.ore
+settings { a_key Secret }
+settings { b_key Secret }
+--- ore .
+index.ore line 2: settings is already a name in this folder
+(exit 2)
+
+=== mistakes in settings: a name that is not there
+--- file index.ore
+settings { workers Number: 1 }
+settings nope
+--- ore .
+index.ore line 2: a settings does not know nope. It knows: workers
+(exit 2)
+
+=== mistakes in settings: an Optional that is used as it is
+--- file index.ore
+settings { mail_from Optional[String] }
+settings mail_from upper
+--- ore .
+index.ore line 2: mail_from may not be there. Write what to use then, as in mail_from | else ...
+(exit 2)
+
+=== mistakes in settings: a value of another type
+--- file index.ore
+settings { workers Number: "a" }
+--- ore .
+settings: the answer of workers should be a Number, not "a"
+(exit 2)
+
+=== settings at the prompt
+--- type
+settings {
+  workers Number: 7
+  zone String
+}
+settings { workers Number: 7 }
+settings workers
+--- ore
+settings: ZONE is required
+7
+
+=== an API listens where the settings say, and the environment comes first
+--- file index.ore
+settings { port Number: 1 }
+big: 3
+api open big
+--- serve .
+--- ask GET /big
+200 3

@@ -95,10 +95,10 @@ checking {
   lost(items List): items fold(out: [], x) {
     m: projects mark(x marks, "check")
     n: x node
-    fits: n kind = "typedef" and not projects is_interface(n) or n kind = "object" and n text = "rules"
+    fits: n kind = "typedef" and not projects is_interface(n) or n kind = "object" and (n text = "rules" or n text = "settings")
     inner: n kind = "typedef" or n kind = "object" then n kids each(k) { projects unmarked(k, []) } where(k) { projects mark(k marks, "check") size > 0 and k node kind != "operation" } each(k) { projects mark(k marks, "check") _at 0 } else []
     all: (m size > 0 and not fits then [m _at 0] else []) + inner
-    out + all each(k) { projects mistake(x file path, k line, "@check is written above a type, an operation with a body, or rules { }") }
+    out + all each(k) { projects mistake(x file path, k line, "@check is written above a type, an operation with a body, rules { }, or settings { }") }
   }
 
   -- @check { amount: 1 to 100 }  rules { amount Number }
@@ -186,6 +186,52 @@ checking {
       }
     }
   }
+  -- settings { port Number: 8000 }: each name becomes an operation that answers with what was given, or with what follows the :
+  settings_of(l Lowerer, n Node, own List): {
+    kids: n kids where(k) { k kind != "gap" }
+    fits: (k) { k kind = "attribute" or k kind = "operation" and k kids _at 0 kids size = 0 }
+    good: kids where(k) { core run(fits, k) }
+    kinds: good each(a) { setting_kind(l, a) }
+    names: good each(a) { a text }
+    types: kinds each(k) { type_node(k kind, n line) }
+    g: gathered(l, "settings", names, kinds each(k) { k kind }, good where(a) { typed_by(a) = done } each(a) { a text }, own)
+    outer: g with {
+      items: g items each(r) { r with {text: environs outside_name(r text)} }
+      crosses: g crosses each(c) { c with {text: environs outside_name(c text)} }
+    }
+    params: (lists numbers(0, names size, [])) each(i) { projects node("param", names _at i, [types _at i], n line) }
+    ops: (lists numbers(0, names size, [])) each(i) {
+      a: good _at i
+      id: projects node("str", l folder + "/" + a text, [], a line)
+      needed: projects node("word", maybe is(kinds _at i kind) then "false" else "true", [], a line)
+      given: projects node("inner", "environs.one_of", [id, needed], a line)
+      body: a kind = "attribute" then given else projects node("then", "", [projects node("inner", "environs.has_one", [id], a line), given, a kids _at 1], a line)
+      projects node("operation", a text, [projects node("params", "", [], a line), body, types _at i], a line)
+    }
+    {
+      members: ops each(o) { {node: o, marks: []} }
+      ops: g items size = 0 and g crosses size = 0 then [] else [hidden("_check", params, outer, n line)]
+      wrong: kinds fold(out: g wrong, k) { out + k wrong } + (kids where(k) { not core run(fits, k) } each(k) { l problem(k, "settings { } holds names with their types, and with what to use when nothing is given, as in port Number: 8000") })
+    }
+  }
+  -- the type that is written, or done
+  typed_by(a Node): {
+    at: a kind = "attribute" then 1 else 2
+    a kids size > at then a kids _at at else done
+  }
+  -- without a type, the name says it, and then the value after the :
+  setting_kind(l Lowerer, a Node): {
+    v: a kind = "operation" then a kids _at 1 kind else ""
+    said: v when { "num": "Number", "str", "woven": "String", "dur": "Duration", "date": "Date", "word": ["true", "false"] has a kids _at 1 text then "Bool" else "", else: "" }
+    named: projects kind_of(l, a, typed_by(a))
+    typed_by(a) = done and named wrong size > 0 and said != "" then { {kind: said, wrong: []} } else named
+  }
+  type_node(k String, line Number): {
+    maybe is(k) then projects node("maybe", (maybe inner(k) split "/") last, [], line)
+    else k starts "[" then projects node("listof", (k _cut(1, k _size - 1) split "/") last, [], line)
+    else projects node("typed", k = "?" then "Any" else (k split "/") last, [], line)
+  }
+
   -- messages { } belongs to the whole app
   misplaced(things List): things where(x) { x node kind = "object" and x node text = "messages" } fold(out: [], x) {
     x file folder != "" then out add projects mistake(x file path, x node line, "messages { } is written once, in the folder of the app") else {

@@ -254,9 +254,9 @@ Reader {
   checked(i Number, top Bool): {
     at(i + 2, "{") then done else wrong(i, "@check holds its rules in { }, as in @check { name: not empty }")
     about: marked_thing i
-    at(about, "end") then wrong(i, "@check is written above a type, an operation with a body, or rules { }") else done
+    at(about, "end") then wrong(i, "@check is written above a type, an operation with a body, rules { }, or settings { }") else done
     rules: seeing(about) rule_lines(lines(i + 3), [], [])
-    s: top then statement(lines(rules next), true) else at(lines(rules next), "}") then wrong(i, "@check is written above a type, an operation with a body, or rules { }") else member lines(rules next)
+    s: top then statement(lines(rules next), true) else at(lines(rules next), "}") then wrong(i, "@check is written above a type, an operation with a body, rules { }, or settings { }") else member lines(rules next)
     node("mark", "check", [rules, s], s next) with {line: t _at i line}
   }
   -- where the thing itself begins, behind all of its marks

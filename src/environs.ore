@@ -1,0 +1,119 @@
+-- What is given from outside: the environment, and .env in the folder of the app. What the environment says comes first.
+environs {
+  -- text: what is written for this name, or a failure
+  text(name String): {
+    kept: core shared("settings file")
+    core setting(name) | else(e) {
+      kept != done and core map_has(kept, name) then core map_get(kept, name) else core failure(core cell("kind"), e)
+    }
+  }
+  -- api_key is written API_KEY outside
+  outside_name(name String): name upper
+
+  -- the mistakes of the file, as a list. ore test reads .env.test, so that it never meets a real key
+  read(folder String, testing Bool): {
+    name: testing then ".env.test" else ".env"
+    lines: prompt exists(folder + name) then core file_read(folder + name) split "\n" else []
+    r: (lists numbers(0, lines size, [])) fold(s: {found: {}, wrong: []}, i) {
+      l: (lines _at i) trim
+      l = "" or l starts "#" then s else one(s, l starts "export " then l _cut(7, l _size) trim else l, (folder = "./" then "" else folder) + name, i + 1)
+    }
+    core share("settings file", r found)
+    r wrong
+  }
+  -- NAME=value. What is written there is never told, because it may be a key
+  one(s Map, l String, file String, line Number): {
+    i: core text_find(l, "=", 0)
+    name: i < 0 then "" else l _cut(0, i) trim
+    bad: (what) { {found: s found, wrong: s wrong add projects mistake(file, line, what)} }
+    not (name has ("^[A-Za-z_][A-Za-z0-9_]*$" pattern)) then core run(bad, "NAME=value is expected here")
+    else core map_has(s found, name) then core run(bad, name + " is written twice")
+    else {
+      v: value(l _cut(i + 1, l _size) trim)
+      v = done then core run(bad, "the quotes around " + name + " are not closed, or something follows them") else { {found: core map_put(s found, name, v), wrong: s wrong} }
+    }
+  }
+  -- as it is, or in quotes. " #" begins a note. Only "" knows \n, \t, \", and \\
+  value(v String): {
+    double: v starts "\""
+    double or v starts "'" then {
+      end: closing(v, 1, double then 34 else 39)
+      rest: end < 0 then "" else v _cut(end + 1, v _size) trim
+      end < 0 or rest != "" and not (rest starts "#") then done else {
+        inside: v _cut(1, end)
+        double then plain(inside, 0, "") else inside
+      }
+    } else v starts "#" then "" else {
+      note: core text_find(v, " #", 0)
+      note < 0 then v else v _cut(0, note) trim
+    }
+  }
+  closing(v String, i Number, quote Number): {
+    i >= v _size then 0 - 1
+    else v _byte i = quote then i
+    else closing(v, quote = 34 and v _byte i = 92 then i + 2 else i + 1, quote)
+  }
+  plain(v String, from Number, out String): {
+    i: core text_find(v, "\\", from)
+    i < 0 or i + 1 >= v _size then out + v _cut(from, v _size) else {
+      c: v _cut(i + 1, i + 2)
+      real: c when { "n": "\n", "t": "\t", "\"", "\\", "$": c, else: "\\" + c }
+      plain(v, i + 2, out + v _cut(from, i) + real)
+    }
+  }
+
+  -- the values of every settings { }, held against their types and rules. All that is wrong is answered at once
+  fill(defs List, testing Bool): {
+    core share("settings given", {})
+    all: defs each(d) { looked_at(d, maps values(d ops) where(s) { not (s word starts "_") }) }
+    core share("settings given", all fold(m: {}, r) { r found fold(q: m, f) { core map_put(q, f _at 0, f _at 1) } })
+    app: defs where(d) { d folder = "" }
+    core share("settings of the app", app size > 0 then core global((app _at 0) id) else done)
+    -- a test may do without, as long as it does not ask
+    all fold(out: [], r) { out + ruled(r, testing) } | unique
+  }
+  looked_at(d Def, sigs List): {
+    got: sigs each(s) {
+      name: outside_name(s word)
+      raw: { text(name) } | else(e) { "" }
+      given: raw trim != ""
+      own: s node kids _at 1 kind = "then"
+      r: given then checks tried(name, () { doors from_terminal(s kind = "String" or s kind = "Secret" then raw else raw trim, s kind, name) }) else { {value: done, errors: []} }
+      {sig: s, name: name, given: given, own: own, value: r value, errors: r errors, missing: not given and not own and not maybe is(s kind)}
+    }
+    {
+      def: d
+      got: got
+      found: got where(g) { g given and g errors size = 0 } each(g) { [d folder + "/" + g sig word, g value] }
+    }
+  }
+  ruled(r Map, testing Bool): {
+    to: core global(r def id)
+    got: r got each(g) {
+      g given or not g own then g else {
+        t: checks tried(g name, () { core send(to, g sig word, []) })
+        g with {value: t value, errors: t errors}
+      }
+    }
+    wrong: got where(g) { g given or not testing } fold(out: [], g) {
+      g missing then out add checks wording("missing", {name: g name}) else out + (g errors each(e) { e message })
+    }
+    bad: got where(g) { g missing or g errors size > 0 } each(g) { g name }
+    rules: core has_operation(to, "_check") then core send(to, "_check", got each(g) { g value } add bad) each(e) { e message } else []
+    wrong + rules
+  }
+
+  -- port and host of the API: what the settings { } of the app says, and the plain name when it says nothing
+  of_app(name String): {
+    own: core shared("settings of the app")
+    own != done and core has_operation(own, name) then core send(own, name, []) text else text(outside_name(name))
+  }
+
+  -- inside settings { }: what was given for this name
+  has_one(id String): core map_has(core shared("settings given"), id)
+  one_of(id String, wanted Bool): {
+    has_one(id) then core map_get(core shared("settings given"), id)
+    else wanted then core failure("input", checks wording("missing", {name: outside_name((id split "/") last)}))
+    else done
+  }
+}

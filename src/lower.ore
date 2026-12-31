@@ -163,7 +163,7 @@ Lowerer {
       "inner": {
         all: exprs(n kids, e)
         at: core text_find(n text, ".", 0)
-        gather(all, irs of("call", n text, [irs of("global", n text _cut(0, at), [])] + irs_of(all)), n text = "queries.given" then "Bool" else n text starts "queries." then "?" else (all last) kind)
+        gather(all, irs of("call", n text, [irs of("global", n text _cut(0, at), [])] + irs_of(all)), n text = "queries.given" or n text = "environs.has_one" then "Bool" else n text starts "queries." or n text starts "environs." then "?" else (all last) kind)
       }
       "rule": rule(n, e)
       "cross": cross(n, e)

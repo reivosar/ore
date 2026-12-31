@@ -206,7 +206,7 @@ a {
   b(x Number): x
 }
 --- ore .
-index.ore line 1: @check is written above a type, an operation with a body, or rules { }
+index.ore line 1: @check is written above a type, an operation with a body, rules { }, or settings { }
 (exit 2)
 
 === @check is written above what it is about
@@ -216,7 +216,7 @@ A {
   b(x Number) Number
 }
 --- ore .
-index.ore line 1: @check is written above a type, an operation with a body, or rules { }
+index.ore line 1: @check is written above a type, an operation with a body, rules { }, or settings { }
 (exit 2)
 
 === @check is written above what it is about
@@ -226,7 +226,7 @@ A {
   b(x Number) Number
 }
 --- ore .
-index.ore line 2: @check is written above a type, an operation with a body, or rules { }
+index.ore line 2: @check is written above a type, an operation with a body, rules { }, or settings { }
 (exit 2)
 
 === @check is written above what it is about
@@ -236,7 +236,7 @@ a {
   @check { x: max 3 }
 }
 --- ore .
-index.ore line 3: @check is written above a type, an operation with a body, or rules { }
+index.ore line 3: @check is written above a type, an operation with a body, rules { }, or settings { }
 (exit 2)
 
 === @check is written above what it is about
@@ -267,7 +267,7 @@ index.ore line 3: @check is written above the operation, not in it
 big: 3
 big
 --- ore .
-index.ore line 1: @check is written above a type, an operation with a body, or rules { }
+index.ore line 1: @check is written above a type, an operation with a body, rules { }, or settings { }
 (exit 2)
 
 === @check is written above what it is about
@@ -277,7 +277,7 @@ Order {
   x Number
 }
 --- ore .
-index.ore line 2: @check is written above a type, an operation with a body, or rules { }
+index.ore line 2: @check is written above a type, an operation with a body, rules { }, or settings { }
 (exit 2)
 
 === rules hold no operations

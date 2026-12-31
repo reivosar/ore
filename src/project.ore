@@ -122,7 +122,7 @@ projects {
       core map_put(m, f, all)
     }
     world0: World(types: {}, names: {}, kinds: kinds, queries: {}, rules: {}, lib: false)
-    shared: shares(things, testing)
+    shared: core map_put(shares(things, testing), "settings", things where(x) { x node kind = "object" and x node text = "settings" } each(x) { x file folder })
     ruled: rule_things each(x) { {folder: x file folder, rules: checking shared_rules(x, world0)} }
     world1: world0 with {rules: ruled fold(m: {}, r) { core map_put(m, r folder, r rules) }}
     made: things each(x) { def(x, world1, shared) }
@@ -158,7 +158,7 @@ projects {
       n text = "" or n kind != "typedef" and n kind != "object" and n kind != "named" then s else {
         key: id_of(x file folder, n text)
         core map_has(s seen, key) then { {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is already a name in this folder")} }
-        else n kind != "typedef" and known objects has n text then { {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is a name of ore itself. Choose another")} }
+        else n kind != "typedef" and known objects has n text and not (n kind = "object" and n text = "settings") then { {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is a name of ore itself. Choose another")} }
         else { {seen: core map_put(s seen, key, true), wrong: s wrong} }
       }
     } wrong
@@ -211,14 +211,15 @@ projects {
     id: id_of(folder, n text)
     object: n kind = "object"
     l: Lowerer(world: world, file: x file path, folder: folder, cur: "", within: "")
-    members: n kids each(k) { unmarked(k, []) }
+    outside: object and n text = "settings" then checking settings_of(l, n, checking written(x marks)) else done
+    members: outside = done then n kids each(k) { unmarked(k, []) } else outside members
     attrs: members where(m) { m node kind = "attribute" }
     written: members where(m) { m node kind = "operation" or m node kind = "promise" }
     use: members where(m) { m node kind = "mark" and m node text = "use" }
     kinds: attrs each(a) { kind_of(l, a node, a node kids size > 1 then a node kids _at 1 else done) }
     logged: mark(x marks, "log")
     guarded: written each(o) { checking guarded(l, o) }
-    itself: object or is_interface(n) then checking no_rules else checking of_type(l, n, attrs, kinds each(k) { k kind }, checking written(x marks))
+    itself: outside != done then outside else object or is_interface(n) then checking no_rules else checking of_type(l, n, attrs, kinds each(k) { k kind }, checking written(x marks))
     hidden: guarded fold(out: [], g) { out + g hidden } + itself ops
     ops: guarded each(g) { g op }
     sigs: ops each(o) { sig(l, o node, logged + mark(o marks, "log")) } + (hidden each(h) { {sig: sig(l, h, []) sig, wrong: []} })
@@ -275,6 +276,8 @@ projects {
         found: shared list where(o) { o name = name and (folder = "" or (o folder split "/") last = folder) }
         found size > 1 then { {uses: r uses, wrong: r wrong add mistake(x file path, u line, "two folders share " + name + ". Write which one, as in @use(folder " + name + ")")} }
         else found size = 1 then { {uses: core map_put(r uses, name, target(found _at 0)), wrong: r wrong} }
+        -- the settings { } of the same folder
+        else name = "settings" and (shared settings has x file folder) then { {uses: core map_put(r uses, name, {how: "global", id: id_of(x file folder, name), kind: id_of(x file folder, name), does: 0}), wrong: r wrong} }
         else known objects has name or name = "network" then { {uses: core map_put(r uses, name, {how: name = "db" then "db" else "global", id: name, kind: name, does: 0}), wrong: r wrong} }
         else { {uses: r uses, wrong: r wrong add mistake(x file path, u line, name + " is not in the container. Nothing is shared as " + name)} }
       }

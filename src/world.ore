@@ -80,8 +80,8 @@ screen {
 }
 
 settings {
-  find(name String): core setting(name)
-  secret(name String): Secret(_hidden: core setting(name))
+  find(name String): environs text(name)
+  secret(name String): Secret(_hidden: environs text(name))
 }
 
 Secret {

@@ -609,7 +609,7 @@ ore aims for the safety of Rust and takes the work out of it.
 | Batches | run a line at set times |
 | Login | know who sent a message |
 | Mail | send one, or put a stand-in in its place |
-| Settings and secrets | given from outside, never written in the code |
+| Settings and secrets | given from outside, never written in the code. See [Settings](#settings) |
 | Logs | mark what to watch with `@log` |
 
 A batch is an ordinary line with a time in front of it:
@@ -656,6 +656,44 @@ ore myapp sales close 2026-12-31
 
 - `cron` starts in your home folder, and `files` means the folder you are in. So `cd` comes first.
 - `cron` does not wait for the last run to end, as `@every` does.
+
+### Settings
+
+What differs from one machine to the next is named in `settings { }`, with its type:
+
+```
+@check {
+  port: 1 to 65535
+}
+settings {
+  api_key Secret
+  port Number: 8000
+  mail_from Optional[String]
+}
+```
+
+```
+settings port
+settings mail_from | else "nobody"
+```
+
+The values come from the environment, or from a file named `.env` in the folder of the app. Outside, the names are written in capital letters:
+
+```
+# .env
+API_KEY=abc123
+PORT=9000
+```
+
+- What follows `:` is used when nothing is given. A name without it has to be given, unless it is `Optional`.
+- Each value is turned into its type and held against `@check` when the app starts. Everything that is missing or wrong is told at once, and nothing runs.
+- The environment comes before `.env`. A value with nothing in it counts as not given.
+- A list is written `a,b,c`, and a length of time as in ore: `30 seconds`.
+- In `.env`, `#` begins a note, and a value with a `#` or with spaces around it goes in quotes. `\n`, `\t`, `\"`, `\\`, and `\$` are known inside `" "`, and nothing is inside `' '`. A line that cannot be read is told with its number, and never with what is in it.
+- `settings { }` belongs to its folder. Each folder names what it needs itself.
+- `ore test` reads `.env.test` in the place of `.env`, so the keys in `.env` stay out of the tests. The environment still comes first. What is missing there stops only the test that asks for it.
+- Keep `.env` out of git. What is only for tests can go in.
+- Without `settings { }`, `settings find "HOME"` answers with one text, and `settings secret "API_KEY"` with a `Secret`. Inside an object, both have to be asked for with `@use(settings)`.
 
 ### Nothing else is needed
 
@@ -796,7 +834,7 @@ An API answers a failure with the matching status:
 - An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
 - A name given to an answer is free. In `big: db orders where price > 1000`, the type comes from `db orders`, not from `big`.
 - Moving or renaming a folder changes its URL.
-- An API listens on port 8000 of this machine only. The settings `PORT` and `HOST` change that.
+- An API listens on port 8000 of this machine only. `PORT` and `HOST`, given from outside or named in `settings { }`, change that.
 - What is not expected is answered with "something went wrong", and the reason goes only to the log.
 - Anything can be asked what it is tied to: its table, its URL, and its tests.
 - What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.

@@ -174,6 +174,8 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 `area` was not given here, so its condition is left out.
 
+What differs from one machine to the next, such as a key or a port, is named with its type too, in `settings { }`. The values come from the environment or from a file named `.env`, and an app that is missing one does not start.
+
 What is not the work itself, but an instruction about how to treat it, is written with `@`. `@check` is one of these. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
 
 How the code looks is a convention too. `ore tidy` lays out every file in the same way, and there is nothing to set.

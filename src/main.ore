@@ -27,10 +27,15 @@ main {
       misfits size > 0 then {
         misfits each(w) { core err(told(w) + "\n") }
         core exit(2)
-      } else remarks(p)
+      } else {
+        lost: unset(p, testing)
+        lost each(w) { core err("settings: " + w + "\n") }
+        lost size > 0 then core exit(2) else remarks(p)
+      }
     }
     p
   }
+  unset(p Program, testing Bool): environs fill(maps values(p world types) where(d) { d object and d name = "settings" }, testing)
   -- what could be written better is told, and the app runs all the same
   remarks(p Program): styles notes(p read) each(w) { core err("note: " + told(w) + "\n") }
   tidy(path String): {
@@ -43,6 +48,9 @@ main {
   told(w Map): core map_has(w, "file") then w file + " line " + w line text + ": " + w text else w text
   -- puts the program where it can run
   ready(p Program, database String, testing Bool): {
+    lost: environs read(database _cut(0, database _size - 7), testing)
+    lost each(w) { core err(told(w) + "\n") }
+    lost size > 0 then core exit(2) else done
     machine load(p unit)
     core share("testing", testing)
     testing then done else core share("database file", database)
@@ -247,6 +255,7 @@ prompt {
     news: names each(n) { "/" + n }
     machine load(Unit(types: p unit types where(t) { t id = "/_lines" or news has t id }, names: p unit names where(n) { news has n id }))
     main shared(p)
+    stop(main unset(p, false) each(w) { {text: "settings: " + w} })
     next: {read: s read, mine: mine, queries: s queries, words: words words, line: text, answer: ""}
     p lines where(l) { l type != "" or news has l word } | fold(state: next, l) { one(state, l) }
   }

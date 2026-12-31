@@ -137,8 +137,8 @@ doors {
 
 -- An API is an object that is open to the outside.
 http {
-  port: core setting("PORT") number | else(e) { 8000 }
-  host: core setting("HOST") | else(e) { "127.0.0.1" }
+  port: environs of_app("port") number | else(e) { 8000 }
+  host: environs of_app("host") | else(e) { "127.0.0.1" }
 
   serve: {
     l: core listen(host, port)
