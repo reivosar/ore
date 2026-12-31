@@ -1,0 +1,51 @@
+Letter {
+  code Number
+  upto Number
+}
+Line {
+  seed Number
+  letters [Number]
+}
+
+dna {
+  @use(screen)
+  alu: "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGG" + "GAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGA"
+    + "CCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAAT" + "ACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCA"
+    + "GCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGG" + "AGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCC"
+    + "AGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA"
+  iub: summed({a: 0.27, c: 0.12, g: 0.12, t: 0.27, B: 0.02, D: 0.02, H: 0.02, K: 0.02, M: 0.02, N: 0.02, R: 0.02, S: 0.02, V: 0.02, W: 0.02, Y: 0.02})
+  human: summed({a: 0.3029549426680, c: 0.1979883004921, g: 0.1975473066391, t: 0.3015094502008})
+  -- up to which of the 139968 numbers each letter is chosen
+  summed(chances Map): chances each(k, v) { [k code, v] } | fold(out: [], p) {
+    before: out size = 0 then { 0 } else { out last | upto }
+    out add Letter(code: p first, upto: before + (p last) * 139968)
+  }
+
+  run(n Number): {
+    screen show ">ONE Homo sapiens alu"
+    copied(alu + alu, 0, n * 2)
+    screen show ">TWO IUB ambiguity codes"
+    seed: chosen(iub, n * 3, 42)
+    screen show ">THREE Homo sapiens frequency"
+    chosen(human, n * 5, seed)
+    done
+  }
+  copied(twice String, at Number, left Number): left < 1 then { done } else {
+    size: [left, 60] smallest
+    screen show (twice cut(at + 1, at + size))
+    copied(twice, (at + size) remainder 287, left - size)
+  }
+  chosen(letters [Letter], left Number, seed Number): left < 1 then { seed } else {
+    line: more(letters, [left, 60] smallest, seed, [])
+    screen show (line letters bytes)
+    chosen(letters, left - 60, line seed)
+  }
+  more(letters [Letter], left Number, seed Number, out [Number]): left = 0 then { Line(seed: seed, letters: out) } else {
+    next: (seed * 3877 + 29573) remainder 139968
+    more(letters, left - 1, next, out add picked(letters, next, 1))
+  }
+  picked(letters [Letter], r Number, i Number): {
+    x: letters at i
+    r < x upto then { x code } else { picked(letters, r, i + 1) }
+  }
+}

@@ -52,6 +52,7 @@ clock {
 chance {
   roll(top Number): numbers floor(raw * top / 16777216) + 1
   pick(from List): from size = 0 then { core failure("notfound", "the list is empty") } else { from at(roll(from size)) }
+  shuffle(from List): from sort(x) { raw }
   raw: {
     b: core random(3)
     b _byte 0 * 65536 + b _byte 1 * 256 + b _byte 2
@@ -63,6 +64,19 @@ screen {
     core out(shower text_of(content) + "\n")
     done
   }
+  -- just this, without going to the next line
+  add(content Any): {
+    core out(shower text_of(content))
+    done
+  }
+  ask(question String): {
+    outside check("ask", "screen")
+    core out(question)
+    core line()
+  }
+  -- what is piped in
+  read: core file_read("/dev/stdin")
+  lines: texts lines_of(read)
 }
 
 settings {

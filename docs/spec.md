@@ -97,12 +97,41 @@ shop place ""
 - A word that takes no value takes nothing: in `order price * 2`, `order price` comes first.
 - With two or more values, the values go in parentheses right after the word: `sums between(1, 5)`.
 - A word takes the same number of values everywhere in an app. If two objects disagree, it is reported before running.
-- `then` and `else` are read last: `stock > 0 then { ... }` tests `stock > 0`.
+- `then`, `else`, and `when` are read last: `stock > 0 then { ... }` tests `stock > 0`.
 - `{ }` is a `Map` when its last line is `name: value`, or when it is empty. Otherwise it holds steps to run, and the last one is the answer.
 - In `where price > 1000`, `price` is the attribute of each item. If the items have none, it is the name from outside.
 - A line goes on when the next one begins with `|`, `then`, `else`, `and`, `or`, or a sign and a space.
 - What follows `--` is a note for people.
 - Names that begin with `_` belong to ore.
+
+### Choosing
+
+`then` asks whether something is true. More questions follow one after the other, and nothing has to be put inside anything:
+
+```
+stock > 5 then { "many" } else stock > 0 then { "few" } else { "none" }
+```
+
+`when` compares one thing with several values:
+
+```
+status when {
+  "paid": "on its way"
+  "new", "open": "waiting for the money"
+  "returned": {
+    db orders update id {status: "closed"}
+    "sent back"
+  }
+  else: "ask the shop"
+}
+```
+
+- The first line that fits is the answer. The others do not run.
+- Several values for one answer are separated by commas. More than one step goes in `{ }`.
+- What stands before `when` is asked once.
+- `else:` comes last. Without it, and when nothing fits, the answer is `done`, as with `then`.
+- A value that is written twice is reported before running.
+- `when` is for comparing with values. For anything else, such as `price > 1000`, use `then`.
 
 ## Types
 
@@ -110,8 +139,8 @@ A built-in type exists only if it has operations of its own. If all it does is c
 
 | Type | Holds | Operations of its own |
 |---|---|---|
-| `String` | text | join, split, search, replace |
-| `Number` | any number, whole or not | calculate, round |
+| `String` | text | join, split, search, replace, find by a pattern |
+| `Number` | any number, whole or not, of any length | calculate, round |
 | `Bool` | true or false | and, or, not |
 | `Date` | a date and time | move forward or back, find the weekday |
 | `Duration` | a length of time | add to a `Date`, convert to hours or days |
@@ -130,9 +159,48 @@ A built-in type exists only if it has operations of its own. If all it does is c
 - A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
 - A value that does not fit its type is stopped before running. A value from outside is stopped at the door.
 - `0.1 + 0.2` is exactly `0.3`. A number is kept as an exact fraction. One that never ends, such as `1 / 3`, is shown cut after ten digits.
-- A number that would need more than 18 digits or so stops with a message, instead of becoming wrong.
+- A whole number can be as long as it has to be: `2 ** 200` is exact to the last digit.
+- See [Numbers](#numbers) for the few that cannot be exact.
 - Types that exist for the machine are gone: no `char`, `byte`, `short`, `int`, `long`, `float`, or `double`.
 - No arrays, sets, or tuples to choose between. No `null`, no `void`.
+
+### Numbers
+
+- `+ - * /` and `**`, which is "to the power of". `-2 ** 2` is `-4`, and `2 ** 3 ** 2` is `2 ** 9`.
+- `7 quotient 2` is `3`, and `7 remainder 2` is `1`. Both round down, so `-7 remainder 3` is `2`.
+- Some answers have no exact form, such as `2 root`. They are near numbers: right to about 16 digits, and fast.
+- `0.1 near` makes one on purpose. Whatever is worked out with a near number is near.
+- An exact fraction whose two parts outgrow 18 digits or so becomes near by itself.
+- `4 root` is exactly `2`, because it comes out even. `round` makes a near number exact again.
+- `math pi` and `math e` are near numbers too.
+- There is no "not a number" and no infinity. `1 / 0` and `-1 root` fail.
+- `price decimals 2` is a text with that many places: `"2.50"`.
+
+### Text
+
+- A value goes into a text after `$`: `"Hello $name, $(price * 2) please"`. A name follows it directly, and anything else goes in `( )`. `\$` is a plain dollar.
+- Places are counted from 1, in characters, not in bytes: `"hello" cut(2, 4)` is `"ell"`.
+- A pattern is a text followed by `pattern`: `"[0-9]+" pattern`. `has`, `split`, `replace`, `count_of`, and `place_of` take a pattern where they take a text.
+- `matches` answers with every find, and `captures` with the parts in `( )` of each one.
+- `replace` can work out what to put there: `note replace("[0-9]+" pattern, (n) { n number * 2 })`.
+- Patterns are written as in Python and most other languages. `(?i)` at the start ignores case, `(?m)` lets `^` and `$` stand for each line, and `(?s)` lets `.` take the end of a line.
+- `\w`, `\d`, `\s`, and `\b` know only the letters and digits of ASCII. `$` means the very end.
+- A pattern never takes much longer because of how it is written. In exchange, it cannot look back (`\1`) or ahead (`(?=`).
+
+### What the built-in types can be asked
+
+| | |
+|---|---|
+| `Number` | `round` `floor` `ceiling` `absolute` `quotient` `remainder` `root` `near` `decimals` `to` `sine` `cosine` `tangent` `arctangent` `exponential` `logarithm` `character` `text` `to_json` |
+| `String` | `size` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `to_json` `base64` `from_base64` `sha256` `pattern` |
+| `List` | `size` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` |
+| `Map` | `size` `keys` `values` `has` `find` `put` `with` `without` `each` `where` `to_json` |
+
+- `pieces 3` cuts into threes, one after the other. `slices 3` takes three from every place.
+- `counts` tells how often each one is there: `text words | counts`.
+- `numbered` gives each one its `place`: `lines numbered | each(l) { "$(l place): $(l item)" }`.
+- `swap("abc", "xyz")` changes each `a` to `x`, each `b` to `y`, and each `c` to `z`.
+- `screen` shows a line with `show`, adds to the same line with `add`, asks a person with `ask`, and takes what comes in with `read` and `lines`. Inside an object it has to be asked for with `@use(screen)`.
 
 ### Types of your own
 
@@ -262,6 +330,8 @@ page show [user, orders]
 - Lines without a name run from top to bottom, each one finished before the next.
 - A line that changes something runs in the order it is written, even with a name, and the lines after it wait. ore knows which lines those are, so there is nothing to mark.
 - Waiting never blocks other objects.
+- `each` uses every core of the processor when the work is long enough to be worth it: `pages each(p) { p count_of "ore" }`. The answers keep their order. `total`, `largest`, `smallest`, and `sort` with a block do the same.
+- There is nothing to mark for that. When a block shows a line, writes, asks the network, or fails, ore goes back to one after the other from there, so what others can see happens in the order it is written.
 - An object is not an OS process or an OS thread. ore runs many of them on a few threads, as Go does with goroutines and Java with virtual threads.
 - A failure in a named line that only reads shows up where its answer is used. A failure in a line that changes something shows up right there.
 - A failure behind `@async` is never lost. It is reported and written down.
@@ -355,7 +425,7 @@ ore aims for the safety of Rust and takes the work out of it.
 - Sharing needs no locks. A value cannot change, so any number of objects can read it.
 - Waiting needs no special marks. Code that waits reads the same as code that does not.
 - Passing a failure on to the sender takes nothing at all. It happens unless the failure is handled.
-- The price is speed. ore gives some up so that people do not have to think about memory.
+- The price is speed. In nine of ten standard programs ore is faster than Python, and in most of them it is well behind Rust. See [the measurements](../comparison/speed/README.md).
 
 ## Let it fail
 

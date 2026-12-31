@@ -3,31 +3,46 @@
 json {
   write(x Any): {
     kind: core type_of(x)
-    kind = "String" then { quoted(x) }
-    else kind = "Number" then { x text }
-    else kind = "Bool" then { x text }
-    else kind = "Done" then { "null" }
-    else kind = "List" then { "[" + (x each(y) { write y } | join ",") + "]" }
-    else kind = "Map" then { "{" + (x each(k, v) { quoted(k) + ":" + write(v) } | join ",") + "}" }
-    else core has_operation(x, "_value") then { write(x _value) }
-    else kind = "Money" then { write({amount: x amount, currency: x currency}) }
-    else kind = "Date" then { quoted(dates universal(x)) }
-    else kind = "File" then { write({name: x name, size: x size, changed: x changed}) }
-    else core text_find(kind, "/", 0) < 0 then { quoted(x text) }
-    else {
-      names: core attributes(kind)
-      values: core fields(x)
-      seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") }
-      own: seen each(i) { quoted(names _at i _at 0) + ":" + write(values _at i) }
-      known_id: records kept(x) and not (names any(a) { a _at 0 = "id" }) and core map_has(records notes(x), "id")
-      "{" + ((known_id then { ["\"id\":" + write(records saved(x, "id"))] } else { [] }) + own | join ",") + "}"
+    kind when {
+      "String": quoted(x)
+      "Number": x text
+      "Bool": x text
+      "Done": "null"
+      "List": "[" + (x each(y) { write y } | join ",") + "]"
+      "Map": "{" + (x each(k, v) { quoted(k) + ":" + write(v) } | join ",") + "}"
+      else: {
+        core has_operation(x, "_value") then { write(x _value) }
+        else kind when {
+          "Money": write({amount: x amount, currency: x currency})
+          "Date": quoted(dates universal(x))
+          "File": write({name: x name, size: x size, changed: x changed})
+          else: {
+            core text_find(kind, "/", 0) < 0 then { quoted(x text) }
+            else {
+              names: core attributes(kind)
+              values: core fields(x)
+              seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") }
+              own: seen each(i) { quoted(names _at i _at 0) + ":" + write(values _at i) }
+              known_id: records kept(x) and not (names any(a) { a _at 0 = "id" }) and core map_has(records notes(x), "id")
+              "{" + ((known_id then { ["\"id\":" + write(records saved(x, "id"))] } else { [] }) + own | join ",") + "}"
+            }
+          }
+        }
+      }
     }
   }
   quoted(s String): "\"" + core text_join(escaped(s, 0, 0, [])) + "\""
   escaped(s String, from Number, i Number, out List): {
     i = s _size then { out add s _cut(from, i) } else {
       c: s _byte i
-      sign: c = 34 then { "\\\"" } else c = 92 then { "\\\\" } else c = 10 then { "\\n" } else c = 9 then { "\\t" } else c = 13 then { "\\r" } else c < 32 then { "\\u00" + ids hex(core div(c, 16)) + ids hex(core mod(c, 16)) } else { "" }
+      sign: c when {
+        34: "\\\""
+        92: "\\\\"
+        10: "\\n"
+        9: "\\t"
+        13: "\\r"
+        else: c < 32 then { "\\u00" + ids hex(core div(c, 16)) + ids hex(core mod(c, 16)) } else { "" }
+      }
       sign = "" then { escaped(s, from, i + 1, out) } else { escaped(s, i + 1, i + 1, (out add s _cut(from, i)) add sign) }
     }
   }
@@ -41,20 +56,24 @@ json {
   skip(s String, i Number): i < s _size and texts blank(s _byte i) then { skip(s, i + 1) } else { i }
   value(s String, i Number): {
     c: peek(s, i)
-    c = 34 then { text(s, i + 1, i + 1, []) }
-    else c = 123 then {
-      j: skip(s, i + 1)
-      peek(s, j) = 125 then { {found: {}, to_place: j + 1} } else { members(s, j, {}) }
+    c when {
+      34: text(s, i + 1, i + 1, [])
+      123: {
+        j: skip(s, i + 1)
+        peek(s, j) = 125 then { {found: {}, to_place: j + 1} } else { members(s, j, {}) }
+      }
+      91: {
+        j: skip(s, i + 1)
+        peek(s, j) = 93 then { {found: [], to_place: j + 1} } else { elements(s, j, []) }
+      }
+      else: {
+        c = 45 or numbers digit(c) then { number(s, i, i + 1) }
+        else named(s, i, "true") then { {found: true, to_place: i + 4} }
+        else named(s, i, "false") then { {found: false, to_place: i + 5} }
+        else named(s, i, "null") then { {found: done, to_place: i + 4} }
+        else { wrong(s, i) }
+      }
     }
-    else c = 91 then {
-      j: skip(s, i + 1)
-      peek(s, j) = 93 then { {found: [], to_place: j + 1} } else { elements(s, j, []) }
-    }
-    else c = 45 or numbers digit(c) then { number(s, i, i + 1) }
-    else named(s, i, "true") then { {found: true, to_place: i + 4} }
-    else named(s, i, "false") then { {found: false, to_place: i + 5} }
-    else named(s, i, "null") then { {found: done, to_place: i + 4} }
-    else { wrong(s, i) }
   }
   named(s String, i Number, w String): i + w _size <= s _size and s _cut(i, i + w _size) = w
   members(s String, i Number, out Map): {
@@ -87,7 +106,15 @@ json {
         b: pair then { hex4(s, i + 8) } else { 0 }
         pair and b >= 56320 and b < 57344 then { text(s, i + 12, i + 12, start add encoded(65536 + (a - 55296) * 1024 + b - 56320)) } else a >= 55296 and a < 57344 then { wrong(s, i) } else { text(s, i + 6, i + 6, start add encoded(a)) }
       } else {
-        sign: e = 110 then { "\n" } else e = 116 then { "\t" } else e = 114 then { "\r" } else e = 98 then { core text_of([8]) } else e = 102 then { core text_of([12]) } else e = 34 or e = 92 or e = 47 then { core text_of([e]) } else { wrong(s, i) }
+        sign: e when {
+          110: "\n"
+          116: "\t"
+          114: "\r"
+          98: core text_of([8])
+          102: core text_of([12])
+          34, 92, 47: core text_of([e])
+          else: wrong(s, i)
+        }
         text(s, i + 2, i + 2, start add sign)
       }
     }

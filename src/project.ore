@@ -276,7 +276,7 @@ projects {
         s: core map_get(old ops, w)
         s promise then { core map_put(o, w, s with {does: promised(world, w)}) } else {
           p: body(world, old, s)
-          core map_put(o, w, s with {kind: s node kids size > 2 then { s kind } else { turn > 12 then { "?" } else { p kind } }, does: p does})
+          core map_put(o, w, s with {kind: s node kids size > 2 then { s kind } else turn > 12 then { "?" } else { p kind }, does: p does})
         }
       }})
     }

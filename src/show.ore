@@ -11,19 +11,23 @@ shower {
 
   literal(x Any): {
     kind: core type_of(x)
-    kind = "String" then { texts quoted(x) }
-    else kind = "Number" or kind = "Bool" or kind = "Done" then { x text }
-    else kind = "List" then { "[" + (x each(y) { literal y } | join ", ") + "]" }
-    else kind = "Map" then { "{" + (x each(k, v) { key(k) + ": " + literal(v) } | join ", ") + "}" }
-    else kind = "Block" then { "a block" }
-    else core has_operation(x, "_value") then { literal(x _value) }
-    else core is_object(x) then { plain_name(kind) }
-    else core has_operation(x, "text") then { x text }
-    else {
-      names: core attributes(kind)
-      values: core fields(x)
-      seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") }
-      plain_name(kind) + "(" + (seen each(i) { names _at i _at 0 + ": " + literal(values _at i) } | join ", ") + ")"
+    kind when {
+      "String": texts quoted(x)
+      "Number", "Bool", "Done": x text
+      "List": "[" + (x each(y) { literal y } | join ", ") + "]"
+      "Map": "{" + (x each(k, v) { key(k) + ": " + literal(v) } | join ", ") + "}"
+      "Block": "a block"
+      else: {
+        core has_operation(x, "_value") then { literal(x _value) }
+        else core is_object(x) then { plain_name(kind) }
+        else core has_operation(x, "text") then { x text }
+        else {
+          names: core attributes(kind)
+          values: core fields(x)
+          seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") }
+          plain_name(kind) + "(" + (seen each(i) { names _at i _at 0 + ": " + literal(values _at i) } | join ", ") + ")"
+        }
+      }
     }
   }
 

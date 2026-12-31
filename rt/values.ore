@@ -8,14 +8,17 @@ is {
   map(v): kind(v) = 9
   record(v): kind(v) = 17
   small(v): core and(v, 1)
-  number(v): core and(v, 1) or kind(v) = 1
+  number(v): {
+    k: kind(v)
+    core and(v, 1) or k = 1 or k = 23 or k = 25
+  }
   truth(v): v = 2 or v = 6
 }
 
 texts {
   size(t): core shr(core load(t, 0), 8)
   bytes(t): t + 8
-  hash(t): hashed(t + 8, size(t), 5381)
+  hash(t): core limb_hash(t + 8, size(t))
   hashed(p, n, h): n > 7 then { hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29)) } else n > 0 then { hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211) } else { core xor(h, core shr(h, 32)) }
   same(a, b): a = b or core load(a, 0) = core load(b, 0) and core int(core c_memcmp(a + 8, b + 8, size(a))) = 0
   -- below 0, 0, or above 0
@@ -73,7 +76,8 @@ numbers {
   -- the size without its sign, which always fits when there is no sign bit
   plain(n): n < 0 then { 0 - n } else { n }
   gcd(a, b): b = 0 then { a = 0 then { 1 } else { a } } else { gcd(b, core umod(a, b)) }
-  too_large: fails with("unexpected", "this number is too large")
+  -- does not fit, so it is worked out in another way
+  too_large: 4
   no_zero: fails with("unexpected", "nothing can be divided by 0")
   lowest: core shl(1, 63)
 
@@ -100,12 +104,16 @@ numbers {
     ad: d(x)
     bn: n(y)
     bd: d(y)
-    w = 43 then { sum(an, ad, bn, bd) }
-    else w = 45 then { sum(an, ad, 0 - bn, bd) }
-    else w = 42 then { product(an, ad, bn, bd) }
-    else bn = 0 then { no_zero }
-    else bn < 0 then { product(an, ad, 0 - bd, 0 - bn) }
-    else { product(an, ad, bd, bn) }
+    w when {
+      43: sum(an, ad, bn, bd)
+      45: sum(an, ad, 0 - bn, bd)
+      42: product(an, ad, bn, bd)
+      else: {
+        bn = 0 then { no_zero }
+        else bn < 0 then { product(an, ad, 0 - bd, 0 - bn) }
+        else { product(an, ad, bd, bn) }
+      }
+    }
   }
   sum(an, ad, bn, bd): {
     ad = 1 and bd = 1 then { adds_up(an, bn) then { make number(an + bn) } else { too_large } } else {
@@ -139,7 +147,7 @@ numbers {
   }
 
   -- one that never ends, such as 1 / 3, is cut after ten digits
-  write(v): {
+  write(v): is kind(v) = 23 then { nears write(core load(v, 8)) } else is kind(v) = 25 then { large write(v) } else {
     p: n(v)
     q: d(v)
     q = 1 then { say whole(p) } else {
@@ -150,12 +158,10 @@ numbers {
       rest then { core s("said", core g("said") - 8) } else { 0 }
     }
   }
-  decimals(r, q, left): r = 0 or left = 0 then { r != 0 } else {
-    core below(r, core udiv(0 - 1, 10)) then {
-      say letter(48 + core udiv(r * 10, q))
-      decimals(core umod(r * 10, q), q, left - 1)
-    } else { slowly(r, q, left, 0, 0, 0) }
-  }
+  decimals(r, q, left): r = 0 or left = 0 then { r != 0 } else core below(r, core udiv(0 - 1, 10)) then {
+    say letter(48 + core udiv(r * 10, q))
+    decimals(core umod(r * 10, q), q, left - 1)
+  } else { slowly(r, q, left, 0, 0, 0) }
   -- r * 10 does not fit, so it is added up ten times
   slowly(r, q, left, i, digit, sum): i = 10 then {
     say letter(48 + digit)
@@ -168,9 +174,11 @@ numbers {
     c: core byte(p, 0)
     c = 46 then { digit(p + 1, n, places, 1, minus) }
     else c > 47 and c < 58 then { n > 922337203685477579 then { 0 } else { digit(p + 1, n * 10 + c - 48, places + point, point, minus) } }
-    else c = 101 then { scaled(n * minus, core int(core c_atoi(p + 1)) - places) }
-    else c = 0 then { scaled(n * minus, 0 - places) }
-    else { 0 }
+    else c when {
+      101: scaled(n * minus, core int(core c_atoi(p + 1)) - places)
+      0: scaled(n * minus, 0 - places)
+      else: 0
+    }
   }
   scaled(n, e): e = 0 then { make number(n) } else e > 0 then { fits(n, 10) then { scaled(n * 10, e - 1) } else { 0 } } else e < 0 - 18 then { n = 0 then { 1 } else { 0 } } else { ratio(n, power(0 - e, 1)) }
   power(e, x): e = 0 then { x } else { power(e - 1, x * 10) }
@@ -182,18 +190,26 @@ maps {
     cap: n < 4 then { 4 } else { n }
     b: buffer(cap)
     m: heap take(32, 9)
+    core store(m, 8, 0)
+    core store(m, 16, 0)
     core store(m, 24, b)
     m
   }
   buffer(cap): {
     b: heap take(32, 11)
+    core store(b, 8, 0)
+    core store(b, 24, 0)
     core store(b, 16, heap take(8 + 32 * cap, cap * 256 + 15))
+    -- every place is looked at when memory is gathered, so none may hold what was there before
+    core c_memset(core load(b, 16) + 8, 0, 32 * cap)
     cap > 8 then { core store(b, 24, index(cap)) } else { 0 }
     b
   }
   index(cap): {
     n: wide(cap * 2, 16)
-    heap take(8 + 8 * n, n * 256 + 13)
+    x: heap take(8 + 8 * n, n * 256 + 13)
+    core c_memset(x + 8, 0, 8 * n)
+    x
   }
   wide(n, w): w < n then { wide(n, w * 2) } else { w }
   -- how much room a buffer needs
@@ -245,7 +261,7 @@ maps {
     b: core load(m, 24)
     cap: core shr(core load(core load(b, 16), 0), 8)
     used: core load(b, 8)
-    used = n and used < cap then {
+    used = n and used < cap and heap mine(b) then {
       heap room(64)
       added(a, core load(core load(a, 0), 24), n)
     } else {
@@ -296,13 +312,17 @@ compare {
   same(a, b): {
     k: is kind(a)
     a = b then { 1 }
+    else (k = 23 or is kind(b) = 23) and is number(a) and is number(b) then { nears order(a, b) = 0 }
     else k = 0 or k != is kind(b) then { 0 }
-    else k = 3 then { texts same(a, b) }
-    else k = 1 then { core load(a, 8) = core load(b, 8) and core load(a, 16) = core load(b, 16) }
-    else k = 5 then { core load(a, 8) = core load(b, 8) and items(core load(a, 16) + 16, core load(b, 16) + 16, core load(a, 8)) }
-    else k = 9 then { core load(a, 16) = core load(b, 16) and entries(a, b, 0) }
-    else k = 17 then { core load(a, 8) = core load(b, 8) and fields(a, b, 0, core shr(core load(a, 0), 8)) }
-    else { 0 }
+    else k when {
+      25: core load(a, 0) = core load(b, 0) and large compare(a, b) = 0
+      3: texts same(a, b)
+      1: core load(a, 8) = core load(b, 8) and core load(a, 16) = core load(b, 16)
+      5: core load(a, 8) = core load(b, 8) and items(core load(a, 16) + 16, core load(b, 16) + 16, core load(a, 8))
+      9: core load(a, 16) = core load(b, 16) and entries(a, b, 0)
+      17: core load(a, 8) = core load(b, 8) and fields(a, b, 0, core shr(core load(a, 0), 8))
+      else: 0
+    }
   }
   items(p, q, n): n = 0 then { 1 } else same(core load(p, 0), core load(q, 0)) then { items(p + 8, q + 8, n - 1) } else { 0 }
   entries(a, b, i): i = core load(a, 8) then { 1 } else {

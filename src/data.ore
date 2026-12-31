@@ -40,15 +40,19 @@ base {
 kept {
   value(x Any): {
     kind: core type_of(x)
-    kind = "String" or kind = "Number" or kind = "Bool" or kind = "Done" then { x }
-    else kind = "Date" then { dates universal(x) }
-    else kind = "Duration" then { x _ms }
-    else kind = "Secret" then { x _hidden }
-    else kind = "List" or kind = "Map" then { json write(x) }
-    else kind = "ID" or kind = "URL" or kind = "Money" or kind = "File" then { x text }
-    else core has_operation(x, "_value") then { value(x _value) }
-    else core text_find(kind, "/", 0) >= 0 and not core is_object(x) then { value(id_of(x)) }
-    else { core failure("unexpected", "the database cannot keep " + doors a_kind(kind)) }
+    kind when {
+      "String", "Number", "Bool", "Done": x
+      "Date": dates universal(x)
+      "Duration": x _ms
+      "Secret": x _hidden
+      "List", "Map": json write(x)
+      "ID", "URL", "Money", "File": x text
+      else: {
+        core has_operation(x, "_value") then { value(x _value) }
+        else core text_find(kind, "/", 0) >= 0 and not core is_object(x) then { value(id_of(x)) }
+        else { core failure("unexpected", "the database cannot keep " + doors a_kind(kind)) }
+      }
+    }
   }
   id_of(x Any): core attributes(core type_of(x)) any(a) { a _at 0 = "id" } then { x id } else { records saved(x, "id") }
   -- back from the database
@@ -110,10 +114,18 @@ Column {
   >=(other Any): Condition(_sql: _sql + " >= ?", _args: [kept value(other)])
   _reverse(word String, other Any): {
     turned: {_and: "and", _or: "or"}
-    word = "<" then { self > other } else word = ">" then { self < other } else word = "<=" then { self >= other } else word = ">=" then { self <= other }
-    else word = "=" then { self = other } else word = "!=" then { self != other }
-    else core map_has(turned, "_" + word) then { _true _reverse(word, other) }
-    else { core failure("unexpected", "this cannot be asked in SQL") }
+    word when {
+      "<": self > other
+      ">": self < other
+      "<=": self >= other
+      ">=": self <= other
+      "=": self = other
+      "!=": self != other
+      else: {
+        core map_has(turned, "_" + word) then { _true _reverse(word, other) }
+        else { core failure("unexpected", "this cannot be asked in SQL") }
+      }
+    }
   }
   has(part String): Condition(_sql: "instr(" + _sql + ", ?) > 0", _args: [part])
   starts(part String): Condition(_sql: "substr(" + _sql + ", 1, length(?)) = ?", _args: [part, part])
@@ -135,7 +147,12 @@ Condition {
 }
 
 conditions {
-  plain(x Any): core type_of(x) = "Condition" then { x } else core type_of(x) = "Column" then { x _true } else core type_of(x) = "Bool" then { Condition(_sql: x then { "1" } else { "0" }, _args: []) } else { core failure("unexpected", "this cannot be asked in SQL") }
+  plain(x Any): core type_of(x) when {
+    "Condition": x
+    "Column": x _true
+    "Bool": Condition(_sql: x then { "1" } else { "0" }, _args: [])
+    else: core failure("unexpected", "this cannot be asked in SQL")
+  }
   joined(a Condition, word String, b Any): {
     c: plain(b)
     Condition(_sql: "(" + a _sql + " " + word + " " + c _sql + ")", _args: a _args + c _args)

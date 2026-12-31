@@ -84,7 +84,13 @@ page show [user, orders]
 
 The first two run together, and the third waits for both. There is no `await` to write. Lines that change something keep the order they are written in.
 
-**What this costs.** You cannot keep a counter in memory and add to it. A number that changes has to live in the database. Making new values instead of changing old ones is also slower. ore is the wrong choice for games, video, or heavy calculation.
+The same is true inside one line. When there is a lot to work out, `each` spreads it over all the cores of the processor, and there is nothing to write for that either:
+
+```
+pages each(p) { p count_of "ore" }
+```
+
+**What this costs.** You cannot keep a counter in memory and add to it. A number that changes has to live in the database. Making new values instead of changing old ones also takes time. ore is faster than Python in nine of [ten standard programs](comparison/speed/README.md), and well behind Rust. For games, video, or heavy calculation it is still the wrong choice.
 
 ## 3. Let failure travel by itself
 
@@ -227,7 +233,7 @@ When it is time to run the whole thing, name the folder: `ore myapp`.
 
 ## Where it stands
 
-ore is one executable file of about 1 MB, with nothing else to install. It is written in ore. It reads its own source, turns it into machine code, and the result makes itself again without a single byte of difference.
+ore is one executable file of about 2 MB, with nothing else to install. It is written in ore. It reads its own source, turns it into machine code, and the result makes itself again without a single byte of difference.
 
 ```
 bin/ore                                   open the prompt
@@ -251,4 +257,5 @@ None of the ideas here are new. The line at a prompt comes from the shell, and m
 ## Read more
 
 - [Every rule, in words](docs/spec.md)
+- [Ten standard programs, and how long they take in ore and Python](comparison/speed/README.md)
 - [Eight small tasks in ore, Python, Go, Rust, Elixir, and Java](comparison/languages/README.md), including where the others are better

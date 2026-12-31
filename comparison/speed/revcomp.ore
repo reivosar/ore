@@ -1,0 +1,12 @@
+strands {
+  @use(screen)
+  begin: {
+    screen read split ">" | skip 1 | each(s) { turned(s) } | each(t) { screen show t }
+    done
+  }
+  turned(s String): {
+    end: s place_of "\n"
+    letters: s skip end | replace("\n", "") | swap("ACGTUMRWSYKVHDBNacgtumrwsykvhdbn", "TGCAAKYWSRMBDHVNTGCAAKYWSRMBDHVN")
+    ">$(s first (end - 1))\n$(letters reverse | pieces 60 | join "\n")"
+  }
+}

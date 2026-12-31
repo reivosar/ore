@@ -70,12 +70,18 @@ main {
   }
   -- a query with everything in it and nothing given, only to see whether its names are right
   queries_text(n Node): {
-    n kind = "str" then { [n text] }
-    else n kind = "list" then { n kids fold(out: [], k) { out + queries_text(k) } }
-    else n kind = "then" then { queries_text(n kids _at 1) }
-    else n text = "queries.put" then { [n kids _at 1 text = "true" then { "(null)" } else { "null" }] }
-    else n text = "queries.joined" then { queries_text(n kids _at 0 kids _at 1 kids _at 1) }
-    else { [] }
+    n kind when {
+      "str": [n text]
+      "list": n kids fold(out: [], k) { out + queries_text(k) }
+      "then": queries_text(n kids _at 1)
+      else: {
+        n text when {
+          "queries.put": [n kids _at 1 text = "true" then { "(null)" } else { "null" }]
+          "queries.joined": queries_text(n kids _at 0 kids _at 1 kids _at 1)
+          else: []
+        }
+      }
+    }
   }
 
   -- typed: what follows the folder in the terminal, as in ore myapp sales close 2026-12-31
@@ -176,12 +182,14 @@ prompt {
   talk(s Map, person Bool): {
     text: entry("", person)
     text = done then { person then { core out("\n") } else { done } }
-    else text trim = "" then { talk(s, person) }
-    else text trim = "keep" then {
-      keep(s)
-      talk(s, person)
+    else text trim when {
+      "": talk(s, person)
+      "keep": {
+        keep(s)
+        talk(s, person)
+      }
+      else: talk(turn(s, text), person)
     }
-    else { talk(turn(s, text), person) }
   }
   -- one line, or more of them while a bracket is open
   entry(before String, person Bool): {

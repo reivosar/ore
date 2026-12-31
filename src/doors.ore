@@ -58,14 +58,18 @@ doors {
   -- values and nothing else: what is typed here is never run
   only_value(n Node, name String): {
     k: n kind
-    k = "str" then { n text }
-    else k = "num" then { n n / n d }
-    else k = "dur" then { Duration(_ms: n n / n d) }
-    else k = "date" then { dates of_day(n n) }
-    else k = "list" then { n kids each(x) { only_value(x, name) } }
-    else k = "map" then { n kids fold(m: {}, x) { core map_put(m, x text, only_value(x kids _at 0, name)) } }
-    else k = "word" and (n text = "true" or n text = "false") then { n text = "true" }
-    else { core failure("input", name + " can hold only values, such as {name: \"apple\", price: 120}") }
+    k when {
+      "str": n text
+      "num": n n / n d
+      "dur": Duration(_ms: n n / n d)
+      "date": dates of_day(n n)
+      "list": n kids each(x) { only_value(x, name) }
+      "map": n kids fold(m: {}, x) { core map_put(m, x text, only_value(x kids _at 0, name)) }
+      else: {
+        k = "word" and (n text = "true" or n text = "false") then { n text = "true" }
+        else { core failure("input", name + " can hold only values, such as {name: \"apple\", price: 120}") }
+      }
+    }
   }
   wrong(x Any, want String, name String): core failure("input", name + " should be " + a_kind(want) + ", not " + shown(x))
   shown(x Any): {
@@ -85,9 +89,11 @@ doors {
       core make(want, names each(a) {
         n: a _at 0
         core map_has(m, n) then { turned(core map_get(m, n), a _at 1, n, false) }
-        else n = "_saved" then { core map_has(m, "id") then { {id: turned(core map_get(m, "id"), "ID", "id", false)} } else { done } }
-        else n = "id" or n = "created" or n = "updated" then { done }
-        else { core failure("input", n + " is missing") }
+        else n when {
+          "_saved": core map_has(m, "id") then { {id: turned(core map_get(m, "id"), "ID", "id", false)} } else { done }
+          "id", "created", "updated": done
+          else: core failure("input", n + " is missing")
+        }
       })
     }
   }
@@ -184,7 +190,12 @@ http {
       method != wanted and not (wanted = "GET" and method = "HEAD") then { [405, json write({error: "use " + wanted}), "Allow: " + wanted + "\r\n"] } else {
         { [200, json write(core renew(core shared("again"), () { ask_door(d, ask < 0 then { "" } else { address _cut(ask + 1, address _size) }, body) })), ""] } | else(e) {
           kind: core cell("kind")
-          status: kind = "input" then { 400 } else kind = "notfound" then { 404 } else kind = "fail" then { 422 } else { 500 }
+          status: kind when {
+            "input": 400
+            "notfound": 404
+            "fail": 422
+            else: 500
+          }
           logs failed(method + " " + path, e)
           -- what nobody expected is written down here, and not told to the outside
           [status, json write({error: status = 500 then { "something went wrong" } else { e }}), ""]
@@ -194,12 +205,10 @@ http {
   }
   ask_door(d Map, query String, body String): {
     core set_cell("written", "")
-    d word = "" then { whole(core global(d id)) } else {
-      d changes then {
-        given: body trim = "" then { {} } else { json read(body) }
-        core type_of(given) != "Map" then { core failure("input", "names and values are needed, as in {\"name\": 1}") } else { whole(core send(core global(d id), d word, values(d, given, false))) }
-      } else { whole(core send(core global(d id), d word, values(d, pairs(query), true))) }
-    }
+    d word = "" then { whole(core global(d id)) } else d changes then {
+      given: body trim = "" then { {} } else { json read(body) }
+      core type_of(given) != "Map" then { core failure("input", "names and values are needed, as in {\"name\": 1}") } else { whole(core send(core global(d id), d word, values(d, given, false))) }
+    } else { whole(core send(core global(d id), d word, values(d, pairs(query), true))) }
   }
   -- the answer is read to its end while the names of this request are still there
   whole(x Any): core has_operation(x, "_value") then { x _value } else { x }

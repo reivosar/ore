@@ -13,20 +13,29 @@
 --  17 a record                      {_, type, things ...}
 --  19 a block                       {_, code, values, things ...}
 --  21 a task                        {_, state, answer, kind of failure, what went wrong}
+--  23 a number that is only near    {_, bits}
+--  25 a large whole number          {_, sign, bits ...}
 heap {
   start: {
-    p: map(67108864)
+    p: map(many least)
     core s("begin", p)
     core s("free", p)
-    core s("end", p + 67108864)
-    core s("mapped", 67108864)
+    core s("young", young)
+    core s("end", p + young)
+    core s("mapped", many least)
   }
+  -- how much is made before it is worth looking for what is still in use. It fits in the fast memory of the processor
+  young: 12582912
   map(n): {
     p: core c_mmap(0, n, 3, 4098, 0 - 1, 0)
     p = 0 - 1 then { boot stop("there is no memory left") } else { p }
   }
   -- asked before anything is taken, so that nothing moves in the middle of a piece of work
-  room(n): core g("free") + n + 64 > core g("end") then { collect(n) } else { 0 }
+  room(n): core g("free") + n + 64 > core g("end") then { more(n) } else { 0 }
+  -- Moving something long costs more than leaving it where it is. So for long things there is more room before that
+  more(n): n > 1048576 and core g("free") + n - core g("begin") < 805306368 then { core s("end", core g("free") + n + core g("young")) } else { collect(n) }
+  -- whether this is a place in the heap of this thread
+  mine(p): p >= core g("begin") and p < core g("free")
   take(n, head): {
     p: core g("free")
     core s("free", p + n)
@@ -37,8 +46,13 @@ heap {
   collect(n): {
     old: core g("begin")
     used: core g("free") - old
-    size: core and(used * 4 + n + 134217728, 0 - 65536)
-    p: map(size)
+    asked: core and(used * 4 + n + 67108864, 0 - 65536)
+    -- what is not touched costs nothing
+    want: asked < many least then { many least } else { asked }
+    kept: core g("other") != 0 and core g("other size") >= want
+    core g("other") = 0 or kept then { 0 } else { core c_munmap(core g("other"), core g("other size")) }
+    size: kept then { core g("other size") } else { want }
+    p: kept then { core g("other") } else { map(size) }
     core s("old", old)
     core s("old end", core g("free"))
     was: core g("mapped")
@@ -46,11 +60,18 @@ heap {
     core s("free", p)
     core s("mapped", size)
     roots
-    trace(p)
+    core limb_trace(p)
     live: core g("free") - p
-    core s("end", p + live * 3 + n + 67108864)
+    core s("end", p + live * 3 + n + core g("young"))
     core s("moves", core g("moves") + 1)
-    core c_munmap(old, was)
+    -- the old place is used again the next time, unless much of it was touched
+    used > 268435456 then {
+      core c_munmap(old, was)
+      core s("other", 0)
+    } else {
+      core s("other", old)
+      core s("other size", was)
+    }
     0
   }
   roots: {
@@ -92,36 +113,37 @@ heap {
       core store(v, 0, p)
     }
   }
-  words(from, to, n): n < 1 then { 0 } else {
-    core store(to, 0, core load(from, 0))
-    words(from + 8, to + 8, n - 8)
-  }
+  words(from, to, n): n > 256 then { core c_memcpy(to, from, n) } else { core limb_words(from, to, n) }
   size(head): {
     kind: core and(head, 255)
     n: core shr(head, 8)
-    kind = 3 then { core and(n + 16, 0 - 8) }
-    else kind = 17 then { 16 + 8 * n }
-    else kind = 5 or kind = 1 then { 24 }
-    else kind = 7 then { 16 + 8 * n }
-    else kind = 9 or kind = 11 then { 32 }
-    else kind = 19 then { 24 + 8 * n }
-    else kind = 15 then { 8 + 32 * n }
-    else kind = 13 then { 8 + 8 * n }
-    else { 40 }
+    kind when {
+      3: core and(n + 16, 0 - 8)
+      17: 16 + 8 * n
+      5, 1: 24
+      7, 25: 16 + 8 * n
+      23: 16
+      9, 11: 32
+      19: 24 + 8 * n
+      15: 8 + 32 * n
+      13: 8 + 8 * n
+      else: 40
+    }
   }
-  -- what was copied may point to what was not copied yet
-  trace(p): p < core g("free") then {
+  -- What was copied may point to what was not copied yet. limb_trace goes through it, and leaves the rarer things to this
+  one(p): {
     head: core load(p, 0)
     kind: core and(head, 255)
     n: size(head)
-    kind = 17 or kind = 5 or kind = 21 then { range(p + 16, p + n) }
-    else kind = 7 then { range(p + 16, p + 16 + 8 * core load(p, 8)) }
-    else kind = 9 or kind = 19 then { range(p + 24, p + n) }
-    else kind = 11 then { range(p + 16, p + 32) }
-    else kind = 15 then { range(p + 8, p + n) }
-    else { 0 }
-    trace(p + n)
-  } else { 0 }
+    kind when {
+      21: range(p + 16, p + n)
+      9, 19: range(p + 24, p + n)
+      11: range(p + 16, p + 32)
+      15: range(p + 8, p + n)
+      else: 0
+    }
+    n
+  }
 }
 
 -- Making things. The values are on the stack, from a.
@@ -134,7 +156,13 @@ make {
     t
   }
   -- the room for it was asked for before
-  blank(n): heap take(core and(n + 16, 0 - 8), n * 256 + 3)
+  blank(n): {
+    size: core and(n + 16, 0 - 8)
+    t: heap take(size, n * 256 + 3)
+    core store(t, size - 8, 0)
+    core store(t, 0, n * 256 + 3)
+    t
+  }
   number(n): core sar(core shl(n, 1), 1) = n then { n * 2 + 1 } else { big(n, 1) }
   big(n, d): {
     heap room(24)

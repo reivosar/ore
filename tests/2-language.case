@@ -197,3 +197,88 @@ files find "a/three.txt"
 "hello"
 a/three.txt is not found
 (exit 1)
+
+=== one thing compared with several values
+--- file index.ore
+Order {
+  status String
+  place Number
+}
+shop {
+  @use(screen)
+  told(order): order status when {
+    "paid": "on its way"
+    "new", "open": "waiting for the money"
+    "returned": {
+      n: order place + 1
+      "sent back, $n"
+    }
+    else: order place > 5 then { "late" } else { "ask the shop" }
+  }
+  asked(n Number): {
+    screen show "asked"
+    n
+  }
+  how_many(n Number): asked(n) + 1 when {
+    1: "one"
+    -- a note between two lines
+
+    2, 3,
+    4: "a few"
+    -1: "below"
+    else: "many"
+  }
+  same(n Number, limit Number): n when { limit: "the limit", 0: "nothing" }
+  yes(b Bool): b when { true: 1, false: 0 }
+  inner(a String, b String): a when {
+    "x": b when { "y": "xy", else: "x" }
+    else: b = "y" then { "y" } else b when {
+      "z": "z"
+      else: {way: "none"}
+    }
+  }
+}
+["paid", "new", "open", "returned", "lost"] each(s) { shop told(Order(status: s, place: 1)) }
+shop told(Order(status: "lost", place: 9))
+[0, 1, 3, -2, 7] each(n) { shop how_many n }
+[shop same(3, 3), shop same(0, 3), shop same(1, 3)]
+[true, false] each(b) { shop yes b }
+[shop inner("x", "y"), shop inner("x", "q"), shop inner("a", "y"), shop inner("a", "z")]
+shop inner("a", "b")
+"a b" words | size when { 2: "two", else: "other" }
+0.5 when { 1 / 2: "half" }
+--- ore .
+["on its way", "waiting for the money", "waiting for the money", "sent back, 2", "ask the shop"]
+"late"
+asked
+asked
+asked
+asked
+asked
+["one", "a few", "a few", "below", "many"]
+["the limit", "nothing", done]
+[1, 0]
+["xy", "x", "y", "z"]
+{way: "none"}
+"two"
+"half"
+
+=== mistakes in when
+--- type
+k: "a"
+k when { "a": 1, "b": 2, "a": 3 }
+k when { else: 3 }
+k when { }
+k when { "a": 1, else: 3, "b": 2 }
+k when { "a" 1 }
+k when { b: 1 }
+k when { "b": 1 }
+when { "a": 1 }
+--- ore
+"a" is written twice
+a value and its answer are expected here, such as 1: "one"
+a value and its answer are expected here, such as 1: "one"
+else is the last one, so } is expected here, not "b"
+: is expected here, not a number
+b is not known here
+a name is expected here, not "a"

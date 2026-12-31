@@ -1,0 +1,19 @@
+digits_of_pi {
+  @use(screen)
+  run(n Number): next(n, 0, 1, 0, 1, 1)
+  -- sum / under is what is known of pi so far, and top / under is how much is still open
+  next(n Number, i Number, k Number, sum0 Number, top0 Number, under0 Number): {
+    odd: k * 2 + 1
+    sum: (sum0 + top0 * 2) * odd
+    under: under0 * odd
+    top: top0 * k
+    top > sum then { next(n, i, k + 1, sum, top, under) } else {
+      d: top * 3 + sum | quotient under
+      d != (top * 4 + sum | quotient under) then { next(n, i, k + 1, sum, top, under) } else {
+        screen add d
+        (i + 1) remainder 10 = 0 then { screen add "\t:$(i + 1)\n" } else { done }
+        i + 1 = n then { done } else { next(n, i + 1, k + 1, (sum - under * d) * 10, top * 10, under) }
+      }
+    }
+  }
+}

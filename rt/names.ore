@@ -49,6 +49,7 @@ words {
   intern(p, n): {
     e: place(core g("words"), core g("words room") - 1, texts hashed(p, n, 5381), p, n)
     core load(e, 0) != 0 then { core load(e, 0) } else {
+      many alone
       t: core c_calloc(1, n + 24)
       core store(t, 0, n * 256 + 3)
       core c_memcpy(t + 8, p, n)
@@ -87,6 +88,7 @@ types {
     t != 0 then { t } else { new(id) }
   }
   new(id): {
+    many alone
     t: core c_calloc(1, 64)
     core store(t, 0, id)
     core store(t, 16, core c_calloc(1, 8))
@@ -116,13 +118,15 @@ types {
   -- the type of any value
   type(v): core and(v, 1) then { core type("Number") } else v < 16 then { v = 10 then { core type("Done") } else { core type("Bool") } } else {
     k: core and(core load(v, 0), 255)
-    k = 17 then { core load(v, 8) }
-    else k = 3 then { core type("String") }
-    else k = 5 then { core type("List") }
-    else k = 9 then { core type("Map") }
-    else k = 1 then { core type("Number") }
-    else k = 19 then { core type("Block") }
-    else { core type("Task") }
+    k when {
+      17: core load(v, 8)
+      3: core type("String")
+      5: core type("List")
+      9: core type("Map")
+      1, 23, 25: core type("Number")
+      19: core type("Block")
+      else: core type("Task")
+    }
   }
   kind(v): core load(type(v), 0)
   -- what a value answers to a word: its own operation, or the one every record has
@@ -140,6 +144,7 @@ names {
     l != 0 then { l } else { new(id) }
   }
   new(id): {
+    many alone
     l: core c_calloc(1, 80)
     core store(l, 0, id)
     core store(l, 56, core g("lazies"))
@@ -154,7 +159,10 @@ names {
     state: core load(l, 8)
     state = 2 then { turn wait_for(core load(l, 16)) }
     else state = 3 then { fails again(core load(l, 24), core load(l, 32)) }
-    else core load(l, 40) = 0 then { object(core load(l, 0)) }
+    else core load(l, 40) = 0 then {
+      core store(l, 64, tables get(core g("types"), core load(l, 0)))
+      object(core load(l, 0))
+    }
     else state = 1 then {
       core load(l, 72) = core g("now") then { fails about("unexpected", "", core load(l, 0), " needs itself") } else {
         turn wait_event
@@ -162,6 +170,7 @@ names {
       }
     }
     else {
+      many alone
       core store(l, 8, 1)
       core store(l, 72, core g("now"))
       v: core invoke(core load(l, 40))
@@ -261,6 +270,19 @@ finding {
     core s("args", a)
     n = 2 and sign(w) then { operate(w, a) } else n = 2 and core load(a, 8) = 10 then { shorter(w, a) } else { plain(w, n, a) }
   }
+  -- the place that asks remembers this for the next time
+  keep(who, code): {
+    c: core g("cell")
+    c = 0 then { 0 } else {
+      core store_two(c, who, code)
+      core s("cell", 0)
+    }
+  }
+  -- the place c remembers that a value like this was right. What is in a list is looked at every time
+  fits(v, c): {
+    k: is kind(v)
+    k = 17 then { core store(c, 0, core load(v, 8)) } else k = 5 or v < 16 and core and(v, 1) = 0 then { 0 } else { core store(c, 0, k = 0 then { 1 } else { k }) }
+  }
   sign(w): not letter(core byte(w, 8))
   letter(c): c > 96 and c < 123 or c > 64 and c < 91 or c = 95
   -- a value that can be left out was left out
@@ -268,6 +290,7 @@ finding {
     o: types answers(core load(a, 0), w)
     o = 0 or core load(o, 8) = 1 then {
       core set_top(a + 8)
+      core s("cell", 0)
       plain(w, 1, a)
     } else { plain(w, 2, a) }
   }
@@ -281,11 +304,17 @@ finding {
     k: is kind(v)
     i: n = 1 and k = 17 then { types attribute(core load(v, 8), w) } else { 0 - 1 }
     e: n = 1 and k = 9 then { maps find(v, w) } else { 0 }
-    i > 0 - 1 then { answer(core load(v, 16 + 8 * i), a) }
+    i > 0 - 1 then {
+      keep(core load(v, 8), 17 + 8 * i)
+      answer(core load(v, 16 + 8 * i), a)
+    }
     else e != 0 then { answer(core load(e, 8), a) }
     else {
       o: types answers(v, w)
-      o != 0 and core load(o, 8) = n then { core load(o, 0) } else { otherwise(w, n, a, v) }
+      o != 0 and core load(o, 8) = n then {
+        k = 9 and n = 1 or v = 2 or v = 6 or v = 10 then { 0 } else { keep(k = 17 then { core load(v, 8) } else k = 0 then { 1 } else { k }, core load(o, 0)) }
+        core load(o, 0)
+      } else { otherwise(w, n, a, v) }
     }
   }
   otherwise(w, n, a, v): {
@@ -362,8 +391,8 @@ finding {
     y: core load(a, 8)
     c: core byte(w, 8)
     wide: texts size(w) = 2
-    is number(x) and is number(y) and c != 61 and c != 33 then {
-      c = 60 or c = 62 then { answer(make truth(ordered(numbers order(x, y), c, wide)), a) } else { result(numbers arith(c, x, y), a) }
+    is number(x) and is number(y) and c != 61 and c != 33 and not (c = 42 and wide) then {
+      c = 60 or c = 62 then { answer(make truth(ordered(count order(x, y), c, wide)), a) } else { result(count arith(c, a), a) }
     }
     else is text(x) and is text(y) and (c = 43 or c = 60 or c = 62) then {
       c = 43 then { result(texts join(a), a) } else { answer(make truth(ordered(texts order(x, y), c, wide)), a) }
@@ -372,10 +401,15 @@ finding {
   }
   result(v, a): v = 0 then { 0 } else { answer(v, a) }
   ordered(o, c, wide): c = 60 then { o < 0 or wide and o = 0 } else { o > 0 or wide and o = 0 }
+  wide(w): texts size(w) = 2
   special(w, a, x, y, c): {
     o: types answers(x, w)
     r: types answers(y, core text("_reverse"))
-    o != 0 then { core load(o, 0) }
+    o != 0 then {
+      -- numbers and texts are looked at before this, so only the others are remembered
+      is record(x) then { keep(core load(x, 8), core load(o, 0)) } else is kind(x) = 5 then { keep(5, core load(o, 0)) } else { 0 }
+      core load(o, 0)
+    }
     else r != 0 then {
       core store(a, 0, y)
       core store(a, 8, w)
@@ -383,8 +417,15 @@ finding {
       core set_top(a + 24)
       core load(r, 0)
     }
-    else c = 61 then { answer(make truth(compare same(x, y)), a) }
-    else c = 33 then { answer(make truth(compare same(x, y) = 0), a) }
+    else c = 61 or c = 33 and wide(w) then {
+      -- a type without an = of its own is remembered, for the next time that it is compared with done, true or false
+      e: core g("cell of =")
+      e != 0 and is record(x) then {
+        core store_two(e, core load(x, 8), 1)
+      } else { 0 }
+      core s("cell of =", 0)
+      answer(make truth(compare same(x, y) = (c = 61)), a)
+    }
     else {
       say begin
       say text(types kind(x))
@@ -397,13 +438,15 @@ finding {
   }
 
   -- whether the thing a line is about has this name
-  knows(v, w): {
+  knows(v, w, place): {
     k: is kind(v)
-    k = 9 and maps find(v, w) != 0 then { 1 }
-    else k = 17 and types attribute(core load(v, 8), w) > 0 - 1 then { 1 }
-    else {
+    k = 9 and maps find(v, w) != 0 then { 1 } else {
       o: types answers(v, w)
-      o != 0 then { core load(o, 8) = 1 } else { 0 }
+      r: k = 17 and types attribute(core load(v, 8), w) > 0 - 1 then { 1 } else o != 0 then { core load(o, 8) = 1 } else { 0 }
+      k = 17 then {
+        core store_two(place, core load(v, 8), r + r + 1)
+      } else { 0 }
+      r
     }
   }
   -- the block and n values are at the top of the stack. What it carries comes after them

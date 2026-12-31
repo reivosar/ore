@@ -1,0 +1,650 @@
+-- Looks for patterns in texts. A pattern is a small program; it is turned, piece by piece as it is needed, into a table that
+-- says for every state and every byte what the next state is.
+--
+-- A step of the program has 64 bytes: {what, next, other, 0, 256 bits}
+-- what: 1 a byte out of a set, 2 two ways and the first is better, 3 go on elsewhere, 4 found, 5 a place, 6 remember this place
+--
+-- A pattern: {steps, how many, states by their hash, how many states, marks, round, other marks, list, how many in it, are there places,
+--             4 first states, bytes to skip, how many groups, found}
+-- A state: {257 next states, how many steps, what came before, hash, steps ...}. 0 is not known yet, 2 is a dead end,
+-- and the lowest bit says that something was found before this byte.
+search {
+  known(t): tables get(core g("patterns"), words of(t))
+  keep(t, code, groups): {
+    n: texts size(code) / 64
+    p: core c_calloc(1, 160)
+    s: core c_malloc(64 * n)
+    core c_memcpy(s, code + 8, 64 * n)
+    core store(p, 0, s)
+    core store(p, 8, n)
+    core store(p, 16, core c_calloc(8192, 8))
+    core store(p, 32, core c_calloc(n, 8))
+    core store(p, 48, core c_calloc(n, 8))
+    core store(p, 56, core c_calloc(n + 1, 8))
+    core store(p, 72, placed(s, n))
+    core store(p, 120, groups)
+    core load(p, 72) then { 0 } else { core store(p, 112, skipped(p, first(p, 3), core c_calloc(1, 256), 0)) }
+    tables put(core g("patterns"), words of(t), p)
+  }
+  placed(s, n): n = 0 then { 0 } else core load(s, 0) = 5 then { 1 } else { placed(s + 64, n - 1) }
+  skipped(p, s, map, c): c = 256 then { map } else {
+    core set_byte(map, c, step(p, first(p, 3), c) = 2)
+    skipped(p, s, map, c + 1)
+  }
+
+  first(p, before): core load(p, 80 + 8 * before) != 0 then { core load(p, 80 + 8 * before) } else {
+    core store(p, 40, core load(p, 40) + 1)
+    core store(core load(p, 56), 0, 0)
+    core store(p, 64, 1)
+    s: state(p, before)
+    core store(p, 80 + 8 * before, s)
+  }
+  -- the state that has the steps in the list
+  state(p, before): {
+    n: core load(p, 64)
+    n = 0 then { 2 } else {
+      h: core and(hashed(core load(p, 56), n, before + 7), 1099511627775)
+      old: looked(core load(p, 16), h, core load(p, 56), n, before)
+      core load(old, 0) != 0 then { core load(old, 0) } else core load(p, 24) > 4000 then {
+        forget(core load(p, 16), 8192)
+        core c_memset(p + 80, 0, 32)
+        core store(p, 24, 0)
+        core store(p, 136, core load(p, 136) + 1)
+        state(p, before)
+      } else {
+        s: core c_calloc(1, 2080 + 8 * n)
+        core store(s, 2056, n)
+        core store(s, 2064, before)
+        core store(s, 2072, h)
+        core c_memcpy(s + 2080, core load(p, 56), 8 * n)
+        core store(old, 0, s)
+        core store(p, 24, core load(p, 24) + 1)
+        s
+      }
+    }
+  }
+  hashed(l, n, h): n = 0 then { core xor(h, core shr(h, 23)) } else { hashed(l + 8, n - 1, (core xor(h, core load(l, 0)) * 1099511628211) + core shr(h, 31)) }
+  looked(t, h, l, n, before): {
+    e: t + 8 * core and(h, 8191)
+    s: core load(e, 0)
+    s = 0 then { e } else core load(s, 2072) = h and core load(s, 2056) = n and core load(s, 2064) = before and core int(core c_memcmp(s + 2080, l, 8 * n)) = 0 then { e } else { looked(t, h + 1, l, n, before) }
+  }
+  forget(t, n): n = 0 then { 0 } else {
+    core load(t, 0) = 0 then { 0 } else { core c_free(core load(t, 0)) }
+    core store(t, 0, 0)
+    forget(t + 8, n - 1)
+  }
+
+  -- what comes after state s and byte c, where 256 is the end
+  step(p, s, c): {
+    core store(p, 40, core load(p, 40) + 1)
+    core store(p, 64, 0)
+    core store(p, 128, 0)
+    each(p, s + 2080, core load(s, 2056), core load(s, 2064), c)
+    lost: core load(p, 136)
+    next: c = 256 then { 2 } else { state(p, core load(p, 72) then { before(c) } else { 3 }) }
+    v: next + core load(p, 128)
+    core load(p, 136) = lost then { core store(s, 8 * c, v) } else { v }
+  }
+  each(p, l, n, before, c): n = 0 then { 0 } else follow(p, core load(l, 0), before, c) then { 1 } else { each(p, l + 8, n - 1, before, c) }
+  -- 1 when something was found, and then nothing that is less good matters
+  follow(p, i, before, c): core load(core load(p, 32), 8 * i) = core load(p, 40) then { 0 } else {
+    core store(core load(p, 32), 8 * i, core load(p, 40))
+    s: core load(p, 0) + 64 * i
+    k: core load(s, 0)
+    k when {
+      1: {
+        c < 256 and has(s, c) then { add(p, core load(s, 8)) } else { 0 }
+        0
+      }
+      2: follow(p, core load(s, 8), before, c) then { 1 } else { follow(p, core load(s, 16), before, c) }
+      4: core store(p, 128, 1)
+      else: {
+        k = 5 and not holds(core load(s, 16), before, c) then { 0 }
+        else { follow(p, core load(s, 8), before, c) }
+      }
+    }
+  }
+  has(s, c): core and(core shr(core byte(s + 32, core shr(c, 3)), core and(c, 7)), 1)
+  add(p, i): core load(core load(p, 48), 8 * i) = core load(p, 40) then { 0 } else {
+    core store(core load(p, 48), 8 * i, core load(p, 40))
+    core store(core load(p, 56), 8 * core load(p, 64), i)
+    core store(p, 64, core load(p, 64) + 1)
+  }
+  letter(c): c > 47 and c < 58 or c > 64 and c < 91 or c > 96 and c < 123 or c = 95
+  -- 0 nothing, 1 the end of a line, 2 a letter, 3 anything else
+  before(c): c = 10 then { 1 } else letter(c) then { 2 } else { 3 }
+  holds(k, before, c): {
+    k when {
+      1: before = 0
+      2: c = 256
+      3: before < 2
+      4: c = 256 or c = 10
+      5: (before = 2) != letter(c)
+      else: (before = 2) = letter(c)
+    }
+  }
+
+  -- Where the first one is, from i on. b is {first state, bytes to skip, state, at, found up to, from}. 0 when there is none
+  found(p, b, t, n, i): {
+    s: first(p, core load(p, 72) = 0 then { 3 } else i = 0 then { 0 } else { before(core byte(t, i - 1)) })
+    core store(b, 0, s)
+    core store(b, 8, core load(p, 112))
+    core store(b, 16, s)
+    core store(b, 24, t + i)
+    core store(b, 32, 0)
+    core store(b, 40, t + i)
+    go(p, b, t + n) then { 1 } else core load(p, 72) and i < n then { found(p, b, t, n, after(t, n, i + 1)) } else { 0 }
+  }
+  go(p, b, end): {
+    r: core limb_search_scan(b, end)
+    at: core load(b, 24)
+    r = 0 then { core load(b, 32) != 0 } else {
+      s: core load(b, 16)
+      v0: core load(s, r = 1 then { 8 * core byte(at, 0) } else { 2048 })
+      v: v0 = 0 then { step(p, s, r = 1 then { core byte(at, 0) } else { 256 }) } else { v0 }
+      core and(v, 1) then { core store(b, 32, at) } else { 0 }
+      next: core and(v, 0 - 2)
+      next != 2 then {
+        core store(b, 16, next)
+        core store(b, 24, at + 1)
+        core store(b, 0, first(p, 3))
+        go(p, b, end)
+      } else core load(b, 32) != 0 then { 1 } else core load(b, 8) = 0 or core load(b, 40) = end then { 0 } else {
+        core store(b, 0, first(p, 3))
+        core store(b, 16, core load(b, 0))
+        core store(b, 40, core load(b, 40) + 1)
+        core store(b, 24, core load(b, 40))
+        go(p, b, end)
+      }
+    }
+  }
+  -- every one: from, to, from, to ... No more than most
+  spans(p, t, n, most): {
+    b: core c_calloc(1, 64)
+    core store(b, 48, core c_malloc(1024))
+    core store(b, 56, 128)
+    k: all(p, b, t, n, 0, 0, most)
+    r: numbered(core load(b, 48), k)
+    core c_free(core load(b, 48))
+    core c_free(b)
+    r
+  }
+  all(p, b, t, n, i, k, most): i > n or k > most + most - 2 then { k } else found(p, b, t, n, i) = 0 then { k } else {
+    from: core load(b, 40) - t
+    to: core load(b, 32) - t
+    put(b, k, from, to)
+    all(p, b, t, n, to > from then { to } else { after(t, n, to + 1) }, k + 2, most)
+  }
+  after(t, n, i): i < n and core and(core byte(t, i), 192) = 128 then { after(t, n, i + 1) } else { i }
+  put(b, k, from, to): {
+    k + 2 > core load(b, 56) then {
+      core store(b, 56, 2 * core load(b, 56))
+      core store(b, 48, core c_realloc(core load(b, 48), 8 * core load(b, 56)))
+    } else { 0 }
+    core store(core load(b, 48), 8 * k, from)
+    core store(core load(b, 48) + 8, 8 * k, to)
+  }
+  -- a list of plain numbers that are not in the heap
+  numbered(p, n): {
+    heap room(8 * n + 48)
+    b: heap take(16 + 8 * n, n * 256 + 7)
+    core store(b, 8, n)
+    smalls(p, b + 16, n)
+    make over(b, n)
+  }
+  smalls(p, to, n): n = 0 then { 0 } else {
+    core store(to, 0, 2 * core load(p, 0) + 1)
+    smalls(p + 8, to + 8, n - 1)
+  }
+
+  -- What the groups held, for one that was found from s to e: from, to, from, to ... and -1 for a group that took no part.
+  -- g is {pattern, text, its size, from, to, where it was already, groups}
+  groups(p, t, n, s, e): {
+    g: core c_calloc(1, 64)
+    many: 2 * core load(p, 120)
+    c: core c_malloc(8 * many + 8)
+    core c_memset(c, 255, 8 * many)
+    core store(g, 0, p)
+    core store(g, 8, t)
+    core store(g, 16, n)
+    core store(g, 24, s)
+    core store(g, 32, e)
+    core store(g, 40, core c_calloc(core load(p, 8) * (e - s + 1) / 8 + 8, 1))
+    core store(g, 48, c)
+    way(g, 0, s)
+    r: numbered(c, many)
+    core c_free(core load(g, 40))
+    core c_free(c)
+    core c_free(g)
+    r
+  }
+  way(g, i, at): {
+    p: core load(g, 0)
+    spot: i * (core load(g, 32) - core load(g, 24) + 1) + at - core load(g, 24)
+    seen: core load(g, 40) + core shr(spot, 3)
+    bit: core shl(1, core and(spot, 7))
+    core and(core byte(seen, 0), bit) then { 0 } else {
+      core set_byte(seen, 0, core or(core byte(seen, 0), bit))
+      s: core load(p, 0) + 64 * i
+      k: core load(s, 0)
+      c: at < core load(g, 16) then { core byte(core load(g, 8), at) } else { 256 }
+      k when {
+        1: at < core load(g, 32) and has(s, c) then { way(g, core load(s, 8), at + 1) } else { 0 }
+        2: way(g, core load(s, 8), at) then { 1 } else { way(g, core load(s, 16), at) }
+        3: way(g, core load(s, 8), at)
+        4: at = core load(g, 32)
+        5: holds(core load(s, 16), at = 0 then { 0 } else { before(core byte(core load(g, 8) - 1, at)) }, c) then { way(g, core load(s, 8), at) } else { 0 }
+        else: {
+          place: core load(g, 48) + 8 * core load(s, 16)
+          old: core load(place, 0)
+          core store(place, 0, at)
+          way(g, core load(s, 8), at) then { 1 } else {
+            core store(place, 0, old)
+            0
+          }
+        }
+      }
+    }
+  }
+}
+
+-- Work on whole texts and lists at once. a is where the given values are.
+prims {
+  val(a, i): core load(a, 8 * i)
+  num(a, i): core sar(core load(a, 8 * i), 1)
+  pattern_known(a): make truth(search known(val(a, 0)) != 0)
+  pattern_keep(a): {
+    search keep(val(a, 0), val(a, 1), num(a, 2))
+    10
+  }
+  pattern_spans(a): search spans(search known(val(a, 1)), val(a, 0) + 8, texts size(val(a, 0)), num(a, 2))
+  pattern_groups(a): search groups(search known(val(a, 1)), val(a, 0) + 8, texts size(val(a, 0)), num(a, 2), num(a, 3))
+
+  -- every place of a plain text, in the same way
+  text_spans(a): {
+    b: core c_calloc(1, 64)
+    core store(b, 48, core c_malloc(1024))
+    core store(b, 56, 128)
+    k: plain(b, val(a, 0) + 8, texts size(val(a, 0)), val(a, 1) + 8, texts size(val(a, 1)), 0, 0)
+    r: search numbered(core load(b, 48), k)
+    core c_free(core load(b, 48))
+    core c_free(b)
+    r
+  }
+  plain(b, t, n, q, m, i, k): {
+    p: core c_memmem(t + i, n - i, q, m)
+    p = 0 then { k } else {
+      search put(b, k, p - t, p - t + m)
+      plain(b, t, n, q, m, p - t + m, k + 2)
+    }
+  }
+  span(l, i): core sar(core load(core load(l, 16) + 16, 8 * i), 1)
+  -- the texts between the places, or with the third value true, the texts at the places
+  text_cuts(a): {
+    inside: val(a, 2) = 6
+    k: core load(val(a, 1), 8)
+    n: k / 2 + (not inside)
+    heap room(8 * n + 64 + texts size(val(a, 0)) + 24 * n)
+    b: heap take(16 + 8 * n, n * 256 + 7)
+    core store(b, 8, n)
+    cuts(val(a, 0), val(a, 1), k, b + 16, inside, 0, 0)
+    make over(b, n)
+  }
+  cuts(t, l, k, to, inside, i, from): {
+    done_: i = k
+    done_ and inside then { 0 } else {
+      s: inside then { span(l, i) } else { from }
+      e: inside then { span(l, i + 1) } else done_ then { texts size(t) } else { span(l, i) }
+      c: make blank(e - s)
+      core c_memcpy(c + 8, t + 8 + s, e - s)
+      core store(to, 0, c)
+      done_ then { 0 } else { cuts(t, l, k, to + 8, inside, i + 2, span(l, i + 1)) }
+    }
+  }
+  -- the text with another text in every place
+  -- one text in the place of another, when it is not longer: the answer fits in as much room. Otherwise done
+  text_changed(a): {
+    n: texts size(val(a, 0))
+    m: texts size(val(a, 1))
+    m = 0 or texts size(val(a, 2)) > m then { 10 } else {
+      heap room(n + 32)
+      r: heap take(core and(n + 16, 0 - 8), 3)
+      size: changed(val(a, 0) + 8, val(a, 0) + 8 + n, val(a, 1) + 8, m, val(a, 2) + 8, texts size(val(a, 2)), r + 8) - r - 8
+      -- what was not needed is given back
+      all: core and(size + 16, 0 - 8)
+      core c_memset(r + 8 + size, 0, all - 8 - size)
+      core store(r, 0, size * 256 + 3)
+      core s("free", r + all)
+      r
+    }
+  }
+  changed(p, end, old, m, new, k, to): {
+    q: m = 1 then { core c_memchr(p, core byte(old, 0), end - p) } else { core c_memmem(p, end - p, old, m) }
+    q = 0 then {
+      core c_memcpy(to, p, end - p)
+      to + end - p
+    } else {
+      core c_memcpy(to, p, q - p)
+      k = 0 then { 0 } else { core c_memcpy(to + q - p, new, k) }
+      changed(q + m, end, old, m, new, k, to + q - p + k)
+    }
+  }
+  text_filled(a): {
+    k: core load(val(a, 1), 8)
+    n: texts size(val(a, 0)) - taken(val(a, 1), 0, k, 0) + k / 2 * texts size(val(a, 2))
+    heap room(n + 32)
+    r: make blank(n)
+    filled(val(a, 0), val(a, 1), k, val(a, 2), r + 8, 0, 0)
+    r
+  }
+  taken(l, i, k, sum): i = k then { sum } else { taken(l, i + 2, k, sum + span(l, i + 1) - span(l, i)) }
+  filled(t, l, k, x, to, i, from): i = k then { core c_memcpy(to, t + 8 + from, texts size(t) - from) } else {
+    s: span(l, i)
+    core c_memcpy(to, t + 8 + from, s - from)
+    core c_memcpy(to + s - from, x + 8, texts size(x))
+    filled(t, l, k, x, to + s - from + texts size(x), i + 2, span(l, i + 1))
+  }
+
+  -- how many characters, and where character n starts
+  text_length(a): 2 * length(val(a, 0) + 8, texts size(val(a, 0)), 0) + 1
+  length(p, n, k): n = 0 then { k } else {
+    m: n > 1048576 then { 1048576 } else { n }
+    length(p + m, n - m, k + core limb_text_starts(p, m))
+  }
+  text_place(a): 2 * place(val(a, 0) + 8, texts size(val(a, 0)), 0, num(a, 1)) + 1
+  place(p, n, i, k): {
+    n - i > 64 and k > 64 then {
+      s: core limb_text_starts(p + i, 64)
+      place(p, n, i + 64, k - s)
+    } else { near(p, n, i, k) }
+  }
+  near(p, n, i, k): i >= n then { n } else core and(core byte(p, i), 192) = 128 then { near(p, n, i + 1, k) } else k = 0 then { i } else { near(p, n, i + 1, k - 1) }
+
+  -- pieces of so many characters, one after the other, or with a step of one character
+  text_pieces(a): {
+    size: num(a, 1)
+    n: texts size(val(a, 0))
+    k: length(val(a, 0) + 8, n, 0)
+    each_one: val(a, 2) = 6
+    many: each_one then { k < size then { 0 } else { k - size + 1 } } else { (k + size - 1) / size }
+    -- a character has one byte when there are as many bytes as characters
+    flat: k = n
+    each_bytes: size * (flat then { 1 } else { 4 }) + 24
+    heap room(8 * many + 64 + many * each_bytes)
+    b: heap take(16 + 8 * many, many * 256 + 7)
+    core store(b, 8, many)
+    pieces(val(a, 0) + 8, n, 0, b + 16, many, size, each_one, flat)
+    make over(b, many)
+  }
+  pieces(p, n, i, to, many, size, each_one, flat): many = 0 then { 0 } else {
+    e: flat then { i + size > n then { n } else { i + size } } else { i + near(p + i, n - i, 0, size) }
+    c: make blank(e - i)
+    core c_memcpy(c + 8, p + i, e - i)
+    core store(to, 0, c)
+    pieces(p, n, each_one then { flat then { i + 1 } else { i + near(p + i, n - i, 0, 1) } } else { e }, to + 8, many - 1, size, each_one, flat)
+  }
+  text_reverse(a): {
+    n: texts size(val(a, 0))
+    heap room(n + 32)
+    r: make blank(n)
+    length(val(a, 0) + 8, n, 0) = n then { core limb_text_turn(r + 8 + n, val(a, 0) + 8, n) } else { turned(val(a, 0) + 8, n, r + 8 + n) }
+    r
+  }
+  turned(p, n, to): n = 0 then { 0 } else {
+    k: near(p, n, 0, 1)
+    core c_memcpy(to - k, p, k)
+    turned(p + k, n - k, to - k)
+  }
+  -- every byte goes through a table of 256
+  text_swap(a): {
+    n: texts size(val(a, 0))
+    heap room(n + 32)
+    r: make blank(n)
+    core limb_text_table(r + 8, val(a, 0) + 8, n, val(a, 1) + 8)
+    r
+  }
+  text_repeat(a): {
+    n: texts size(val(a, 0))
+    k: num(a, 1)
+    heap room(n * k + 32)
+    r: make blank(n * k)
+    n = 0 or k = 0 then { r } else {
+      core c_memcpy(r + 8, val(a, 0) + 8, n)
+      doubled(r + 8, n, n * k)
+      r
+    }
+  }
+  doubled(p, have, want): have >= want then { 0 } else {
+    m: have + have > want then { want - have } else { have }
+    core c_memcpy(p + have, p, m)
+    doubled(p, have + m, want)
+  }
+
+  -- from i up to j. A list that begins at the start shares what is there
+  list_part(a): {
+    n: core load(val(a, 0), 8)
+    i: num(a, 1) < 0 then { 0 } else { num(a, 1) }
+    j: num(a, 2) > n then { n } else { num(a, 2) }
+    k: j > i then { j - i } else { 0 }
+    i = 0 then {
+      heap room(24)
+      make over(core load(val(a, 0), 16), k)
+    } else {
+      heap room(8 * k + 48)
+      make raw_list(core load(val(a, 0), 16) + 16 + 8 * i, k)
+    }
+  }
+  list_join(a): {
+    n: core load(val(a, 0), 8)
+    m: core load(val(a, 1), 8)
+    b: core load(val(a, 0), 16)
+    core load(b, 8) = n and n + m <= core shr(core load(b, 0), 8) and heap mine(b) then {
+      heap room(24)
+      list_joined(core load(val(a, 0), 16), n, val(a, 1), m)
+    } else {
+      cap: n + m + (n < m then { 2 } else { n })
+      heap room(8 * cap + 48)
+      c: heap take(16 + 8 * cap, cap * 256 + 7)
+      core c_memcpy(c + 16, core load(val(a, 0), 16) + 16, 8 * n)
+      list_joined(c, n, val(a, 1), m)
+    }
+  }
+  list_joined(b, n, other, m): {
+    core c_memcpy(b + 16 + 8 * n, core load(other, 16) + 16, 8 * m)
+    core store(b, 8, n + m)
+    make over(b, n + m)
+  }
+  list_reverse(a): {
+    n: core load(val(a, 0), 8)
+    heap room(8 * n + 48)
+    b: heap take(16 + 8 * n, n * 256 + 7)
+    core store(b, 8, n)
+    core limb_back(core load(val(a, 0), 16) + 16, b + 8 + 8 * n, n)
+    make over(b, n)
+  }
+  list_put(a): {
+    n: core load(val(a, 0), 8)
+    heap room(8 * n + 48)
+    l: make raw_list(core load(val(a, 0), 16) + 16, n)
+    core store(core load(l, 16) + 16, 8 * num(a, 1), val(a, 2))
+    l
+  }
+  -- i, i + 1 ... up to j
+  list_numbers(a): {
+    i: num(a, 0)
+    n: num(a, 1) > i then { num(a, 1) - i } else { 0 }
+    heap room(8 * n + 48)
+    b: heap take(16 + 8 * n, n * 256 + 7)
+    core store(b, 8, n)
+    rising(b + 16, val(a, 0), n)
+    make over(b, n)
+  }
+  rising(p, x, n): n = 0 then { 0 } else {
+    core store(p, 0, x)
+    rising(p + 8, x + 2, n - 1)
+  }
+  -- a list of n places, for a block to fill
+  list_room(a): {
+    n: num(a, 0)
+    heap room(8 * n + 48)
+    b: heap take(16 + 8 * n, n * 256 + 7)
+    core store(b, 8, 0)
+    make over(b, 0)
+  }
+  -- how often each text is there: a map from the text to a number
+  list_counts(a): {
+    n: core load(val(a, 0), 8)
+    m: search_room(n)
+    t: core c_calloc(m, 16)
+    -- which places of the table were filled, in the order they were first seen: {the place, hash}
+    seen: core c_malloc(16 * n + 16)
+    p: core load(val(a, 0), 16) + 16
+    k: counting(t, m - 1, p, n, 0, seen)
+    k < 0 then {
+      core c_free(t)
+      core c_free(seen)
+      prims wrong("list_counts")
+    } else {
+      -- the names stay in the list, which is held at a. The table keeps their places in it
+      heap room(maps need(k) + 128)
+      e: maps empty(k)
+      entering(core load(val(a, 0), 16) + 16, core load(e, 24), seen, k)
+      core c_free(t)
+      core c_free(seen)
+      core store(e, 8, k)
+      core store(e, 16, k)
+      e
+    }
+  }
+  search_room(n): wide(n + n, 16)
+  wide(n, m): m < n then { wide(n, m + m) } else { m }
+  -- A place of the table: {the place in the list + 1 and the upper half of the hash, count}. The answer is how many there are
+  counting(t, mask, p, n, i, seen): counted(t, mask, p, n, i, 0, seen)
+  counted(t, mask, p, n, i, k, seen): i = n then { k } else is text(core load(p, 8 * i)) = 0 then { 0 - 1 } else {
+    x: core load(p, 8 * i)
+    h: texts hash(x)
+    e: spot(t, mask, h, p, x, core shl(core shr(h, 32), 32))
+    new: core load(e, 0) = 0
+    new then {
+      core store(e, 0, core or(core shl(core shr(h, 32), 32), i + 1))
+      core store(seen, 16 * k, e)
+      core store(seen + 8, 16 * k, h)
+    } else { 0 }
+    core store(e, 8, core load(e, 8) + 1)
+    counted(t, mask, p, n, i + 1, k + new, seen)
+  }
+  -- only when the upper half is the same are the texts looked at
+  spot(t, mask, h, p, x, top): {
+    e: t + 16 * core and(h, mask)
+    v: core load(e, 0)
+    v = 0 then { e } else core xor(v, top) < 4294967296 and core xor(v, top) >= 0 and texts same(core load(p, 8 * core and(v, 4294967295) - 8), x) then { e } else { spot(t, mask, h + 1, p, x, top) }
+  }
+  -- in the order they were first seen
+  entering(p, b, seen, k): k = 0 then { 0 } else {
+    e: core load(seen, 0)
+    maps append(b, core load(p, 8 * core and(core load(e, 0), 4294967295) - 8), 2 * core load(e, 8) + 1, 0 - 1, core load(seen, 8))
+    entering(p, b, seen + 16, k - 1)
+  }
+  -- how often each piece of so many bytes is there, from every place. Only for texts in which a character has one byte
+  text_counts(a): {
+    n: texts size(val(a, 0))
+    size: num(a, 1)
+    many: n < size then { 0 } else { n - size + 1 }
+    length(val(a, 0) + 8, n, 0) != n then { 10 } else {
+      -- {table, how many places it has, what was filled}. It grows, because a text often has few different pieces
+      w: core c_calloc(3, 8)
+      core store(w, 0, core c_calloc(4096, 16))
+      core store(w, 8, 4096)
+      core store(w, 16, core c_malloc(32768))
+      k: placed(w, val(a, 0) + 8, size, 0, many, 0)
+      seen: core load(w, 16)
+      heap room(maps need(k) + 128 + k * (size + 24))
+      e: maps empty(k)
+      cut_out(val(a, 0) + 8, size, core load(e, 24), seen, k)
+      core c_free(core load(w, 0))
+      core c_free(seen)
+      core c_free(w)
+      core store(e, 8, k)
+      core store(e, 16, k)
+      e
+    }
+  }
+  placed(w, p, size, i, many, k): {
+    n: core limb_pieces(core load(w, 0), core load(w, 8), p, size, i, many, core load(w, 16) + 16 * k, core load(w, 8) / 2 - k)
+    -- it stopped because the table is half full, or at the end
+    all: k + core shr(n, 40)
+    at: core and(n, core shl(1, 40) - 1)
+    at = many then { all } else {
+      wider(w, all)
+      placed(w, p, size, at, many, all)
+    }
+  }
+  wider(w, k): {
+    m: core load(w, 8) * 4
+    t: core c_calloc(m, 16)
+    core store(w, 16, core c_realloc(core load(w, 16), 8 * m))
+    replaced(t, m - 1, core load(w, 16), k)
+    core c_free(core load(w, 0))
+    core store(w, 0, t)
+    core store(w, 8, m)
+  }
+  replaced(t, mask, seen, k): k = 0 then { 0 } else {
+    e: core load(seen, 0)
+    f: empty_spot(t, mask, core load(seen, 8))
+    core store(f, 0, core load(e, 0))
+    core store(f, 8, core load(e, 8))
+    core store(seen, 0, f)
+    replaced(t, mask, seen + 16, k - 1)
+  }
+  empty_spot(t, mask, h): {
+    e: t + 16 * core and(h, mask)
+    core load(e, 0) = 0 then { e } else { empty_spot(t, mask, h + 1) }
+  }
+  cut_out(p, size, b, seen, k): k = 0 then { 0 } else {
+    e: core load(seen, 0)
+    x: make blank(size)
+    core c_memcpy(x + 8, p + core and(core load(e, 0), 4294967295) - 1, size)
+    maps append(b, x, 2 * core load(e, 8) + 1, 0 - 1, core load(seen, 8))
+    cut_out(p, size, b, seen + 16, k - 1)
+  }
+  -- the texts of a list with another one between them, or done when something in it is no text
+  text_between(a): {
+    many: core load(val(a, 0), 8)
+    n: prims total(core load(val(a, 0), 16) + 16, many, 0)
+    n < 0 or is text(val(a, 1)) = 0 then { 10 } else {
+      all: n + (many < 2 then { 0 } else { (many - 1) * texts size(val(a, 1)) })
+      heap room(all + 32)
+      t: make blank(all)
+      one_by_one(core load(val(a, 0), 16) + 16, many, t + 8, val(a, 1) + 8, texts size(val(a, 1)))
+      t
+    }
+  }
+  one_by_one(p, n, to, s, m): n = 0 then { 0 } else {
+    k: texts size(core load(p, 0))
+    core c_memcpy(to, core load(p, 0) + 8, k)
+    n > 1 then { core c_memcpy(to + k, s, m) } else { 0 }
+    one_by_one(p + 8, n - 1, to + k + m, s, m)
+  }
+  -- the same for the pieces of a text, without making them. Only when a character has one byte
+  text_parted(a): {
+    n: texts size(val(a, 0))
+    size: num(a, 1)
+    m: texts size(val(a, 2))
+    length(val(a, 0) + 8, n, 0) != n or is text(val(a, 2)) = 0 then { 10 } else {
+      all: n + (n = 0 then { 0 } else { (n - 1) / size * m })
+      heap room(all + 32)
+      t: make blank(all)
+      parted(val(a, 0) + 8, n, size, t + 8, val(a, 2) + 8, m)
+      t
+    }
+  }
+  parted(p, n, size, to, s, m): n > size then {
+    core c_memcpy(to, p, size)
+    core c_memcpy(to + size, s, m)
+    parted(p + size, n - size, size, to + size + m, s, m)
+  } else { core c_memcpy(to, p, n) }
+  -- whether everything in it is a text
+  list_texts(a): make truth(texts_only(core load(val(a, 0), 16) + 16, core load(val(a, 0), 8)))
+  texts_only(p, n): n = 0 then { 1 } else is text(core load(p, 0)) then { texts_only(p + 8, n - 1) } else { 0 }
+}

@@ -9,9 +9,11 @@ sqls {
       else inside = "/*" then { two = "*/" then { pieces(s, from, i + 2, "", out) } else { pieces(s, from, i + 1, inside, out) } }
       else inside != "" then { pieces(s, from, i + 1, s _cut(i, i + 1) = inside then { "" } else { inside }, out) }
       else two = "--" or two = "/*" then { pieces(s, from, i + 2, two, out) }
-      else c = 39 or c = 34 then { pieces(s, from, i + 1, s _cut(i, i + 1), out) }
-      else c = 59 then { pieces(s, i + 1, i + 1, "", out add s _cut(from, i)) }
-      else { pieces(s, from, i + 1, "", out) }
+      else c when {
+        39, 34: pieces(s, from, i + 1, s _cut(i, i + 1), out)
+        59: pieces(s, i + 1, i + 1, "", out add s _cut(from, i))
+        else: pieces(s, from, i + 1, "", out)
+      }
     }
   }
 

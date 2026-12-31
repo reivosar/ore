@@ -1,0 +1,22 @@
+Tree {
+  left Any
+  right Any
+}
+
+trees {
+  @use(screen)
+  grow(depth Number): depth = 0 then { Tree(left: done, right: done) } else { Tree(left: grow(depth - 1), right: grow(depth - 1)) }
+  count(t Tree): t left = done then { 1 } else { 1 + count(t left) + count(t right) }
+
+  run(n Number): {
+    deepest: [6, n] largest
+    screen show "stretch tree of depth $(deepest + 1)\t check: $(count(grow(deepest + 1)))"
+    long: grow deepest
+    0 to ((deepest - 4) quotient 2) | each(i) {
+      depth: 4 + i * 2
+      times: 2 ** (deepest - depth + 4)
+      screen show "$times\t trees of depth $depth\t check: $(1 to times | total(t) { count(grow depth) })"
+    }
+    screen show "long lived tree of depth $deepest\t check: $(count long)"
+  }
+}

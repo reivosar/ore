@@ -111,61 +111,67 @@ Lowerer {
 
   expr(n Node, e Env): {
     k: n kind
-    k = "word" then { word(n, e) }
-    else k = "send" then { send(n, e) }
-    else k = "own" then { own_call(n, e) }
-    else k = "prim" then { all: exprs(n kids, e)
-      gather(all, irs of("prim", n text, irs_of(all)), "?") }
-    else k = "num" then { piece(irs number(n n, n d), "Number") }
-    else k = "str" then { piece(irs of("str", n text, []), "String") }
-    else k = "steps" then { steps(n kids, 0, e, {}, [], []) }
-    else k = "then" then { choose(n, e) }
-    else k = "and" or k = "or" or k = "not" then {
-      all: exprs(n kids, e)
-      p: gather(all, irs of(k, "", irs_of(all)), "Bool")
-      world lib then { p } else { (lists numbers(0, all _count, [])) fold(q: p, i) { truth(q, n kids _at i, all _at i kind) } }
+    k when {
+      "word": word(n, e)
+      "send": send(n, e)
+      "own": own_call(n, e)
+      "prim": { all: exprs(n kids, e)
+        gather(all, irs of("prim", n text, irs_of(all)), "?") }
+      "num": n text = "" then { piece(irs number(n n, n d), "Number") } else { piece(irs of("prim", "number_read", [irs of("str", n text, [])]), "Number") }
+      "woven": {
+        all: exprs(n kids, e)
+        gather(all, irs of("prim", "text_join", [irs of("list", "", all each(p) { p kind = "String" then { p ir } else { irs of("call", "shower.text_of", [irs of("global", "shower", []), p ir]) } })]), "String")
+      }
+      "str": piece(irs of("str", n text, []), "String")
+      "steps": steps(n kids, 0, e, {}, [], [])
+      "then": choose(n, e)
+      "and", "or", "not": {
+        all: exprs(n kids, e)
+        p: gather(all, irs of(k, "", irs_of(all)), "Bool")
+        world lib then { p } else { (lists numbers(0, all _count, [])) fold(q: p, i) { truth(q, n kids _at i, all _at i kind) } }
+      }
+      "block", "about": block(n, e, [])
+      "list": {
+        all: exprs(n kids, e)
+        gather(all, irs of("list", "", irs_of(all)), world lib then { "?" } else { "[" + common(all) + "]" })
+      }
+      "map": {
+        all: n kids each(x) { expr(x kids _at 0, e) }
+        p: gather(all, irs of("map", "", irs_of(all)) with {keys: n kids each(x) { x text }}, "Map")
+        twice: repeated(n kids each(x) { x text })
+        twice = "" then { p } else { blame(p, n, twice + " is written twice") }
+      }
+      "new": make(n, e)
+      "catch": {
+        a: expr(n kids _at 0, e)
+        b: expr(n kids _at 1, envs bind(e, n text, "String", false))
+        gather([a, b], irs at("catch", "", e next, [a ir, b ir]), same_kind(a kind, b kind))
+      }
+      "fail": {
+        a: expr(n kids _at 0, e)
+        p: gather([a], irs of("fail", "", [a ir]), "never")
+        a kind = "String" or a kind = "?" then { p } else { blame(p, n, "fail takes a String, not " + a_kind(a kind)) }
+      }
+      "dur": piece(irs of("new", "Duration", [irs number(n n, n d)]), "Duration")
+      "date": piece(irs of("call", "dates.of_day", [irs of("global", "dates", []), irs number(n n, 1)]), "Date")
+      "typename": n text = "ID" then { piece(irs of("global", "ids", []), "ids") } else { bad(n, n text + " is a type. To make one, write " + n text + "( )") }
+      "inner": {
+        all: exprs(n kids, e)
+        at: core text_find(n text, ".", 0)
+        gather(all, irs of("call", n text, [irs of("global", n text _cut(0, at), [])] + irs_of(all)), n text = "queries.given" then { "Bool" } else n text starts "queries." then { "?" } else { (all last) kind })
+      }
+      "mark": marked(n, e)
+      "named": bad(n, n text + " is named, but nothing is done with it")
+      "answer": bad(n, "-> can be written only in a test, such as index.test.ore")
+      else: bad(n, k + " cannot be used here")
     }
-    else k = "block" or k = "about" then { block(n, e, []) }
-    else k = "list" then {
-      all: exprs(n kids, e)
-      gather(all, irs of("list", "", irs_of(all)), world lib then { "?" } else { "[" + common(all) + "]" })
-    }
-    else k = "map" then {
-      all: n kids each(x) { expr(x kids _at 0, e) }
-      p: gather(all, irs of("map", "", irs_of(all)) with {keys: n kids each(x) { x text }}, "Map")
-      twice: repeated(n kids each(x) { x text })
-      twice = "" then { p } else { blame(p, n, twice + " is written twice") }
-    }
-    else k = "new" then { make(n, e) }
-    else k = "catch" then {
-      a: expr(n kids _at 0, e)
-      b: expr(n kids _at 1, envs bind(e, n text, "String", false))
-      gather([a, b], irs at("catch", "", e next, [a ir, b ir]), same_kind(a kind, b kind))
-    }
-    else k = "fail" then {
-      a: expr(n kids _at 0, e)
-      p: gather([a], irs of("fail", "", [a ir]), "never")
-      a kind = "String" or a kind = "?" then { p } else { blame(p, n, "fail takes a String, not " + a_kind(a kind)) }
-    }
-    else k = "dur" then { piece(irs of("new", "Duration", [irs number(n n, n d)]), "Duration") }
-    else k = "date" then { piece(irs of("call", "dates.of_day", [irs of("global", "dates", []), irs number(n n, 1)]), "Date") }
-    else k = "typename" then { n text = "ID" then { piece(irs of("global", "ids", []), "ids") } else { bad(n, n text + " is a type. To make one, write " + n text + "( )") } }
-    else k = "inner" then {
-      all: exprs(n kids, e)
-      at: core text_find(n text, ".", 0)
-      gather(all, irs of("call", n text, [irs of("global", n text _cut(0, at), [])] + irs_of(all)), n text = "queries.given" then { "Bool" } else n text starts "queries." then { "?" } else { (all last) kind })
-    }
-    else k = "mark" then { marked(n, e) }
-    else k = "named" then { bad(n, n text + " is named, but nothing is done with it") }
-    else k = "answer" then { bad(n, "-> can be written only in a test, such as index.test.ore") }
-    else { bad(n, k + " cannot be used here") }
   }
 
   truth(p Piece, n Node, kind String): kind = "Bool" or kind = "?" or kind = "never" then { p } else { blame(p, n, "true or false is needed here, not " + a_kind(kind)) }
   repeated(names List): names fold(state: {seen: {}, twice: ""}, x) { core map_has(state seen, x) then { {seen: state seen, twice: x} } else { {seen: core map_put(state seen, x, true), twice: state twice} } } twice
 
-  same_kind(a String, b String): a = b or b = "never" then { a } else a = "never" then { b } else { "?" }
-  common(all List): all _count = 0 then { "?" } else { all fold(k: "never", p) { same_kind(k, p kind) } }
+  same_kind(a String, b String): a = b or b = "never" or b = "[never]" and a starts "[" then { a } else a = "never" or a = "[never]" and b starts "[" then { b } else { "?" }
+  common(all List): all _count = 0 then { "never" } else { all fold(k: "never", p) { same_kind(k, p kind) } }
   -- how a mistake names a kind
   a_kind(k String): {
     k starts "[" then { "a list of " + bare(k _cut(1, k _size - 1)) }
@@ -232,23 +238,27 @@ Lowerer {
 
   word(n Node, e Env): {
     w: n text
-    w = "true" or w = "false" then { piece(irs of(w, "", []), "Bool") }
-    else w = "done" then { piece(irs of(w, "", []), "Done") }
-    else e about < 0 then {
-      found: named(n, e)
-      found = done then { bad(n, unknown(w)) } else { found }
-    }
-    else world lib then {
-      found: named(n, e)
-      piece(irs at("item", w, e about, found = done then { [] } else { [found ir] }), "?")
-    }
-    else {
-      found: named(n, e)
-      e item = "?" or e item = "Map" then { piece(irs at("item", w, e about, found = done then { [] } else { [found ir] }), "?") with {does: found = done then { 0 } else { found does }} }
-      else {
-        a: answer_of(e item, w)
-        a = done then { found = done then { bad(n, a_kind(e item) + " has no " + w + ". It has: " + knows_text(e item)) } else { found } }
-        else { Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])]), kind: a _at 0, does: a _at 1, wrong: []) }
+    w when {
+      "true", "false": piece(irs of(w, "", []), "Bool")
+      "done": piece(irs of(w, "", []), "Done")
+      else: {
+        e about < 0 then {
+          found: named(n, e)
+          found != done then { found } else w = "math" then { piece(irs of("global", "math", []), "math") } else { bad(n, unknown(w)) }
+        }
+        else world lib then {
+          found: named(n, e)
+          piece(irs at("item", w, e about, found = done then { [] } else { [found ir] }), "?")
+        }
+        else {
+          found: named(n, e)
+          e item = "?" or e item = "Map" then { piece(irs at("item", w, e about, found = done then { [] } else { [found ir] }), "?") with {does: found = done then { 0 } else { found does }} }
+          else {
+            a: answer_of(e item, w)
+            a = done then { found = done then { bad(n, a_kind(e item) + " has no " + w + ". It has: " + knows_text(e item)) } else { found } }
+            else { Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])]), kind: a _at 0, does: a _at 1, wrong: []) }
+          }
+        }
       }
     }
   }
@@ -357,10 +367,10 @@ Lowerer {
   }
   asked(n Node, to Piece, w String, e Env): {
     k: to kind
-    item: k starts "[" or k starts "{" then { k _cut(1, k _size - 1) } else k = "files" then { "File" } else { "?" }
+    item: k = "[never]" then { "?" } else k starts "[" or k starts "{" then { k _cut(1, k _size - 1) } else k = "files" then { "File" } else { "?" }
     all: (lists numbers(1, n kids _count, [])) each(i) {
       x: n kids _at i
-      x kind = "block" or x kind = "about" then { block(x, e, block_kinds(k, w, item, i > 1 then { expr(n kids _at 1, e) kind } else { "?" })) } else { expr(x, e) }
+      x kind = "block" or x kind = "about" then { i > 1 and w = "fold" then { step(x, e, k, item, expr(n kids _at 1, e) kind) } else { block(x, e, block_kinds(k, w, item, "?")) } } else { expr(x, e) }
     }
     p: gather([to] + all, irs of("send", w, [to ir] + irs_of(all)), "?")
     s: signature(k, w)
@@ -383,7 +393,8 @@ Lowerer {
         r: a _at 0
         kind: r = "B" then { by } else r = "[B]" then { "[" + by + "]" } else w = "total" and given > 0 then { by } else (w = "first" or w = "last") and given > 0 and k != "String" then { "[" + item + "]" } else { r }
         q: p with {kind: kind, does: core bit_or(p does, a _at 1)}
-        w = "add" and all _count = 1 and k starts "[" and not (fits(all _at 0 kind, item)) and item != "?" and all _at 0 kind != "?" then { q with {kind: "[?]"} }
+        w = "add" and all _count = 1 and k = "[never]" then { q with {kind: "[" + all _at 0 kind + "]"} }
+        else w = "add" and all _count = 1 and k starts "[" and not (fits(all _at 0 kind, item)) and item != "?" and all _at 0 kind != "?" then { q with {kind: "[?]"} }
         else w = "with" and world has_def(k) and n kids _at 1 kind = "map" then { attributes_known(q, k, n kids _at 1, e) }
         else (w = "where" or w = "any" or w = "all") and (all last) kind != "Bool" and (all last) kind != "?" then { blame(q, n, w + " needs something that is true or false, not " + a_kind((all last) kind)) }
         else k starts "{" and w = "add" then {
@@ -406,15 +417,27 @@ Lowerer {
       }
     }
   }
+  -- The block of fold. A list that starts empty becomes a list of what is added to it
+  step(x Node, e Env, k String, item String, start String): {
+    start != "[never]" then { block(x, e, block_kinds(k, "fold", item, start)) } else {
+      first: block(x, e, [start, item])
+      again: first kind starts "[" and first wrong _count = 0 and first kind != start then { block(x, e, [first kind, item]) } else { first }
+      again kind = first kind and first kind starts "[" and again wrong _count = 0 then { again } else { block(x, e, ["?", item]) }
+    }
+  }
   -- what the names of a block stand for
   block_kinds(k String, w String, item String, start String): {
     k = "Map" and w = "each" then { ["String", "?"] }
-    else w = "fold" then { [start = "[?]" or start = "Map" then { "?" } else { start }, item] }
+    else w = "fold" then { [start = "[?]" or start = "[never]" or start = "Map" then { "?" } else { start }, item] }
     else { [item] }
   }
   -- when the receiver is not known, a word does whatever it does anywhere in the program
   guess(w String): {
-    start: w = "delete" or w = "update" then { 6 } else w = "fetch" then { 1 } else { 0 }
+    start: w when {
+      "delete", "update": 6
+      "fetch": 1
+      else: 0
+    }
     maps values(world types) fold(d: start, t) { t folder != "-" and core map_has(t ops, w) then { core bit_or(d, core map_get(t ops, w) does) } else { d } }
   }
 
@@ -451,7 +474,12 @@ Lowerer {
       size: t _size
       marks: t replace("~", "") replace("!", "") replace("$", "") replace("^", "")
       does: (t has "~" then { 1 } else { 0 }) + (t has "!" then { 2 } else { 0 }) + (t has "$" then { 4 } else { 0 }) + (t has "^" then { 8 } else { 0 })
-      kind: marks = "T" then { item } else marks = "[T]" then { "[" + item + "]" } else marks = "L" then { k = "Table" and (w = "where" or w = "sort" or w = "reverse") then { "{" + item + "}" } else { "[" + item + "]" } } else { marks }
+      kind: marks when {
+        "T": item
+        "[T]": "[" + item + "]"
+        "L": k = "Table" and (w = "where" or w = "sort" or w = "reverse") then { "{" + item + "}" } else { "[" + item + "]" }
+        else: marks
+      }
       [kind, does]
     }
   }
@@ -523,9 +551,11 @@ Lowerer {
       all: (lists numbers(0, d attrs _count, [])) each(i) {
         a: d attrs _at i
         core map_has(given, a) then { world lib then { core map_get(given, a) } else { fitted(core map_get(given, a), d kinds _at i, n, a) } }
-        else a = "_saved" then { piece(irs of("done", "", []), "?") }
-        else a = "id" or a = "created" or a = "updated" then { piece(irs of("done", "", []), "?") }
-        else { bad(n, n text + " needs " + a) }
+        else a when {
+          "_saved": piece(irs of("done", "", []), "?")
+          "id", "created", "updated": piece(irs of("done", "", []), "?")
+          else: bad(n, n text + " needs " + a)
+        }
       }
       p: gather(all, irs of("new", id, irs_of(all)), id)
       q: strange _count = 0 then { p } else { blame(p, strange _at 0, n text + " has no " + strange _at 0 text) }

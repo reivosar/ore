@@ -9,13 +9,34 @@ List {
   last(n Number optional): n = done then { size = 0 then { core failure("notfound", "the list is empty") } else { _at(size - 1) } } else { lists part(self, size - n, size) }
   add(one Any): core list_add(self, one)
   +(other List): lists append(self, other)
+  skip(n Number): core list_part(self, n, size)
+  -- from one place to another, both of them included
+  cut(from Number, to Number): core list_part(self, from - 1, to)
+  -- pieces of n things: one after the other, or one from every place
+  pieces(n Number): lists pieces(self, texts at_least_one(n))
+  slices(n Number): lists numbers(0, size - n + 1, []) each(i) { core list_part(self, i, i + n) }
+  put(place Number, one Any): place >= 1 and place <= size then { core list_put(self, place - 1, one) } else { at(place) }
+  place_of(one Any): {
+    i: lists place(self, one, 0)
+    i < 0 then { core failure("notfound", shower literal(one) + " is not found") } else { i + 1 }
+  }
+  count_of(one Any): lists run(self, 0, 0, (n, x) { x = one then { n + 1 } else { n } })
+  counts: core list_counts(core list_texts(self) then { self } else { lists texts(self) })
+  numbered: lists numbers(0, size, []) each(i) { {place: i + 1, item: _at i} }
+  pair_with(other List): lists numbers(0, size < other size then { size } else { other size }, []) each(i) { [_at i, other _at i] }
+  flat: lists run(self, 0, [], (out, x) { core type_of(x) = "List" then { out + x } else { out add x } })
+  average: size = 0 then { core failure("notfound", "the list is empty") } else { lists sum(self) / size }
+  bytes: core text_of(self)
   fold(start Number, step Block): lists run(self, 0, start, step)
-  each(do Block): lists each(self, 0, do, [])
+  each(do Block): size < 2 then { lists each(self, 0, size, do, core list_room(size)) } else {
+    start: core ticks()
+    lists watched(self, 1, do, lists each(self, 0, 1, do, core list_room(size)), start, 0)
+  }
   where(test Block): lists keep(self, 0, test, [])
   any(test Block): lists some(self, 0, test)
   all(test Block): lists every(self, 0, test)
   sort(by Block optional): by = done then { lists sorted(self, self) } else { lists sorted(self, each(x) { core run(by, x) }) }
-  reverse: lists back(self, size - 1, [])
+  reverse: core list_reverse(self)
   total(by Block optional): lists sum(by = done then { self } else { each(x) { core run(by, x) } })
   largest(by Block optional): lists extreme(self, by, 1)
   smallest(by Block optional): lists extreme(self, by, -1)
@@ -23,17 +44,31 @@ List {
   unique: lists run(self, 0, [], (out, x) { out has x then { out } else { out add x } })
   has(one Any): lists some(self, 0, (x) { x = one })
   find(id Any): lists seek(self, 0, id)
-  join(between String optional): core text_join(between = done then { self } else { lists between(self, between) })
+  join(between String optional): between = done then { core text_join(core list_texts(self) then { self } else { lists texts(self) }) } else {
+    quick: core text_between(self, between)
+    quick = done then { core text_between(lists texts(self), shower text_of(between)) } else { quick }
+  }
   delete: {
     each(x) { x delete }
     done
   }
   text: shower text_of(self)
+  to_json: json write(self)
 }
 
 lists {
   run(l List, i Number, state Number, step Block): i = l size then { state } else { run(l, i + 1, core run(step, state, l _at i), step) }
-  each(l List, i Number, do Block, out List): i = l size then { out } else { each(l, i + 1, do, out add (core run(do, l _at i))) }
+  each(l List, i Number, end Number, do Block, out List): i = end then { out } else { each(l, i + 1, end, do, core list_add(out, core run(do, l _at i))) }
+  -- i of them are done. When the rest will take long, all the cores of the processor do it together. When something stood in
+  -- the way there, such as a line that is shown, that one is done here, in its turn
+  watched(l List, i Number, do Block, out List, start Number, tries Number): i = core list_size(l) then { out } else tries < 3 and core many_worth(start, i, core list_size(l)) then {
+    more: core list_join(out, core many(l, do, i))
+    n: core list_size(more)
+    n = core list_size(l) then { more } else { watched(l, n + 1, do, core list_add(more, core run(do, l _at n)), core ticks(), tries + 1) }
+  } else {
+    end: i * 2 < core list_size(l) then { i * 2 } else { core list_size(l) }
+    watched(l, end, do, each(l, i, end, do, out), start, tries)
+  }
   keep(l List, i Number, test Block, out List): {
     i = l size then { out } else {
       x: l _at i
@@ -42,15 +77,17 @@ lists {
   }
   some(l List, i Number, test Block): i = l size then { false } else core run(test, l _at i) then { true } else { some(l, i + 1, test) }
   every(l List, i Number, test Block): i = l size then { true } else core run(test, l _at i) then { every(l, i + 1, test) } else { false }
-  append(a List, b List): run(b, 0, a, (out, x) { out add x })
+  append(a List, b List): core type_of(b) = "List" then { core list_join(a, b) } else { run(b, 0, a, (out, x) { out add x }) }
+  place(l List, one Any, i Number): i = l size then { 0 - 1 } else l _at i = one then { i } else { place(l, one, i + 1) }
+  pieces(l List, n Number): numbers(0, core div(l size + n - 1, n), []) each(i) { core list_part(l, i * n, i * n + n) }
+  texts(l List): l each(x) { shower text_of(x) }
   slice(l List, i Number, end Number, out List): i >= end then { out } else { slice(l, i + 1, end, out add (l _at i)) }
-  part(l List, from Number, to Number): slice(l, from < 0 then { 0 } else { from }, to > l size then { l size } else { to }, [])
+  part(l List, from Number, to Number): core list_part(l, from, to)
   back(l List, i Number, out List): i < 0 then { out } else { back(l, i - 1, out add (l _at i)) }
-  between(l List, s String): run(l, 0, [], (out, x) { out size = 0 then { [x] } else { (out add s) add x } })
   sum(l List): l size = 0 then { 0 } else { run(l, 1, l _at 0, (sum, x) { sum + x }) }
   extreme(l List, by Block, sign Number): {
     l size = 0 then { core failure("notfound", "the list is empty") } else {
-      keys: by = done then { l } else { each(l, 0, by, []) }
+      keys: by = done then { l } else { l each(x) { core run(by, x) } }
       best(l, keys, 1, 0, sign)
     }
   }
@@ -80,7 +117,8 @@ lists {
     })
     numbers(0, found keys size, []) each(i) { {key: found keys _at i, items: found items _at i} }
   }
-  numbers(i Number, end Number, out List): i >= end then { out } else { numbers(i + 1, end, out add i) }
+  numbers(i Number, end Number, out List): core is_whole_number(i) and core is_whole_number(end) then { core list_numbers(i, end) } else { steps(i, end, []) }
+  steps(i Number, end Number, out List): i >= end then { out } else { steps(i + 1, end, out add i) }
   replaced(l List, at Number, x Number): run(l, 0, [], (out, old) { out size = at then { out add x } else { out add old } })
 
   -- a merge sort, so that things that are equal keep their order
@@ -113,7 +151,9 @@ Map {
   with(other Map): core map_keys(other) fold(out: self, k) { core map_put(out, k, core map_get(other, k)) }
   without(name String): core map_keys(self) fold(out: {}, k) { k = name then { out } else { core map_put(out, k, core map_get(self, k)) } }
   each(do Block): core map_keys(self) each(k) { core run(do, k, core map_get(self, k)) }
+  where(test Block): core map_keys(self) fold(out: {}, k) { core run(test, k, core map_get(self, k)) then { core map_put(out, k, core map_get(self, k)) } else { out } }
   text: shower text_of(self)
+  to_json: json write(self)
 }
 
 -- What every record made from a type can be asked.
@@ -123,6 +163,7 @@ Record {
   created: records saved(self, "created")
   updated: records saved(self, "updated")
   text: shower text_of(self)
+  to_json: json write(self)
 }
 
 records {

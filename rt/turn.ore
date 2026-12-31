@@ -118,6 +118,7 @@ turn {
     }
   }
   wait(kind, until): {
+    many alone
     now: core g("now")
     core store(now, 64, kind)
     core store(now, 72, until)
@@ -163,6 +164,7 @@ turn {
     until < 0 and n = 0 then { boot stop("everything waits for something else") } else { 0 }
     left: until < 0 then { 0 - 1 } else until = 0 then { 0 } else { until - prims clock }
     ms: left < 0 then { until < 0 then { 0 - 1 } else { 0 } } else left > 1000000 then { 1000000 } else { left }
+    ms = 0 then { 0 } else { prims flush }
     core c_poll(core g("fds"), n, ms)
     core s("outside", 0)
     wake(core g("threads"), 0, prims clock)
@@ -204,12 +206,15 @@ turn {
   -- another thread of the operating system says, a hundred times a second, that it is someone else's turn
   tick_on: {
     core s("ticking", 1)
-    core c_pthread_create(core world("ticker"), 0, core address("turn.ticker"), 0)
+    core c_pthread_create(core world("ticker"), 0, core address("ticks.go"), 0)
   }
-  ticker(x): {
+}
+-- What the other thread does. It has nothing of ore's own in its registers
+ticks {
+  go(x): {
     core c_usleep(10000)
     core g("threads") != 0 and core load(core g("threads"), 80) != 0 then { core s("limit", 0) } else { 0 }
-    ticker(x)
+    go(x)
   }
 }
 

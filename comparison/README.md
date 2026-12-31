@@ -50,7 +50,7 @@ bash probe.sh fastapi http://127.0.0.1:38481/todo
 - FastAPI and Express are strict because strict checks were written into them.
 - The Rails counts leave out routes, settings, and the files made by `rails new`.
 - `django-rest/` and `rails/` hold only the files that matter for the count. They need a generated project around them to run.
-- Pages, login, and speed were not compared.
+- Pages and login were not compared. For speed, see [ten standard programs](speed/README.md).
 
 ## Versions
 

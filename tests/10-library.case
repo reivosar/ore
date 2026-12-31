@@ -1,0 +1,322 @@
+=== large numbers, powers and near numbers
+--- type
+2 ** 10
+-2 ** 2
+2 ** 3 ** 2
+2 ** 64 - 1
+2 ** 0.5
+123456789012345678901234567890 * -3
+1_000_000_000_000 * 1_000_000_000_000
+-7 remainder 3
+-7 quotient 3
+(10 ** 40 + 3) remainder (10 ** 20 + 1)
+(10 ** 30) / (10 ** 28)
+4 root
+2.25 root
+2 root
+-1 root
+0.1 near + 0.2 near
+0.1 near + 0.2 near = 0.3
+1 near / 0
+3.14159 near | round 2
+math pi
+1.5e-7
+1e3
+9223372036854775807 + 1
+(2 ** 64) = (2 ** 64)
+1 to 10 | total(i) { 1 / i }
+1 to 60 | total(i) { 1 / i }
+--- ore
+1024
+-4
+512
+18446744073709551615
+1.4142135623730951
+-370370367037037036703703703670
+1000000000000000000000000
+2
+-3
+4
+100
+2
+1.5
+1.4142135623730951
+a number below 0 has no root
+0.30000000000000004
+false
+nothing can be divided by 0
+3.14
+3.141592653589793
+1.5e-07
+1000
+9223372036854775808
+true
+2.9289682539
+4.679870412951737
+
+=== values inside a text
+--- type
+name: "Ann"
+age: 41
+"Hello $name, $(age + 1) and $("x" + "y") costs \$5 or $5"
+"$(name size)$name"
+--- ore
+"Hello Ann, 42 and xy costs $5 or $5"
+"3Ann"
+
+=== patterns
+--- type
+"a1b22c333" matches ("\d+" pattern)
+"a1b22c333" replace("\d+" pattern, "#")
+"a1b22c333" replace("\d" pattern, (x) { x number + 1 })
+"2026-12-31 and 2025-01-02" captures ("(\d+)-(\d+)-(\d+)" pattern)
+"one, two;three" split ("[,;] ?" pattern)
+"foobar" has ("^bar" pattern)
+"foobar" has ("bar$" pattern)
+"The cat sat" matches ("\b\w" pattern)
+"HeLLo" matches ("(?i)l+" pattern)
+"あいうえおABC" matches ("[あ-う]+" pattern)
+"あいうえおABC" matches ("[^あ-う]" pattern)
+"baac" matches ("a*" pattern)
+"aXbXc" matches ("a.*?X" pattern)
+"aXbXc" matches ("a.*X" pattern)
+"abcabc" matches ("(abc){2}" pattern)
+"" matches ("a*" pattern)
+"a.b" split "."
+"((" pattern
+--- ore
+["1", "22", "333"]
+"a#b#c#"
+"a2b33c444"
+[["2026", "12", "31"], ["2025", "01", "02"]]
+["one", "two", "three"]
+false
+true
+["T", "c", "s"]
+["LL"]
+["あいう"]
+["え", "お", "A", "B", "C"]
+["", "aa", "", ""]
+["aX"]
+["aXbX"]
+["abcabc"]
+[""]
+["a", "b"]
+this is not a pattern: a ( is never closed
+
+=== what a text can do
+--- type
+"foo.bar" place_of "."
+"banana" count_of "an"
+"hello" characters
+"hello" pieces 2
+"hello" slices 2
+"あいう" reverse
+"ab" repeat 3
+"7" pad_left 3
+"7" pad_right 3
+"hello world" words
+"ACGT" swap("ACGT", "TGCA")
+"hello" cut(2, 4)
+"hello" skip 3
+"A" code
+"あ" code
+[72, 105] bytes
+"abc" sha256
+"hello!" base64
+"aGVsbG8h" from_base64
+"{\"a\": [1, 2.5, null]}" json
+{a: [1, "x"]} to_json
+--- ore
+4
+2
+["h", "e", "l", "l", "o"]
+["he", "ll", "o"]
+["he", "el", "ll", "lo"]
+"ういあ"
+"ababab"
+"  7"
+"7  "
+["hello", "world"]
+"TGCA"
+"ell"
+"lo"
+65
+12354
+"Hi"
+"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+"aGVsbG8h"
+"hello!"
+{a: [1, 2.5, done]}
+"{\"a\":[1,\"x\"]}"
+
+=== what a list and a Map can do
+--- type
+[1, 2.5, "a", true] join ", "
+[1, 2, 3, 4] pieces 2 | join " / "
+"abcdefg" pieces 3 | join "-"
+"あいう" pieces 2 | join "-"
+"abab" slices 2 | counts
+[1, 2, 3, 4, 5] skip 2
+[1, 2, 3, 4, 5] cut(2, 3)
+[1, 2, 3, 4, 5] pieces 2
+[1, 2, 3] slices 2
+[1, 2, 3] put(2, 9)
+["a", "b", "a"] counts
+["a", "b"] numbered
+[1, 2] pair_with ["a", "b"]
+[[1], [2, 3]] flat
+[1, 2, 6] average
+[3, 1, 3] count_of 3
+[3, 1, 3] place_of 1
+[1, 2] + [3] + [4, 5] | reverse
+{a: 1, b: 2} where(k, v) { v > 1 }
+"ABC def" lower + ("ABC def" upper)
+2.5 decimals 3
+--- ore
+"1, 2.5, a, true"
+"[1, 2] / [3, 4]"
+"abc-def-g"
+"あい-う"
+{ab: 2, ba: 1}
+[3, 4, 5]
+[2, 3]
+[[1, 2], [3, 4], [5]]
+[[1, 2], [2, 3]]
+[1, 9, 3]
+{a: 2, b: 1}
+place  item
+    1  a
+    2  b
+[[1, "a"], [2, "b"]]
+[1, 2, 3]
+3
+2
+2
+[5, 4, 3, 2, 1]
+{b: 2}
+"abc defABC DEF"
+"2.500"
+
+=== many things worked out at the same time
+--- file index.ore
+Point {
+  x Number
+  name String
+}
+heavy {
+  @use(screen)
+  spin(n Number, s Number): n = 0 then { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
+  table: 1 to 50 | fold(m: {}, i) { m put("k$i", spin(20000, i)) }
+  -- records, lists, texts, maps, near numbers, large numbers, blocks
+  all_kinds: {
+    r: 1 to 400 | each(i) { {n: spin(20000, i), p: Point(x: i near / 3, name: "p$i"), l: [i, [i ** 30, "x" repeat i]], b: (y) { y + i }} }
+    screen show (r total(q) { q n })
+    screen show (r at 400 | p)
+    screen show (r at 300 | l | first)
+    screen show (r each(q) { q l | last | last | size } | total)
+  }
+  -- what is shown keeps its order
+  shown: { 1 to 40 | each(i) { screen show "$i $(spin(20000, i))" }
+    done }
+  -- the first one that fails is told
+  failing: 1 to 200 | each(i) { spin(20000, i) > 0 and i remainder 70 = 0 then { [i] at (i * 2) } else { i } }
+  caught: { screen show (failing | else(e) { "caught $e" })
+    screen show (1 to 100 | each(i) { spin(30000, i) = 0 then { 0 } else { ([i] at 5 | else(e) { e }) } } | last) }
+  nested: screen show (1 to 100 | each(i) { 1 to 100 | total(j) { spin(300, i * j) } } | total)
+  lazy: screen show (1 to 100 | each(i) { spin(30000, i) + (table find "k$((i remainder 50) + 1)") } | total)
+  patterns: screen show (1 to 100 | each(i) { spin(30000, i)
+    "a$(i)b$(i * 7)" replace("[0-9]+" pattern, (d) { "<$d>" }) } | last)
+  same_list: {
+    base: 1 to 10
+    screen show (1 to 300 | each(i) { spin(20000, i)
+      (base add i) + [i, i] } | total(l) { l total })
+    m: {a: 1}
+    screen show (1 to 300 | each(i) { spin(20000, i)
+      m put("k$i", i) } | total(q) { q size })
+    screen show base
+    screen show m
+  }
+  deep(n Number): n = 0 then { 0 } else { 1 + deep(n - 1) }
+  too_deep: screen show (1 to 50 | each(i) { spin(30000, i)
+    deep(i = 40 then { 100000000 } else { 5 }) } | else(e) { e })
+  begin: { all_kinds
+    shown
+    caught
+    nested
+    lazy
+    patterns
+    same_list
+    too_deep
+    failing }
+}
+--- ore . heavy begin
+201316095
+Point(x: 133.33333333333334, name: "p400")
+300
+80200
+1 652883
+2 975881
+3 298876
+4 621874
+5 944872
+6 267867
+7 590865
+8 913863
+9 236858
+10 559856
+11 882854
+12 205849
+13 528847
+14 851845
+15 174840
+16 497838
+17 820836
+18 143831
+19 466829
+20 789827
+21 112822
+22 435820
+23 758818
+24 81813
+25 404811
+26 727809
+27 50804
+28 373802
+29 696800
+30 19795
+31 342793
+32 665791
+33 988789
+34 311784
+35 634782
+36 957780
+37 280775
+38 603773
+39 926771
+40 249766
+caught there is no place 140 in a list of 1
+there is no place 5 in a list of 1
+4961911404
+102675924
+a<100>b<700>
+151950
+600
+[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+{a: 1}
+this goes too deep: an operation asks itself again and again
+there is no place 140 in a list of 1
+(exit 1)
+
+=== lines shown, asked and read
+--- file index.ore
+talk {
+  @use(screen)
+  begin: {
+    screen add "a"
+    screen add "b\n"
+    screen show "$(screen read | lines | each(l) { l upper } | join "-")"
+  }
+}
+--- ore . talk begin
+ab
