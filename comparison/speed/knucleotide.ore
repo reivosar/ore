@@ -1,19 +1,13 @@
 counted {
   @use(screen)
   begin: {
-    dna: screen read split ">THREE" | last | lines | skip 1 | join "" | upper
-    [1, 2, 3, 4, 6, 12, 18] each(k) { told(dna slices k | counts, k) } | each(part) { screen show part }
-    done
+    dna: screen read split ">THREE" | last | lines | skip 1 | join | upper
+    screen show ([1, 2, 3, 4, 6, 12, 18] each(k) { told(dna slices k | counts, k) } | join "\n")
   }
-  told(all Map, k Number): k < 3 then { most_first(all) } else {
-    w: "GGTATTTTAATTTATAGT" first k
-    "$(all has w then { all find w } else { 0 })\t$w"
-  }
-  -- how much of a hundred each one is
-  most_first(all Map): {
-    pairs: all each(name, n) { {name: name, n: n} }
-    sum: pairs total(p) { p n }
-    lines: pairs sort(p) { p name } | sort(p) { 0 - p n } | each(p) { "$(p name) $(p n * 100 / sum | decimals 3)\n" }
-    lines join ""
+  told(all Map, k): k < 3 then {
+    all pairs | sort first | sort(0 - last) | each(p) { "$(p first) $(p last * 100 / (all values total) | decimals 3)\n" } | join
+  } else {
+    word: "GGTATTTTAATTTATAGT" first k
+    "$(all find word | else { 0 })\t$word"
   }
 }

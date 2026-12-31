@@ -45,7 +45,7 @@ known {
       skip: "L", cut: "L", pieces: "[L]", slices: "[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Map", numbered: "[Map]", pair_with: "[[?]]", flat: "[?]", average: "T"
       bytes: "String", to_json: "String", size: "Number", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
     }
-    Map: {where: "Map", to_json: "String", size: "Number", keys: "[String]", values: "[?]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
+    Map: {where: "Map", to_json: "String", size: "Number", keys: "[String]", values: "[?]", pairs: "[[?]]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
     ID: {created: "Date", text: "String"}
     URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", fetch: "?~", post: "?~!^", text: "String"}
     Money: {amount: "Number", currency: "String", shares: "[Money]", text: "String"}

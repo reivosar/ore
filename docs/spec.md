@@ -194,7 +194,7 @@ A built-in type exists only if it has operations of its own. If all it does is c
 | `Number` | `round` `floor` `ceiling` `absolute` `quotient` `remainder` `root` `near` `decimals` `to` `sine` `cosine` `tangent` `arctangent` `exponential` `logarithm` `character` `text` `to_json` |
 | `String` | `size` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `to_json` `base64` `from_base64` `sha256` `pattern` |
 | `List` | `size` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` |
-| `Map` | `size` `keys` `values` `has` `find` `put` `with` `without` `each` `where` `to_json` |
+| `Map` | `size` `keys` `values` `pairs` `has` `find` `put` `with` `without` `each` `where` `to_json` |
 
 - `pieces 3` cuts into threes, one after the other. `slices 3` takes three from every place.
 - `counts` tells how often each one is there: `text words | counts`.
@@ -612,6 +612,9 @@ A name decides what would otherwise be written down. If there is a type `Order`,
 | `db orders find id` | one `Order` |
 | `db orders where price > 1000` | a list of `Order` |
 | `items` as an attribute | a list of `Item` |
+| `date`, `number`, `text`, `url` | a `Date`, a `Number`, a `String`, a `URL`: the same rule for the types of ore |
+| `numbers`, `dates` | a list of `Number`, a list of `Date` |
+| `i` `j` `k` `m` `n` `x` `y` `z` | a `Number`, as in arithmetic |
 | `place(order)` | takes one `Order` |
 | `sales.sql` | answers with a list of `Sale`, if there is such a type |
 | `member` as an attribute of `Order` | the column `member_id`, joined to the table `members` |

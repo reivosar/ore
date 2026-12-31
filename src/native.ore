@@ -108,7 +108,7 @@ natives {
       "done": ended(c put(arm movz(0, done_value, 0)), last)
       "field": ended(gen(b, r a _at 0, c, depth, false, trap) put(arm ldr(0, 0, 16 + 8 * r i)), last)
       "global": ended(checked(c fetch(0, "g:" + r s) call("raw:stub.global"), trap), last)
-      "list": ended(made(b, r a, c, depth, trap, "raw:make.list", ""), last)
+      "list": ended(checked(imm(push_all(b, r a, 0, c, depth, trap), 1, r a size) call("raw:stub.row"), trap), last)
       "new": ended(checked(imm(push_all(b, r a, 0, c, depth, trap) fetch(2, "t:" + r s), 1, r a size) call("raw:stub.record"), trap), last)
       "map": ended(map(b, r, c, depth, trap), last)
       "block": ended(block(b, r, c, trap), last)
@@ -144,10 +144,6 @@ natives {
     x: imm(c put(arm sub_i(0, 20, 8 * n)), 1, n) call(name)
     checked(n = 0 then { x } else { x put(arm sub_i(20, 20, 8 * n)) }, trap)
   }
-  made(b Body, a List, c Code, depth Number, trap String, name String, extra String): {
-    x: push_all(b, a, 0, c, depth, trap)
-    runtime(extra = "" then { x } else { x fetch(2, extra) }, name, a size, trap)
-  }
   map(b Body, r IR, c Code, depth Number, trap String): {
     x: (lists numbers(0, r a size, [])) fold(c: c, i) {
       gen(b, r a _at i, c fetch(0, "s:" + r keys _at i) put(arm push(0, 20)), depth + 2 * i + 1, false, trap) put(arm push(0, 20))
@@ -160,10 +156,12 @@ natives {
     l: c n text
     place: "c:" + b name + "#!" + l
     a: r a
+    -- what is in a list matters only when its type says so
+    any_list: a _at 2 s = "[?]" or a _at 2 s = "List"
     x: gen(b, a _at 1, c numbered, depth, false, trap) fetch(2, place) call("raw:stub.fits") to(arm cbnz(0), "c", "end" + l) put(arm push(6, 20))
     y: x fetch(0, "g:doors") call("raw:stub.global") puts([arm ldur(9, 20, 0 - 8), arm stur(0, 20, 0 - 8), arm push(9, 20)])
     z: push_all(b, a, 2, y, depth, trap)
-    checked(z call("op:doors.check"), trap) put(arm push(0, 20)) fetch(1, place) call("raw:finding.fits") put(arm pop(0, 20)) mark("end" + l)
+    checked(z call("op:doors.check"), trap) put(arm push(0, 20)) fetch(1, place) call(any_list then { "raw:finding.fits_list" } else { "raw:finding.fits" }) put(arm pop(0, 20)) mark("end" + l)
   }
   call(b Body, r IR, c Code, depth Number, last Bool, trap String): r s = "doors.check" and r a size = 4 then { ended(fits(b, r, c, depth, trap), last) } else {
     x: push_all(b, r a, 0, c, depth, trap)
@@ -748,7 +746,7 @@ stubs {
     {name: "raw:stub.tail", code: tail_}, {name: "raw:stub.tail_block", code: tail_block}, {name: "raw:stub.switch", code: switch},
     {name: "raw:stub.sum", code: near_sign("+")}, {name: "raw:stub.difference", code: near_sign("-")}, {name: "raw:stub.product", code: near_sign("*")}, {name: "raw:stub.quotient", code: near_sign("/")},
     {name: "raw:stub.smaller", code: near_sign("<")}, {name: "raw:stub.larger", code: near_sign(">")}, {name: "raw:stub.placed", code: placed(codes empty) mark("no") puts([arm movz(0, 0, 0), arm ret])},
-    {name: "raw:stub.record", code: record}, {name: "raw:stub.equal", code: equal}, {name: "raw:stub.knows", code: knows},
+    {name: "raw:stub.record", code: record}, {name: "raw:stub.row", code: row}, {name: "raw:stub.equal", code: equal}, {name: "raw:stub.knows", code: knows},
     {name: "raw:stub.quick_at", code: quick_at}, {name: "raw:stub.quick_add", code: quick_add},
     {name: "raw:stub.quick_remainder", code: quick_divide(true)}, {name: "raw:stub.quick_quotient", code: quick_divide(false)},
     {name: "raw:stub.global", code: global_}, {name: "raw:stub.list_part", code: list_part}, {name: "raw:stub.list_join", code: list_join}, {name: "raw:stub.list_reverse", code: list_reverse}, {name: "raw:stub.worker", code: worker}, {name: "raw:stub.tried", code: tried}, {name: "raw:stub.alone", code: alone},
@@ -860,6 +858,13 @@ stubs {
     b: a to(arm str(11, 21, 0), "world_near", "free") puts([arm movz(3, 17, 0), arm add_words(3, 3, 1, 8), arm str(3, 0, 0), arm str(2, 0, 8), arm sub_words(20, 20, 1), arm mov(13, 20), arm add_i(14, 0, 16)])
     c: b mark("go") to(arm cbz(1), "c", "end") puts([arm next(15, 13), arm push(15, 14), arm sub_i(1, 1, 1)]) jump("go") mark("end") put(arm ret)
     c mark("slow") puts([arm stp_down(29, 30, 32), arm str(1, 31, 16), arm sub_words(0, 20, 1)]) call("raw:make.record") puts([arm ldr(1, 31, 16), arm ldp_up(29, 30, 32), arm sub_words(20, 20, 1), arm ret])
+  }
+  -- The last x1 values on the stack become a list: first {n * 256 + 7, n, the values}, then {5, n, where the first one is}
+  row: {
+    a: codes empty to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(9, 21, 0), "world_near", "end") puts([arm add_words(10, 0, 1, 3), arm add_i(11, 10, 40), arm add_i(12, 11, 64), arm cmp(12, 9)]) to(arm b_if(8), "c", "slow")
+    b: a to(arm str(11, 21, 0), "world_near", "free") puts([arm movz(3, 7, 0), arm add_words(3, 3, 1, 8), arm str(3, 0, 0), arm str(1, 0, 8), arm movz(3, 5, 0), arm str(3, 10, 16), arm str(1, 10, 24), arm str(0, 10, 32), arm sub_words(20, 20, 1), arm mov(13, 20), arm add_i(14, 0, 16), arm add_i(0, 10, 16)])
+    c: b mark("go") to(arm cbz(1), "c", "end") puts([arm next(15, 13), arm push(15, 14), arm sub_i(1, 1, 1)]) jump("go") mark("end") put(arm ret)
+    c mark("slow") puts([arm stp_down(29, 30, 32), arm str(1, 31, 16), arm sub_words(0, 20, 1)]) call("raw:make.list") puts([arm ldr(1, 31, 16), arm ldp_up(29, 30, 32), arm sub_words(20, 20, 1), arm ret])
   }
   -- x1 = x0, when it can be told at once. Otherwise 0, and the two are in x5 and x6
   equal: {

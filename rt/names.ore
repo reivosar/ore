@@ -283,6 +283,7 @@ finding {
     k: is kind(v)
     k = 17 then { core store(c, 0, core load(v, 8)) } else k = 5 or v < 16 and core and(v, 1) = 0 then { 0 } else { core store(c, 0, k = 0 then { 1 } else { k }) }
   }
+  fits_list(v, c): is kind(v) = 5 then { core store(c, 0, 5) } else { fits(v, c) }
   sign(w): not letter(core byte(w, 8))
   letter(c): c > 96 and c < 123 or c > 64 and c < 91 or c = 95
   -- a value that can be left out was left out

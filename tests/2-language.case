@@ -282,3 +282,76 @@ else is the last one, so } is expected here, not "b"
 : is expected here, not a number
 b is not known here
 a name is expected here, not "a"
+
+=== names that say their type, and the short form inside a list
+--- file index.ore
+Point {
+  x
+  y
+  name String
+}
+t {
+  both(n, k): n + k
+  most(numbers): numbers largest
+  next(date): date + 1 day
+  long(text): text size
+  firsts(all List): all each first
+  lasts(all List): all total last
+  up(point): point with {x: point x + 1}
+}
+t both(1, 2)
+t most [3, 9, 4]
+t next("2026-12-31" date) | text
+t long "four"
+t firsts [[5, 2], [3, 4]]
+t firsts ["ab", "cd"]
+t firsts [{first: 1}, {first: 2}]
+t lasts [[5, 2], [3, 4]]
+[[1, 2], [3, 4]] each last
+[[1, 2], [3, 4]] total(first * last)
+[[1, 9], [3, 4]] sort last
+{b: 2, a: 1} pairs
+{b: 2, a: 1} pairs | sort last | first
+{} pairs
+p: Point(x: 1, y: 2, name: "a")
+t up p
+p with {y: 5, name: "b"}
+p
+--- ore .
+3
+9
+"2027-01-01"
+4
+[5, 3]
+["a", "c"]
+[1, 2]
+6
+[2, 4]
+14
+[[3, 4], [1, 9]]
+[["b", 2], ["a", 1]]
+["a", 1]
+[]
+Point(x: 2, y: 2, name: "a")
+Point(x: 1, y: 5, name: "b")
+Point(x: 1, y: 2, name: "a")
+
+=== mistakes in with are told before running
+--- file index.ore
+Point {
+  x
+  name String
+}
+t {
+  more(n): n + 1
+}
+p: Point(x: 1, name: "a")
+"this never shows"
+p with {x: "far"}
+p with {colour: "red"}
+t more "one"
+--- ore .
+index.ore line 10: x should be a Number, not a String
+index.ore line 11: a Point has no colour
+index.ore line 12: n should be a Number, not a String
+(exit 2)

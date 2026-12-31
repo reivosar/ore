@@ -252,11 +252,11 @@ Lowerer {
         }
         else {
           found: named(n, e)
-          e item = "?" or e item = "Map" then { piece(irs at("item", w, e about, found = done then { [] } else { [found ir] }), "?") with {does: found = done then { 0 } else { found does }} }
+          e item = "?" or e item = "Map" then { piece(of_any(irs at("item", w, e about, found = done then { [] } else { [found ir] }), w, e), "?") with {does: found = done then { 0 } else { found does }} }
           else {
             a: answer_of(e item, w)
             a = done then { found = done then { bad(n, a_kind(e item) + " has no " + w + ". It has: " + knows_text(e item)) } else { found } }
-            else { Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])]), kind: a _at 0, does: a _at 1, wrong: []) }
+            else { Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])] + (alone(e item, w) then { [irs of("done", "", [])] } else { [] })), kind: a _at 0, does: a _at 1, wrong: []) }
           }
         }
       }
@@ -341,6 +341,27 @@ Lowerer {
   send(n Node, e Env): {
     w: n text
     to: expr(n kids _at 0, e)
+    changed: not world lib and w = "with" and n kids _count = 2 and n kids _at 1 kind = "map" and world has_def(to kind)
+    changed and not (world def(to kind) object) and not interface(to kind) then { with_changes(n kids _at 1, to, e) } else { sent(n, to, e) }
+  }
+  -- body with {x: 1} is a new Body right here: x is what is written, and the rest is taken from the old one
+  with_changes(n Node, to Piece, e0 Env): {
+    d: world def(to kind)
+    e: envs bind(e0, "_with", to kind, false)
+    old: irs at("slot", "", e0 next, [])
+    given: n kids fold(m: {}, x) { core map_put(m, x text, expr(x kids _at 0, e)) }
+    strange: n kids where(x) { x text = "_saved" or not (d attrs has x text) }
+    sure: irs of("call", "doors.check", [irs of("global", "doors", []), to ir, irs of("str", to kind, []), irs of("str", "what is changed", [])])
+    all: (lists numbers(0, d attrs _count, [])) each(i) {
+      a: d attrs _at i
+      core map_has(given, a) then { fitted(core map_get(given, a), d kinds _at i, n, a) }
+      else { piece(irs at("field", a, i, [old]), d kinds _at i) }
+    }
+    p: gather([to] + all, irs of("steps", "", [irs at("let", "", e0 next, [sure]), irs of("new", to kind, irs_of(all))]), to kind)
+    strange _count = 0 then { p } else { blame(p, strange _at 0, a_kind(to kind) + " has no " + strange _at 0 text) }
+  }
+  sent(n Node, to Piece, e Env): {
+    w: n text
     world lib then {
       all: [to] + exprs(lists part(n kids, 1, n kids _count), e)
       gather(all, irs of("send", w, irs_of(all)), "?")
@@ -451,6 +472,14 @@ Lowerer {
       }
     }
   }
+  -- When only running shows what the thing is, a list and a text are still asked for their first and last
+  of_any(r IR, w String, e Env): {
+    x: irs at("slot", "", e about, [])
+    is_a: ["List", "String"] each(k) { irs of("send", "=", [irs of("prim", "type_of", [x]), irs of("str", k, [])]) }
+    e item = "?" and alone("List", w) then { irs of("if", "", [irs of("or", "", is_a), irs of("send", w, [x, irs of("done", "", [])]), r]) } else { r }
+  }
+  -- first and the like can have a value and do not need it. Then it is said that there is none
+  alone(k String, w String): not world has_def(k) and core map_has(known words, w) and core map_get(known words, w) _at 1
   -- [the kind of the answer, what it does], or done
   answer_of(k String, w String): {
     world has_def(k) then {
@@ -670,7 +699,18 @@ conventions {
       o = "" then { "" } else { "[" + o + "]" }
     }
   }
-  own: {Date: "Date", Duration: "Duration", Period: "Period", Money: "Money", Id: "ID", Url: "URL", File: "File", Secret: "Secret"}
+  own: {Date: "Date", Duration: "Duration", Period: "Period", Money: "Money", Id: "ID", Url: "URL", File: "File", Secret: "Secret", Number: "Number", String: "String", Text: "String", Bool: "Bool"}
+  -- the letters that stand for a number wherever people calculate
+  letters: ["i", "j", "k", "m", "n", "x", "y", "z"]
+  -- the same for the types that ore brings: date is a Date, numbers is a list of Number
+  built_in(w String): {
+    letters has w then { "Number" }
+    else core map_has(own, type_name(w)) then { core map_get(own, type_name(w)) }
+    else {
+      o: one(own, w)
+      o = "" then { "" } else { "[" + o + "]" }
+    }
+  }
   table(name String): plural(name)
   plural(w String): {
     back: core map_keys(irregular) where(k) { core map_get(irregular, k) = w }

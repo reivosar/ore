@@ -1,20 +1,19 @@
 pancakes {
   @use(screen)
-  flips(p [Number], n Number): {
-    k: p first
-    k = 1 then { n } else { flips((p first k | reverse) + (p skip k), n + 1) }
+  flips(numbers): {
+    k: numbers first
+    k = 1 then { 0 } else { 1 + flips((numbers first k | reverse) + (numbers skip k)) }
   }
   -- the first k turned by 0, by 1, by 2 ...
-  turned(p [Number], k Number): 1 to k | each(i) { p cut(i, k) + (p first (i - 1)) + (p skip k) }
-  -- every order of the first k. s holds the most flips, and a sum in which every second order is taken away
-  orders(p [Number], k Number, s [Number]): k > 1 then { turned(p, k) fold(s: s, q) { orders(q, k - 1, s) } } else {
-    n: flips(p, 0)
-    [[n, s first] largest, n - (s last)]
+  turned(numbers, k): 1 to k | each(i) { numbers cut(i, k) + (numbers first (i - 1)) + (numbers skip k) }
+  -- every order of the first k. so_far holds the most flips, and a sum in which every second order is taken away
+  orders(numbers, k, so_far [Number]): k > 1 then { turned(numbers, k) fold(s: so_far, q) { orders(q, k - 1, s) } } else {
+    n: flips numbers
+    [[n, so_far first] largest, n - (so_far last)]
   }
   -- the last two places are filled in every way, and each of them is a piece of work of its own. n is 4 or more
-  run(n Number): {
-    starts: turned(1 to n, n) each(p) { turned(p, n - 1) } | flat
-    all: starts each(p) { orders(p, n - 2, [0, 0]) }
-    screen show "$(all total(s) { 0 - (s last) })\nPfannkuchen($n) = $(all each(s) { s first } | largest)"
+  run(n): {
+    all: turned(1 to n, n) each(p) { turned(p, n - 1) } | flat | each(p) { orders(p, n - 2, [0, 0]) }
+    screen show "$(all total(0 - last))\nPfannkuchen($n) = $(all each first | largest)"
   }
 }

@@ -235,8 +235,7 @@ projects {
       k = "" then { {kind: "?", wrong: [l problem(n, typed text + " is not known here")]} } else { {kind: k, wrong: []} }
     } else {
       guess: conventions kind(core map_get(l world kinds, l folder), n text)
-      name: conventions type_name(n text)
-      own: core map_has(conventions own, name) then { core map_get(conventions own, name) } else n text = "created" or n text = "updated" then { "Date" } else { "" }
+      own: n text = "created" or n text = "updated" then { "Date" } else { conventions built_in(n text) }
       guess != "" then { {kind: guess, wrong: []} }
       else own != "" then { {kind: own, wrong: []} }
       else { {kind: "?", wrong: [l problem(n, "what " + n text + " is cannot be told from its name. Write its type, as in " + n text + " Number")]} }

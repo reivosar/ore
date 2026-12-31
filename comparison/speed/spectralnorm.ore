@@ -1,22 +1,19 @@
 matrix {
   @use(screen)
   -- one number of a table without an end
-  at_place(i Number, j Number): 1 near / ((i + j) * (i + j + 1) / 2 + i + 1)
-  times(u [Number]): {
-    places: 0 to (u size - 1)
-    places each(i) { places total(j) { at_place(i, j) * (u at (j + 1)) } }
+  at_place(i, j): 1 near / ((i + j) * (i + j + 1) / 2 + i + 1)
+  times(numbers): {
+    places: 0 to (numbers size - 1)
+    places each(i) { places total(j) { at_place(i, j) * (numbers at (j + 1)) } }
   }
-  turned(u [Number]): {
-    places: 0 to (u size - 1)
-    places each(i) { places total(j) { at_place(j, i) * (u at (j + 1)) } }
+  turned(numbers): {
+    places: 0 to (numbers size - 1)
+    places each(i) { places total(j) { at_place(j, i) * (numbers at (j + 1)) } }
   }
-  both(u [Number]): turned(times u)
-  dot(a [Number], b [Number]): a pair_with b | total(p) { p first * p last }
-
-  run(n Number): {
-    u: 1 to 9 | fold(u: 1 to n | each(i) { 1 near }, i) { both(both u) }
-    v: both u
-    w: both v
+  dot(numbers, others [Number]): numbers pair_with others | total(first * last)
+  run(n): {
+    v: 1 to 19 | fold(u: 1 to n | each(i) { 1 }, i) { turned(times u) }
+    w: turned(times v)
     screen show (dot(w, v) / dot(v, v) | root | decimals 9)
   }
 }

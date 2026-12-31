@@ -1,16 +1,15 @@
 digits_of_pi {
   @use(screen)
-  run(n Number): next(n, 1, 1, 0, 1, 1)
-  -- sum / under is what is known of pi so far, and top / under is how much is still open
-  next(n Number, i Number, k Number, sum0 Number, top0 Number, under0 Number): {
-    odd: k * 2 + 1
-    sum: (sum0 + top0 * 2) * odd
-    under: under0 * odd
-    top: top0 * k
-    d: top * 3 + sum | quotient under
-    i > n then { done } else top > sum or d != (top * 4 + sum | quotient under) then { next(n, i, k + 1, sum, top, under) } else {
+  run(n): next(n, 1, 1, 0, 1, 1)
+  -- x / z is what is known of pi so far, and y / z is how much is still open. k is the next step, and i the next digit
+  next(n, i, k, x, y, z): {
+    d: y * 3 + x | quotient z
+    i > n then { done } else y > x or d != (y * 4 + x | quotient z) then {
+      odd: k * 2 + 1
+      next(n, i, k + 1, (x + y * 2) * odd, y * k, z * odd)
+    } else {
       screen add (i remainder 10 = 0 then { "$d\t:$i\n" } else { d })
-      next(n, i + 1, k + 1, (sum - under * d) * 10, top * 10, under)
+      next(n, i + 1, k, (x - z * d) * 10, y * 10, z)
     }
   }
 }

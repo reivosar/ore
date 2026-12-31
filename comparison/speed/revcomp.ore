@@ -6,7 +6,6 @@ strands {
   }
   turned(s String): {
     end: s place_of "\n"
-    letters: s skip end | replace("\n", "") | swap("ACGTUMRWSYKVHDBNacgtumrwsykvhdbn", "TGCAAKYWSRMBDHVNTGCAAKYWSRMBDHVN")
-    ">$(s first (end - 1))\n$(letters reverse | pieces 60 | join "\n")"
+    ">$(s first end)$(s skip end | replace("\n", "") | swap("ACGTUMRWSYKVHDBNacgtumrwsykvhdbn", "TGCAAKYWSRMBDHVNTGCAAKYWSRMBDHVN") | reverse | pieces 60 | join "\n")"
   }
 }

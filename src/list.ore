@@ -157,6 +157,8 @@ Map {
   size: core map_size(self)
   keys: core map_keys(self)
   values: core map_keys(self) each(k) { core map_get(self, k) }
+  -- [name, value] for each, as a list that can be sorted and cut
+  pairs: core map_keys(self) each(k) { [k, core map_get(self, k)] }
   has(name Any): core map_has(self, name)
   find(name Any): core map_get(self, name)
   put(name String, value Number): core map_put(self, name, value)
