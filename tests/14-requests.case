@@ -1,0 +1,115 @@
+=== headers go along with a request, and a Secret is sent as it is
+--- mirrors
+--- file .env
+A_KEY=abc-1
+--- file index.ore
+settings {
+  a_key Secret
+  a_tag Optional[String]
+  mirror String
+}
+to: settings mirror
+to fetch
+to post {x: 1}
+to with {x_api_key: settings a_key} | fetch
+service: to with {authorization: ["Bearer", settings a_key], x_num: 3, on: true}
+service
+service fetch
+service post {name: "Taro"}
+service with {x_num: 4, "X-Other": "a"} | fetch
+to with {content_type: "text/csv"} | post "a,b"
+to with {x_tag: settings a_tag | else ""} | fetch
+--- ore .
+"GET /"
+"POST /\ncontent-type: application/json\n{\"x\":1}"
+"GET /\nx-api-key: abc-1"
+http://(mirror)/
+"GET /\nauthorization: Bearer abc-1\non: true\nx-num: 3"
+"POST /\nauthorization: Bearer abc-1\ncontent-type: application/json\non: true\nx-num: 3\n{\"name\":\"Taro\"}"
+"GET /\nauthorization: Bearer abc-1\non: true\nx-num: 4\nx-other: a"
+"POST /\ncontent-type: text/csv\na,b"
+"GET /"
+
+=== what cannot be a header is told before anything is sent
+--- file .env
+A_KEY=abc-1
+--- file index.ore
+settings { a_key Secret }
+to: "http://127.0.0.1:1"
+to with {authorization: "Bearer $(settings a_key)"} | else(e) { e }
+to with {path: "/x"} | else(e) { e }
+to with {"a b": 1} | else(e) { e }
+to with {x_note: "a\nb: 1"} | else(e) { e }
+to with {x_note: {a: 1}} | else(e) { e }
+to with {content_type: "text/csv"} | post {a: 1} | else(e) { e }
+--- ore .
+"a Secret inside a text is only ***. Write its parts in a list, as in authorization: [\"Bearer\", key]"
+"path is a part of the address, not a header"
+"\"a b\" cannot be the name of a header"
+"the header x_note has to be one line"
+"the header x_note is a text, a number, a Secret, or a list of them, not a Map"
+"only a String can be sent as text/csv, not a Map"
+
+=== a request that is sent on to another place leaves the keys behind
+--- mirrors
+--- file index.ore
+settings {
+  mirror String
+  other String
+}
+keys: {x_api_key: "k", accept: "a/b"}
+(settings mirror + "/to302/a") with keys | fetch
+(settings mirror + "/to302/a") with keys | post {x: 1}
+(settings mirror + "/to307/a") with keys | post {x: 1}
+(settings mirror + "/to302/" + settings other + "/a") with keys | fetch
+(settings mirror + "/to307/" + settings other + "/a") with keys | post {x: 1}
+(settings mirror + "/to302/to302/to302/to302/to302/a") fetch
+(settings mirror + "/to302/to302/to302/to302/to302/to302/a") fetch | else(e) { e }
+(settings mirror + "/to302/file:///etc/hosts") fetch | else(e) { e }
+(settings mirror + "/to404/a") fetch | else(e) { e }
+--- ore .
+"GET /a\naccept: a/b\nx-api-key: k"
+"GET /a\naccept: a/b\ncontent-type: application/json\nx-api-key: k"
+"POST /a\naccept: a/b\ncontent-type: application/json\nx-api-key: k\n{\"x\":1}"
+"GET /a\naccept: a/b"
+"POST /a\naccept: a/b\ncontent-type: application/json\n{\"x\":1}"
+"GET /a"
+"http://(mirror)/to302/a is sent on again and again"
+"http://(mirror)/to302/file:///etc/hosts answered 302"
+"http://(mirror)/to404/a is not found"
+
+=== a | is needed before fetch
+--- file index.ore
+"http://example.com" with {x_num: 1} fetch
+"http://example.com" with {x_num: 1} post 3
+--- ore .
+index.ore line 1: a Map does not know fetch. Write | before it, as in address with { ... } | fetch
+index.ore line 2: a Map does not know post. Write | before it, as in address with { ... } | post
+(exit 2)
+
+=== a stand-in sees the headers, and the network has to be asked for
+--- file index.ore
+Network { answer(request Map) String }
+@share(network)
+fakenet {
+  answer(request Map): "$(request method) $(request address) $(request headers x_api_key) $(request headers x_api_key matches "k")"
+}
+settings { a_key Secret }
+weather {
+  @use(network)
+  @use(settings)
+  today: "http://example.com/today" with {x_api_key: settings a_key} | fetch
+}
+weather today
+--- file .env
+A_KEY=k
+--- ore .
+"GET http://example.com/today *** true"
+--- file index.ore
+weather {
+  today: "http://example.com/today" with {x_api_key: "k"} | fetch
+}
+weather today
+--- ore .
+index.ore line 2: network has to be asked for: write @use(network)
+(exit 2)

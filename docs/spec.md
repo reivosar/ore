@@ -77,7 +77,7 @@ shop place ""
 
 - `->` is followed by the answer that is right, or by `fail` and its message.
 - Lines written together are one test. An empty line begins the next one.
-- A test that reaches for the outside is stopped. `@share(network, test)` puts a stand-in there. It answers `answer(request Map)`, with the `method`, the `address`, and the `content`.
+- A test that reaches for the outside is stopped. `@share(network, test)` puts a stand-in there. It answers `answer(request Map)`, with the `method`, the `address`, the `headers`, and the `content`.
 
 ## Everything is a message
 
@@ -158,7 +158,7 @@ A built-in type exists only if it has operations of its own. If all it does is c
 | `List` | things in order | filter, sort, group, total |
 | `Map` | names and their values | look up, merge |
 | `ID` | a UUIDv7 | make a new one, sort by creation, tell when it was made |
-| `URL` | a web address | fetch, take apart |
+| `URL` | a web address | fetch, post, take apart, add headers. See [Asking another service](#asking-another-service) |
 | `Money` | an amount and its currency | add within one currency, split without losing a cent |
 | `Secret` | a password or a key | compare without showing it |
 
@@ -694,6 +694,32 @@ PORT=9000
 - `ore test` reads `.env.test` in the place of `.env`, so the keys in `.env` stay out of the tests. The environment still comes first. What is missing there stops only the test that asks for it.
 - Keep `.env` out of git. What is only for tests can go in.
 - Without `settings { }`, `settings find "HOME"` answers with one text, and `settings secret "API_KEY"` with a `Secret`. Inside an object, both have to be asked for with `@use(settings)`.
+
+### Asking another service
+
+A web address is asked with `fetch`, and something is sent to it with `post`. What the service wants to know besides, such as a key, goes into `with { }`:
+
+```
+"https://example.com/user" fetch
+"https://example.com/orders" post {name: "apple"}
+
+"https://example.com/user" with {x_api_key: settings api_key} | fetch
+```
+
+An address can keep its headers and be used many times:
+
+```
+orders: "https://example.com/orders" with {authorization: ["Bearer", settings api_key]}
+orders fetch
+orders post {name: "apple"}
+```
+
+- The names are those of the service, with `_` for `-`: `x_api_key` is sent as `x-api-key`.
+- A value is a text, a number, `true` or `false`, a `Secret`, or a list of them. The parts of a list are sent with a space between them. A header with nothing in it is not sent.
+- A `Secret` is sent as it is, and shown nowhere. Inside a text it is only `***`, so ore stops a header such as `"Bearer $key"` and says to write a list.
+- What is sent goes as JSON. With another `content_type`, a text goes as it is.
+- When the service sends the request on to another place, the headers stay behind, except `accept` and `content_type`. A key reaches only the place it was written for.
+- An answer in JSON comes back as values, and any other as a text. An answer that is not a success is a failure.
 
 ### Nothing else is needed
 

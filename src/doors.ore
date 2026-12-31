@@ -272,13 +272,26 @@ http {
   digit(c Number): numbers digit(c) then c - 48 else c >= 97 and c <= 102 then c - 87 else c >= 65 and c <= 70 then c - 55 else core failure("input", "this address is broken")
 
   -- an object shared as network can stand in for all of it
-  fetch(address String): core shared("network") != done then core send(core shared("network"), "answer", [{method: "GET", address: address}]) else {
+  fetch(address String, headers Map): core shared("network") != done then core send(core shared("network"), "answer", [{method: "GET", address: address, headers: headers}]) else {
     outside check("read " + address, "network")
-    read(address, core fetch(address, done))
+    read(address, asked(address, headers, done, 5))
   }
-  post(address String, content Any): core shared("network") != done then core send(core shared("network"), "answer", [{method: "POST", address: address, content: content}]) else {
+  post(address String, headers Map, content Any): core shared("network") != done then core send(core shared("network"), "answer", [{method: "POST", address: address, headers: headers, content: content}]) else {
     outside check("send to " + address, "network")
-    read(address, core fetch(address, json write(content)))
+    typed: core map_keys(headers) any(k) { envelope outside_name(k) = "content-type" }
+    read(address, asked(address, typed then headers else core map_put(headers, "content_type", "application/json"), envelope content(headers, content), 5))
+  }
+  -- An address can send on to another one. A key goes only to the place it was written for
+  asked(address String, headers Map, content Any, left Number): {
+    r: core fetch(address, content, envelope written(headers))
+    status: r _at 0
+    next: r _at 3
+    not ([301, 302, 303, 307, 308] has status and (next starts "http://" or next starts "https://")) then r
+    else left = 0 then core failure("unexpected", address + " is sent on again and again")
+    else {
+      kept: envelope place(next) = envelope place(address) then headers else envelope harmless(headers)
+      asked(next, kept, status >= 307 then content else done, left - 1)
+    }
   }
   read(address String, r List): {
     status: r _at 0
@@ -288,6 +301,56 @@ http {
       else: r _at 1 has "json" then json read(r _at 2) else r _at 2
     }
   }
+}
+
+-- What goes along with a request, next to its content: with { x_api_key: key }
+envelope {
+  -- x_api_key is written x-api-key outside
+  outside_name(name String): name lower replace("_", "-")
+  -- one line for each. What has nothing in it is left out
+  written(headers Map): core map_keys(headers) each(k) { line(k, core map_get(headers, k)) } | where(l) { l != "" } | join "\n"
+  line(name String, value Any): {
+    parts: core type_of(value) = "List" then value else value = done then [] else [value]
+    all: parts each(v) { part(name, v) } | join " "
+    all = "" then "" else outside_name(name) + ": " + all
+  }
+  part(name String, value Any): {
+    kind: core type_of(value)
+    t: kind when {
+      "Secret": value _hidden
+      "String": hiding(name, value)
+      "Number", "Bool": value text
+      else: core failure("input", "the header " + name + " is a text, a number, a Secret, or a list of them, not " + doors a_kind(kind))
+    }
+    (lists numbers(0, t _size, [])) any(i) { t _byte i < 32 or t _byte i = 127 } then core failure("input", "the header " + name + " has to be one line") else t
+  }
+  hiding(name String, value String): value has "***" then core failure("input", "a Secret inside a text is only ***. Write its parts in a list, as in " + name + ": [\"Bearer\", key]") else value
+  -- looked at where it is written, not only when it is sent
+  checked(headers Map): {
+    core map_keys(headers) each(k) {
+      ["scheme", "host", "port", "path", "query"] has k then core failure("input", k + " is a part of the address, not a header")
+      else k = "" or not letters(k) then core failure("input", texts quoted(k) + " cannot be the name of a header")
+      else done
+    }
+    written(headers)
+    headers
+  }
+  letters(k String): (lists numbers(0, k _size, [])) all(i) { letter(k _byte i) }
+  letter(c Number): c >= 97 and c <= 122 or c >= 65 and c <= 90 or c >= 48 and c <= 57 or c = 95 or c = 45
+  -- content goes as JSON, and a text goes as it is when the header says that it is something else
+  content(headers Map, x Any): {
+    kind: core map_keys(headers) fold(out: "json", k) { outside_name(k) = "content-type" then line(k, core map_get(headers, k)) lower else out }
+    kind has "json" then json write(x)
+    else core type_of(x) = "String" then x
+    else core failure("input", "only a String can be sent as " + kind _cut(14, kind _size) + ", not " + doors a_kind(core type_of(x)))
+  }
+  -- https://example.com:8000 of a whole address
+  place(address String): {
+    at: core text_find(address, "://", 0) + 3
+    end: (lists numbers(at, address _size, [])) where(i) { [47, 63, 35] has (address _byte i) }
+    address _cut(0, end size > 0 then end _at 0 else address _size) lower
+  }
+  harmless(headers Map): core map_keys(headers) fold(out: {}, k) { ["accept", "content-type"] has outside_name(k) then core map_put(out, k, core map_get(headers, k)) else out }
 }
 
 api {

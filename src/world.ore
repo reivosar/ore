@@ -142,9 +142,12 @@ URL {
   port Number
   path String
   query String
+  _headers Map
 
-  fetch: http fetch(text)
-  post(content Any): http post(text, content)
+  fetch: http fetch(text, _headers)
+  post(content Any): http post(text, _headers, content)
+  -- what goes along with the request
+  with(headers Map): URL(scheme: scheme, host: host, port: port, path: path, query: query, _headers: envelope checked(core map_keys(headers) fold(out: _headers, k) { core map_put(out, k, core map_get(headers, k)) }))
   text: scheme + "://" + host + (port = urls usual(scheme) then "" else ":" + port text) + path + (query = "" then "" else "?" + query)
 }
 
@@ -165,7 +168,8 @@ urls {
         host: colon < 0 then place else place _cut(0, colon),
         port: colon < 0 then usual(scheme) else place _cut(colon + 1, place _size) number,
         path: ask < 0 then tail else tail _cut(0, ask),
-        query: ask < 0 then "" else tail _cut(ask + 1, tail _size)
+        query: ask < 0 then "" else tail _cut(ask + 1, tail _size),
+        _headers: {}
       )
     }
   }

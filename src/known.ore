@@ -27,7 +27,7 @@ known {
       characters: "[String]", pieces: "[String]", slices: "[String]", words: "[String]", captures: "[[String]]", count_of: "Number", place_of: "Number", pattern: "Pattern"
       swap: "String", reverse: "String", repeat: "String", pad_left: "String", pad_right: "String", skip: "String", cut: "String", code: "Number", bytes: "[Number]"
       sha256: "String", base64: "String", from_base64: "String", json: "?", to_json: "String", matches: "[String]"
-      size: "Number", empty: "Bool", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", fetch: "?~", post: "?~!^", text: "String"
+      size: "Number", empty: "Bool", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", with: "URL", fetch: "?~", post: "?~!^", text: "String"
     }
     Pattern: {text: "String"}
     Number: {
@@ -47,7 +47,7 @@ known {
     }
     Map: {where: "Map", to_json: "String", size: "Number", empty: "Bool", keys: "[String]", values: "[?]", pairs: "[[?]]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
     ID: {created: "Date", text: "String"}
-    URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", fetch: "?~", post: "?~!^", text: "String"}
+    URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", with: "URL", fetch: "?~", post: "?~!^", text: "String"}
     Money: {amount: "Number", currency: "String", shares: "[Money]", text: "String"}
     Secret: {matches: "Bool", text: "String"}
     File: {name: "String", path: "String", size: "Number", changed: "Date", folder: "Bool", age: "Duration", read: "String", delete: "Done!", text: "String"}

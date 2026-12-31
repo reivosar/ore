@@ -11,10 +11,11 @@ A case is a small app, what is done with it, and the answer that is right:
   --- ore .                 run ore with these arguments; the lines below are what it should say
   --- serve .               start it, and leave it running
   --- ask GET /big          a request; below is the status and what comes back
+  --- mirrors               start two servers that answer with the request they got; MIRROR and OTHER say where
   --- wait 300              milliseconds
   --- said                  what the running app has said so far
 """
-import http.client, os, re, shutil, socket, subprocess, sys, tempfile, time
+import http.client, http.server, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -39,6 +40,34 @@ def plain(t, port):
     return re.sub(r"\n+$", "", t.replace(":" + str(port), ":(port)"))
 
 
+class Mirror(http.server.BaseHTTPRequestHandler):
+    """Answers with the request it got. /to302/x sends on to /x, and /to302/http://... to that address."""
+
+    def log_message(self, *a):
+        pass
+
+    def answer(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        on = re.match(r"/to(\d+)/(.*)", self.path)
+        seen = sorted("%s: %s" % (k.lower(), v) for k, v in self.headers.items() if k.lower() not in ("host", "content-length", "user-agent") and v != "*/*")
+        said = "" if on else "\n".join(["%s %s" % (self.command, self.path)] + seen + ([body] if body else []))
+        self.send_response(int(on[1]) if on else 200)
+        if on:
+            self.send_header("Location", on[2] if ":" in on[2] else "/" + on[2])
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(said.encode())))
+        self.end_headers()
+        self.wfile.write(said.encode())
+
+    do_GET = do_POST = answer
+
+
+def mirror():
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mirror)
+    threading.Thread(target=s.serve_forever, args=(0.02,), daemon=True).start()
+    return s
+
+
 def free():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -51,7 +80,7 @@ def run(ore, name, parts):
     d = tempfile.mkdtemp(prefix="ore-case-")
     app = os.path.join(d, "app")
     os.mkdir(app)
-    typed, live, port, wrong = None, None, free(), []
+    typed, live, port, wrong, mirrors = None, None, free(), [], []
     env = dict(os.environ, PORT=str(port), TZ="Asia/Tokyo")
     said = open(os.path.join(d, "said"), "w+")
     try:
@@ -65,6 +94,10 @@ def run(ore, name, parts):
                 continue
             if word == "type":
                 typed = body.rstrip("\n") + "\n"
+                continue
+            if word == "mirrors":
+                mirrors = [mirror(), mirror()]
+                env.update(MIRROR="http://127.0.0.1:%d" % mirrors[0].server_port, OTHER="http://127.0.0.1:%d" % mirrors[1].server_port)
                 continue
             if word == "wait":
                 time.sleep(int(rest) / 1000)
@@ -101,6 +134,8 @@ def run(ore, name, parts):
                 got = "the case has a part that is not known: " + what
             want = re.sub(r"\n+$", "", body)
             got = plain(got, port).replace(app + "/", "")
+            for m, short in zip(mirrors, ("(mirror)", "(other)")):
+                got = got.replace("127.0.0.1:%d" % m.server_port, short)
             if want.endswith("(many)") and re.fullmatch(re.escape(want[:-6]) + r"([5-9]|1\d)", got):
                 continue
             if got != want:
@@ -109,6 +144,9 @@ def run(ore, name, parts):
         if live:
             live.kill()
             live.wait()
+        for m in mirrors:
+            m.shutdown()
+            m.server_close()
         said.close()
         shutil.rmtree(d)
     return wrong

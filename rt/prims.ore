@@ -652,9 +652,10 @@ nets {
   }
 
   -- another thread of the operating system does the asking, and writes to a pipe when it is done.
-  -- What it needs: {address, content or 0, size, status, answer, its size, kind of answer, its size, what went wrong, pipe, pipe}
+  -- What it needs: {address, content or 0, size, status, answer, its size, kind of answer, its size, what went wrong, pipe, pipe, scratch,
+  -- headers with a line for each, where it is sent on to, its size}
   fetch(a): {
-    r: core c_calloc(1, 96)
+    r: core c_calloc(1, 112)
     core store(r, 0, core c_strdup(prims v(a, 0) + 8))
     is text(prims v(a, 1)) then {
       n: texts size(prims v(a, 1))
@@ -662,6 +663,7 @@ nets {
       core store(r, 8, core c_malloc(n + 1))
       core c_memcpy(core load(r, 8), prims v(a, 1) + 8, n)
     } else 0
+    core store(r, 88, core c_strdup(prims v(a, 2) + 8))
     core c_pipe(r + 72)
     core c_pthread_create(core world("asker"), 0, core address("nets.asker"), r)
     core c_pthread_detach(core g("asker"))
@@ -674,6 +676,7 @@ nets {
       hold put(make number(core load(r, 24)))
       hold put(make text(core load(r, 48), core load(r, 56)))
       hold put(make text(core load(r, 32), core load(r, 40)))
+      hold put(make text(core load(r, 96), core load(r, 104)))
     } else {
       say begin
       say text(prims v(a, 0))
@@ -684,9 +687,11 @@ nets {
     core c_free(core load(r, 8))
     core c_free(core load(r, 32))
     core c_free(core load(r, 48))
+    core c_free(core load(r, 88))
+    core c_free(core load(r, 96))
     core c_free(r)
     e = 0 then {
-      l: make list(p, 3)
+      l: make list(p, 4)
       core set_top(p)
       l
     } else fails told("unexpected")
@@ -696,16 +701,14 @@ nets {
     body: core load(r, 8)
     core v2_curl_easy_setopt(c, 10002, core load(r, 0))
     core v2_curl_easy_setopt(c, 99, 1)
-    core v2_curl_easy_setopt(c, 52, 1)
-    core v2_curl_easy_setopt(c, 68, 5)
     core v2_curl_easy_setopt(c, 78, 10)
     core v2_curl_easy_setopt(c, 13, 60)
     core v2_curl_easy_setopt(c, 10018, "ore")
     core v2_curl_easy_setopt(c, 20011, core address("nets.gather"))
     core v2_curl_easy_setopt(c, 10001, r + 32)
-    h: body = 0 then 0 else core c_curl_slist_append(0, "Content-Type: application/json")
+    h: headers(core load(r, 88), 0)
+    core v2_curl_easy_setopt(c, 10023, h)
     body = 0 then 0 else {
-      core v2_curl_easy_setopt(c, 10023, h)
       core v2_curl_easy_setopt(c, 60, core load(r, 16))
       core v2_curl_easy_setopt(c, 10015, body)
     }
@@ -714,10 +717,21 @@ nets {
     core v2_curl_easy_getinfo(c, 1048594, r + 80)
     kind: core load(r, 80)
     kind = 0 then 0 else gather(kind, 1, core c_strlen(kind), r + 48)
+    core v2_curl_easy_getinfo(c, 1048607, r + 80)
+    next: core load(r, 80)
+    next = 0 then 0 else gather(next, 1, core c_strlen(next), r + 96)
     core c_curl_slist_free_all(h)
     core c_curl_easy_cleanup(c)
     core c_write(core word(r, 76), r, 1)
     0
+  }
+  -- each line becomes one header
+  headers(p, list): core byte(p, 0) = 0 then list else {
+    end: core c_strchr(p, 10)
+    end = 0 then core c_curl_slist_append(list, p) else {
+      core set_byte(end, 0, 0)
+      headers(end + 1, core c_curl_slist_append(list, p))
+    }
   }
   -- adds to {bytes, how many}
   gather(p, size, count, to): {

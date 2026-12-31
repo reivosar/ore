@@ -459,7 +459,9 @@ Lowerer {
   ask(n Node, to Piece, w String, e Env): {
     outside: (w = "fetch" or w = "post") and (to kind = "String" or to kind = "URL") and cur != ""
     p: asked(n, to, w, e)
-    outside and not core map_has(world def(cur) uses, "network") then blame(p, n, "network has to be asked for: write @use(network)") else p
+    outside and not core map_has(world def(cur) uses, "network") then blame(p, n, "network has to be asked for: write @use(network)")
+    else (w = "fetch" or w = "post") and n kids _at 0 kind = "map" and not (n kids _at 0 kids any(k) { k text = w }) then blame(p, n, "a Map does not know " + w + ". Write | before it, as in address with { ... } | " + w)
+    else p
   }
   asked(n Node, to Piece, w String, e Env): {
     k: to kind

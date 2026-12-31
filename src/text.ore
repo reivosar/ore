@@ -52,8 +52,9 @@ String {
   date: dates read(self)
   url: urls read(self)
   id: ids read(self)
-  fetch: http fetch(self)
-  post(content Any): http post(self, content)
+  fetch: http fetch(self, {})
+  post(content Any): http post(self, {}, content)
+  with(headers Map): urls read(self) with headers
   text: self
   _byte(i Number): core text_byte(self, i)
   _size: core text_size(self)

@@ -8,7 +8,7 @@ There is no other language in it. The file `bin/ore` made itself from two folder
 
 | Folder | What it is | Lines |
 |---|---|---|
-| `src/` | ore's own objects, the reader, the checks, and the part that makes machine code | about 7,100 |
+| `src/` | ore's own objects, the reader, the checks, and the part that makes machine code | about 7,200 |
 | `rt/` | the runtime: memory, numbers, taking turns, cores, patterns, files, the network, the database | about 3,700 |
 
 A first version in Go read `src/` and ran it. ore made itself once with that version, and then again without it. The two results were the same, byte for byte, so the Go version was taken out.
