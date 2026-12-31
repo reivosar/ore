@@ -11,6 +11,7 @@ main {
     }
     else a size = 0 then prompt start
     else a _at 0 = "test" then test(a size > 1 then a _at 1 else ".")
+    else a _at 0 = "tidy" then tidy(a size > 1 then a _at 1 else ".")
     else app(a _at 0, lists part(a, 1, a size))
   }
 
@@ -26,9 +27,17 @@ main {
       misfits size > 0 then {
         misfits each(w) { core err(told(w) + "\n") }
         core exit(2)
-      } else done
+      } else remarks(p)
     }
     p
+  }
+  -- what could be written better is told, and the app runs all the same
+  remarks(p Program): styles notes(p read) each(w) { core err("note: " + told(w) + "\n") }
+  tidy(path String): {
+    r: tidying files(path)
+    r changed each(f) { core out(f + " is laid out\n") }
+    r wrong each(w) { core err(told(w) + "\n") }
+    r wrong size > 0 then core exit(2) else r changed size = 0 then core out("everything is tidy\n") else done
   }
   folder_of(path String): lists part(path split "/", 0, (path split "/") size - 1) each(x) { x + "/" } | join
   told(w Map): core map_has(w, "file") then w file + " line " + w line text + ": " + w text else w text
@@ -155,8 +164,9 @@ main {
     all: core cell("tests")
     bad: all where(r) { not (r _at 0) }
     bad each(r) { core out(r _at 1 + "\n") }
-    core out((all size - bad size) text + " passed, " + bad size text + " failed\n")
-    bad size > 0 then core exit(1) else done
+    remarks: styles notes(p read) size
+    core out((all size - bad size) text + " passed, " + bad size text + " failed" + (remarks > 0 then ", " + remarks text + (remarks = 1 then " note" else " notes") else "") + "\n")
+    bad size > 0 or remarks > 0 then core exit(1) else done
   }
   results(p Program, t Map): core renew(p unit names each(n) { n id }, () {
     core set_cell("tests", [])

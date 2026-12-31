@@ -1,0 +1,294 @@
+=== ore tidy gives every file the one layout
+--- file messy.ore
+
+
+-- the shop
+api   open shop
+
+
+myThing {
+        b(myValue Number,other Number):    myValue+1*2-other
+ c(x Number): x = 1 then "a" else x = 2 then "b" else x = 3 or x = 4 then "c" else "d" -- short
+  d(items [Number], limit Number): items where(i) { i > limit } | each(i) { i * 2 + limit } | where(i) { i > 10 } | total
+  told(status String): status when { "paid": "on its way to you", "new", "open": "waiting for the money to come", else: "ask the shop about it" }
+
+  @check { x: 1 to 5 }
+  @log
+  f(x Number): {
+
+    y: x*2
+    -- a note
+    y -1
+
+  }
+}
+big: 3
+@check {
+amount: 1 to 100, item: not empty,
+max 5 }
+Order {
+amount Number   -- how many
+   item String
+
+   whole: {name:item , "n":amount,list:[1,2 , 3]}
+}
+--- file see.ore
+screen show ((files find "messy.ore") read)
+--- ore tidy messy.ore
+messy.ore is laid out
+--- ore see.ore
+-- the shop
+api open shop
+
+myThing {
+  b(myValue Number, other Number): myValue + 1 * 2 - other
+  c(x Number): x = 1 then "a" else x = 2 then "b" else x = 3 or x = 4 then "c" else "d"  -- short
+  d(items [Number], limit Number): items where(i) { i > limit }
+    | each(i) { i * 2 + limit }
+    | where(i) { i > 10 }
+    | total
+  told(status String): status when {
+    "paid": "on its way to you"
+    "new", "open": "waiting for the money to come"
+    else: "ask the shop about it"
+  }
+
+  @log
+  @check { x: 1 to 5 }
+  f(x Number): {
+    y: x * 2
+    -- a note
+    y -1
+  }
+}
+
+big: 3
+
+@check {
+  amount: 1 to 100, item: not empty,
+    max 5
+}
+Order {
+  amount Number  -- how many
+  item String
+
+  whole: {name: item, "n": amount, list: [1, 2, 3]}
+}
+--- ore tidy messy.ore
+everything is tidy
+
+=== ore tidy cuts what is too long
+--- file messy.ore
+far {
+  sums(first_number Number, second_number Number, third_number Number, fourth_number Number): first_number + second_number + third_number + fourth_number
+  list: [1000001, 1000002, 1000003, 1000004, 1000005, 1000006, 1000007, 1000008, 1000009, 1000010, 1000011, 1000012]
+  row: ["the first of the texts" upper, "the second of the texts" upper, "the third of the texts" upper, "the last" upper]
+  ask(x Number): x > 1000 and x < 2000 or x > 3000 and x < 4000 or x > 5000 and x < 6000 or x > 7000 and x < 8000 or x = 9000
+  many(items [Number]): { items each(i) { {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i} } | else(e) { [] } }
+  told: "a text that is much longer than a line may be, which cannot be cut in two, because then it would be another text"
+}
+far list size
+--- file see.ore
+screen show ((files find "messy.ore") read)
+--- ore tidy messy.ore
+messy.ore is laid out
+--- ore see.ore
+far {
+  sums(
+    first_number Number,
+    second_number Number,
+    third_number Number,
+    fourth_number Number
+  ): first_number + second_number + third_number + fourth_number
+  list: [
+    1000001, 1000002, 1000003, 1000004, 1000005, 1000006, 1000007, 1000008, 1000009, 1000010,
+    1000011, 1000012
+  ]
+  row: [
+    "the first of the texts" upper,
+    "the second of the texts" upper,
+    "the third of the texts" upper,
+    "the last" upper
+  ]
+  ask(x Number): x > 1000 and x < 2000
+    or x > 3000 and x < 4000
+    or x > 5000 and x < 6000
+    or x > 7000 and x < 8000
+    or x = 9000
+  many(items [Number]): {
+    items each(i) {
+      {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i}
+    } | else(e) {
+      []
+    }
+  }
+  told: "a text that is much longer than a line may be, which cannot be cut in two, because then it would be another text"
+}
+
+far list size
+--- ore messy.ore
+12
+--- ore tidy messy.ore
+everything is tidy
+
+=== ore tidy changes nothing when a file cannot be read
+--- file index.ore
+a:    3
+--- file messy.ore
+b: (1 +
+--- file see.ore
+screen show ((files find "messy.ore") read)
+--- ore tidy .
+messy.ore line 2: ( is never closed
+(exit 2)
+--- ore see.ore
+b: (1 +
+--- ore tidy index.ore
+index.ore is laid out
+
+=== an empty line in a test stays, and only one
+--- file index.ore
+a: 3
+a
+--- file index.test.ore
+a
+->   3
+
+
+
+a +  1
+-> 4
+--- file see.ore
+screen show ((files find "index.test.ore") read)
+--- ore tidy
+index.test.ore is laid out
+--- ore see.ore
+a
+-> 3
+
+a + 1
+-> 4
+
+=== what is not written the way ore is written is told, and runs
+--- file index.ore
+My_Order {
+  itemName String
+  size Number
+}
+Shop { placeOrder(orderText String) String }
+shopThing {
+  kind(x Number): x > 1 then "a" else x > 0 then "b" else x = 0 then "c" else "d"
+  two(x Number): x > 1 then "a" else x > 0 then "b" else "c"
+  mixed(x Number, y Number): x > 1 then "a" else y > 0 then "b" else x = 0 then "c" else "d"
+  third(items [String]): items size = 1 then "a" else items size = 2 then "b" else items size = 3 then "c" else items size = 4 then "d"
+  fine(x Number): x when { 1: "a", 2: "b", 3: "c", else: "d" }
+  long(x Number): {
+    a0: x + 1
+    a1: a0 + 1
+    a2: a1 + 1
+    a3: a2 + 1
+    a4: a3 + 1
+    a5: a4 + 1
+    a6: a5 + 1
+    a7: a6 + 1
+    a8: a7 + 1
+    a9: a8 + 1
+    a10: a9 + 1
+    a11: a10 + 1
+    a12: a11 + 1
+    a13: a12 + 1
+    a14: a13 + 1
+    a15: a14 + 1
+    a16: a15 + 1
+    a17: a16 + 1
+    a18: a17 + 1
+    a19: a18 + 1
+    a20: a19 + 1
+    a21: a20 + 1
+    a22: a21 + 1
+    a23: a22 + 1
+    a24: a23 + 1
+    a25: a24 + 1
+    a26: a25 + 1
+    a27: a26 + 1
+    a28: a27 + 1
+    a28
+  }
+  short(x Number): {
+    a0: x + 1
+    a1: a0 + 1
+    a2: a1 + 1
+    a3: a2 + 1
+    a4: a3 + 1
+    a5: a4 + 1
+    a6: a5 + 1
+    a7: a6 + 1
+    a8: a7 + 1
+    a9: a8 + 1
+    a10: a9 + 1
+    a11: a10 + 1
+    a12: a11 + 1
+    a13: a12 + 1
+    a14: a13 + 1
+    a15: a14 + 1
+    a16: a15 + 1
+    a17: a16 + 1
+    a18: a17 + 1
+    a19: a18 + 1
+    a20: a19 + 1
+    a21: a20 + 1
+    a22: a21 + 1
+    a23: a22 + 1
+    a24: a23 + 1
+    a25: a24 + 1
+    a26: a25 + 1
+    a26
+  }
+}
+myName: 3
+[1] each(oneThing) { oneThing }
+{ fail "x" } | else(theError) { theError }
+--- file index.test.ore
+1 + 1
+-> 2
+--- ore .
+note: index.ore line 1: write MyOrder, not My_Order
+note: index.ore line 2: write item_name, not itemName
+note: index.ore line 5: write place_order, not placeOrder
+note: index.ore line 5: write order_text, not orderText
+note: index.ore line 6: write shop_thing, not shopThing
+note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
+note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
+note: index.ore line 75: write my_name, not myName
+note: index.ore line 76: write one_thing, not oneThing
+note: index.ore line 77: write the_error, not theError
+[1]
+"x"
+--- ore test
+note: index.ore line 1: write MyOrder, not My_Order
+note: index.ore line 2: write item_name, not itemName
+note: index.ore line 5: write place_order, not placeOrder
+note: index.ore line 5: write order_text, not orderText
+note: index.ore line 6: write shop_thing, not shopThing
+note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
+note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
+note: index.ore line 75: write my_name, not myName
+note: index.ore line 76: write one_thing, not oneThing
+note: index.ore line 77: write the_error, not theError
+1 passed, 0 failed, 11 notes
+(exit 1)
+--- ore . shopThing two 1
+note: index.ore line 1: write MyOrder, not My_Order
+note: index.ore line 2: write item_name, not itemName
+note: index.ore line 5: write place_order, not placeOrder
+note: index.ore line 5: write order_text, not orderText
+note: index.ore line 6: write shop_thing, not shopThing
+note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
+note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
+note: index.ore line 75: write my_name, not myName
+note: index.ore line 76: write one_thing, not oneThing
+note: index.ore line 77: write the_error, not theError
+"b"

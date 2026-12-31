@@ -243,7 +243,8 @@ Reader {
       at(after, ":") then {
         r: knowing(params kids each(q) { q text })
         body: r expr(after + 1)
-        node("operation", x text, [params, body] + result, body next) with {line: x line}
+        -- n: how many lines it takes
+        node("operation", x text, [params, body] + result, body next) with {line: x line, n: t _at(body next - 1) line - x line + 1}
       } else {
         node(op then "promise" else "attribute", x text, [params] + result, after) with {line: x line}
       }
@@ -379,9 +380,10 @@ Reader {
   decided(c Node): word(c next, "then") then then_else c else chooses(c next) then compared c else c
   then_else(c Node): {
     a: at(c next + 1, "{") then steps(c next + 1) else either(c next + 1)
-    not word(a next, "else") then node("then", "", [c, a], a next) else {
+    -- n: 1 says that it was written with then, and not with when
+    not word(a next, "else") then node("then", "", [c, a], a next) with {n: 1} else {
       b: at(a next + 1, "{") then steps(a next + 1) else choice(a next + 1)
-      node("then", "", [c, a, b], b next)
+      node("then", "", [c, a, b], b next) with {n: 1}
     }
   }
   -- k when { "a": 1, "b", "c": 2, else: 3 } is read as k = "a" then { 1 } else k = "b" or k = "c" then { 2 } else { 3 }.

@@ -176,6 +176,8 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 What is not the work itself, but an instruction about how to treat it, is written with `@`. `@check` is one of these. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
 
+How the code looks is a convention too. `ore tidy` lays out every file in the same way, and there is nothing to set.
+
 **What this costs.** A convention is not written in the code, so you have to know it. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`.
 
 Needing nothing else costs more. Libraries from other languages cannot be used, however good they are. What ore does not bring, you write yourself. ore is not made of nothing, either. It uses two parts it did not write, SQLite for the database and curl for asking other servers, and both are the ones that come with macOS. A hole in those two is closed by Apple, not by ore. A hole anywhere else is ore's to close. There is nobody else to wait for, and nobody else to blame.
@@ -257,6 +259,7 @@ bin/ore examples/rank.ore                 run one file
 bin/ore examples/rank.ore ranks of 1200   send one message, with a value from the terminal
 bin/ore examples/todo                     run a folder, here a small API
 bin/ore test                              run the tests, from inside the folder of an app
+bin/ore tidy                              lay out every file of an app in the one way there is
 ./make.sh                                 let ore make itself, and check it
 ```
 

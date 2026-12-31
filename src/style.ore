@@ -1,0 +1,49 @@
+-- What is not wrong, but is not how ore is written. The app runs. ore test does not pass until it is put right.
+styles {
+  longest: 30
+
+  notes(read List): read fold(out: [], r) {
+    r nodes fold(o: out, x) { ((x marks add x node) fold(q: o, n) { q + of(n, r file path, done) }) }
+  }
+  -- told: what is compared in the row that this belongs to, when it was told already
+  of(n Node, file String, told Any): {
+    row: n kind = "then" and n n = 1 then compared(n kids _at 0) else done
+    inside: row != done and told != done and tidying same(row, told)
+    long_row: row != done and not inside and rows(n, row) >= 3
+    mine: named(n, file) + (n kind = "operation" and n n > longest then [projects mistake(file, n line, n text + " has " + n n text + " lines. Up to " + longest text + " is easy to read: give a part of it a name of its own")] else [])
+      + (long_row then [projects mistake(file, row line, shown(row) + " is compared " + rows(n, row) text + " times in a row. Write it once, as in " + shown(row) + " when { 1: \"one\", else: \"many\" }")] else [])
+    (lists numbers(0, n kids size, [])) fold(out: mine, i) { out + of(n kids _at i, file, i = 2 and (inside or long_row) then row else done) }
+  }
+  shown(n Node): n kind when {
+    "word": n text
+    "send": n kids size = 1 then shown(n kids _at 0) + " " + n text else "this"
+    else: "this"
+  }
+
+  -- my_value for a thing, and MyType for a type
+  named(n Node, file String): {
+    given: ["typedef", "object", "attribute", "operation", "promise", "param", "named", "catch"] has n kind and n text != "" and not (n text starts "_")
+    want: not given then n text else n kind = "typedef" then joined(n text) else parted(n text)
+    want = n text then [] else [projects mistake(file, n line, "write " + want + ", not " + n text)]
+  }
+  parted(w String): w replace("[A-Z]+" pattern, (x) { "_" + x lower })
+  joined(w String): w split "_" | where(x) { x != "" } | each(x) { x _cut(0, 1) upper + x _cut(1, x _size) } | join
+
+  -- what a test compares: x in x = 1, and in x = 1 or x = 2
+  compared(t Node): t kind when {
+    "or": {
+      a: compared(t kids _at 0)
+      b: compared(t kids _at 1)
+      a != done and b != done and tidying same(a, b) then a else done
+    }
+    "send": {
+      sign: t text = "=" or signs compares(t text)
+      sign and t kids size = 2 and not (["str", "num", "date", "dur"] has t kids _at 0 kind) then t kids _at 0 else done
+    }
+    else: done
+  }
+  rows(n Node, x Node): n kind != "then" or n n != 1 then 0 else {
+    c: compared(n kids _at 0)
+    c = done or not tidying same(c, x) then 0 else 1 + (n kids size > 2 then rows(n kids _at 2, x) else 0)
+  }
+}

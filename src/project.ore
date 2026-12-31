@@ -41,15 +41,20 @@ projects {
     build(path, {ore: [{path: path, folder: "", name: name}], sql: []}, testing, name)
   }
 
-  build(root String, files Map, testing Bool, entrance String): {
+  -- the words of every file, and what each of them means in the whole app
+  cut_files(files Map, testing Bool): {
     chosen: files ore where(f) { testing or not (f name ends ".test.ore") }
-    cut: chosen each(f) {
+    read: chosen each(f) {
       r: tried(() { Lexer(file: f path, src: core file_read(f path)) tokens }, [])
       {file: f, tokens: r value, wrong: r wrong + private(r value, f path)}
     }
     asked: files sql fold(m: known shapes, q) { core map_put(m, q name, Shape(takes: 1, least: 0, optional: true, block: false, public: true, others: [])) }
-    words: cut fold(s: {words: asked, wrong: []}, c) { user_words(c tokens, 0, c file path, s) }
-    read: cut each(c) {
+    {files: read, words: read fold(s: {words: asked, wrong: []}, c) { user_words(c tokens, 0, c file path, s) }}
+  }
+  build(root String, files Map, testing Bool, entrance String): {
+    all: cut_files(files, testing)
+    words: all words
+    read: all files each(c) {
       r: c wrong size > 0 then { {value: [], wrong: []} } else tried(() { Reader(file: c file path, t: c tokens, words: words words, own: {}, near: {}, lib: false) program }, [])
       {file: c file, nodes: r value each(n) { unmarked(n, []) }, wrong: c wrong + r wrong}
     }

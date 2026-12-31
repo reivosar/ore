@@ -801,6 +801,37 @@ An API answers a failure with the matching status:
 - Anything can be asked what it is tied to: its table, its URL, and its tests.
 - What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.
 
+### How ore is written
+
+There is one way to lay out a file and one way to write names. Both belong to ore, and nothing about them can be set, so every app looks the same and nobody has to talk about it.
+
+`ore tidy` lays out every file of an app, or one file:
+
+```
+ore tidy
+ore tidy shop/index.ore
+```
+
+- Two spaces for each line that is still open, one space around signs and after commas, two before a note.
+- A `{ }` that takes several lines has its `{` at the end of a line and its `}` at the beginning of one.
+- A line longer than 100 characters is cut: before `else` and `|`, inside `{ }`, before `then`, `or`, and `and`, or after commas. A long text stays in one piece.
+- Never two empty lines in a row, and one around whatever takes several lines at the top of a file.
+- Above one thing, `@share` comes first, then `@log`, then `@check`.
+- What a file means never changes. ore reads the new text before it writes it, and leaves the file as it is when the two do not say the same.
+- When one file cannot be read, the mistake is told and no file is changed.
+
+What a layout cannot put right is told as a note when the app starts:
+
+```
+note: index.ore line 3: write my_value, not myValue
+```
+
+- Names are written in small letters with `_`, as in `my_value`. Types begin with a capital letter and have no `_`, as in `MyType`.
+- One thing that is compared three times or more in a row of `then` and `else` is written with `when`.
+- An operation has up to 30 lines. A longer one is parted by giving a part of it a name.
+- The app runs all the same. `ore test` does not pass until the notes are gone.
+- What is typed at the prompt gets no notes.
+
 ## AI is one of the objects
 
 - An AI is an object. Asking it something is sending a message, like any other.
