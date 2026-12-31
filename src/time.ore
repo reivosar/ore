@@ -62,18 +62,30 @@ dates {
   -- 2026-12-31, 2026-12-31 10:15:02 and 2026-12-31T10:15:02Z
   read(s String): {
     n: s _size
-    n != 10 and n != 19 and n != 20 and n != 24 then fail_date(s) else s _byte 4 != 45 or s _byte 7 != 45 then fail_date(s) else {
-      piece: (a, b) { s _cut(a, b) number }
-      y: core run(piece, 0, 4)
-      m: core run(piece, 5, 7)
-      d: core run(piece, 8, 10)
-      day: days(y, m, d)
-      civil(day) != [y, m, d] then fail_date(s) else n = 10 then of_day(day) else {
-        h: core run(piece, 11, 13)
-        minute: core run(piece, 14, 16)
-        second: core run(piece, 17, 19)
-        ms: day * 86400000 + h * 3600000 + minute * 60000 + second * 1000
-        h > 23 or minute > 59 or second > 59 then fail_date(s) else n when { 20: Date(_moment: ms), 24: Date(_moment: ms + core run(piece, 20, 23)), else: local(ms) }
+    when {
+      n != 10 and n != 19 and n != 20 and n != 24: fail_date(s)
+      s _byte 4 != 45 or s _byte 7 != 45: fail_date(s)
+      else: {
+        piece: (a, b) { s _cut(a, b) number }
+        y: core run(piece, 0, 4)
+        m: core run(piece, 5, 7)
+        d: core run(piece, 8, 10)
+        day: days(y, m, d)
+        when {
+          civil(day) != [y, m, d]: fail_date(s)
+          n = 10: of_day(day)
+          else: {
+            h: core run(piece, 11, 13)
+            minute: core run(piece, 14, 16)
+            second: core run(piece, 17, 19)
+            ms: day * 86400000 + h * 3600000 + minute * 60000 + second * 1000
+            h > 23 or minute > 59 or second > 59 then fail_date(s) else n when {
+              20: Date(_moment: ms)
+              24: Date(_moment: ms + core run(piece, 20, 23))
+              else: local(ms)
+            }
+          }
+        }
       }
     }
   }

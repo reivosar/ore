@@ -1,0 +1,15 @@
+-- Text: count words, find by a pattern, and replace.
+-- bin/ore examples/words.ore
+
+note: "Order A-120 and order B-7 were sent. Order C-33 waits."
+
+note words size
+note lower words where(w) { w = "order" } | size
+
+-- a pattern is a text followed by pattern
+code: "[A-Z]-[0-9]+" pattern
+note matches code
+note replace(code, (c) { "<$c>" })
+
+"2026-12-31" split "-" | each number
+"ore" upper | repeat 2

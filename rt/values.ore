@@ -19,7 +19,11 @@ texts {
   size(t): core shr(core load(t, 0), 8)
   bytes(t): t + 8
   hash(t): core limb_hash(t + 8, size(t))
-  hashed(p, n, h): n when { > 7: hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29)), > 0: hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211), else: core xor(h, core shr(h, 32)) }
+  hashed(p, n, h): n when {
+    > 7: hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29))
+    > 0: hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211)
+    else: core xor(h, core shr(h, 32))
+  }
   same(a, b): a = b or core load(a, 0) = core load(b, 0) and core int(core c_memcmp(a + 8, b + 8, size(a))) = 0
   -- below 0, 0, or above 0
   order(a, b): {
@@ -82,11 +86,11 @@ numbers {
   lowest: core shl(1, 63)
 
   -- n / d as a value
-  ratio(n, d): {
-    d = 0 then no_zero
-    else n = lowest or d = lowest then too_large
-    else d < 0 then reduced(0 - n, 0 - d)
-    else reduced(n, d)
+  ratio(n, d): when {
+    d = 0: no_zero
+    n = lowest or d = lowest: too_large
+    d < 0: reduced(0 - n, 0 - d)
+    else: reduced(n, d)
   }
   reduced(n, d): {
     g: gcd(plain(n), d)
@@ -143,44 +147,71 @@ numbers {
   wide(a, b, c, e): {
     h: core uhigh(a, b)
     i: core uhigh(c, e)
-    h = i then { a * b = c * e then 0 else core below(a * b, c * e) then 0 - 1 else 1 } else core below(h, i) then 0 - 1 else 1
+    when {
+      h = i: when {
+        a * b = c * e: 0
+        core below(a * b, c * e): 0 - 1
+        else: 1
+      }
+      core below(h, i): 0 - 1
+      else: 1
+    }
   }
 
   -- one that never ends, such as 1 / 3, is cut after ten digits
-  write(v): is kind(v) = 23 then nears write(core load(v, 8)) else is kind(v) = 25 then large write(v) else {
-    p: n(v)
-    q: d(v)
-    q = 1 then say whole(p) else {
-      p < 0 then say letter(45) else 0
-      say digits(core udiv(plain(p), q))
-      say letter(46)
-      rest: decimals(core umod(plain(p), q), q, 18)
-      rest then core s("said", core g("said") - 8) else 0
+  write(v): when {
+    is kind(v) = 23: nears write(core load(v, 8))
+    is kind(v) = 25: large write(v)
+    else: {
+      p: n(v)
+      q: d(v)
+      q = 1 then say whole(p) else {
+        p < 0 then say letter(45) else 0
+        say digits(core udiv(plain(p), q))
+        say letter(46)
+        rest: decimals(core umod(plain(p), q), q, 18)
+        rest then core s("said", core g("said") - 8) else 0
+      }
     }
   }
-  decimals(r, q, left): r = 0 or left = 0 then r != 0 else core below(r, core udiv(0 - 1, 10)) then {
-    say letter(48 + core udiv(r * 10, q))
-    decimals(core umod(r * 10, q), q, left - 1)
-  } else slowly(r, q, left, 0, 0, 0)
+  decimals(r, q, left): when {
+    r = 0 or left = 0: r != 0
+    core below(r, core udiv(0 - 1, 10)): {
+      say letter(48 + core udiv(r * 10, q))
+      decimals(core umod(r * 10, q), q, left - 1)
+    }
+    else: slowly(r, q, left, 0, 0, 0)
+  }
   -- r * 10 does not fit, so it is added up ten times
-  slowly(r, q, left, i, digit, sum): i = 10 then {
-    say letter(48 + digit)
-    decimals(sum, q, left - 1)
-  } else core below(sum, q - r) then slowly(r, q, left, i + 1, digit, sum + r) else slowly(r, q, left, i + 1, digit + 1, sum - (q - r))
+  slowly(r, q, left, i, digit, sum): when {
+    i = 10: {
+      say letter(48 + digit)
+      decimals(sum, q, left - 1)
+    }
+    core below(sum, q - r): slowly(r, q, left, i + 1, digit, sum + r)
+    else: slowly(r, q, left, i + 1, digit + 1, sum - (q - r))
+  }
 
   -- 12, 0.5 and 1.5e+20, from the bytes at p up to a 0. An answer of 0 means it does not fit.
   read(p): core byte(p, 0) = 45 then digit(p + 1, 0, 0, 0, 0 - 1) else digit(p, 0, 0, 0, 1)
   digit(p, n, places, point, minus): {
     c: core byte(p, 0)
-    c = 46 then digit(p + 1, n, places, 1, minus)
-    else c > 47 and c < 58 then { n > 922337203685477579 then 0 else digit(p + 1, n * 10 + c - 48, places + point, point, minus) }
-    else c when {
-      101: scaled(n * minus, core int(core c_atoi(p + 1)) - places)
-      0: scaled(n * minus, 0 - places)
-      else: 0
+    when {
+      c = 46: digit(p + 1, n, places, 1, minus)
+      c > 47 and c < 58: n > 922337203685477579 then 0 else digit(p + 1, n * 10 + c - 48, places + point, point, minus)
+      else: c when {
+        101: scaled(n * minus, core int(core c_atoi(p + 1)) - places)
+        0: scaled(n * minus, 0 - places)
+        else: 0
+      }
     }
   }
-  scaled(n, e): e when { 0: make number(n), > 0: { fits(n, 10) then scaled(n * 10, e - 1) else 0 }, < 0 - 18: { n = 0 then 1 else 0 }, else: ratio(n, power(0 - e, 1)) }
+  scaled(n, e): e when {
+    0: make number(n)
+    > 0: { fits(n, 10) then scaled(n * 10, e - 1) else 0 }
+    < 0 - 18: { n = 0 then 1 else 0 }
+    else: ratio(n, power(0 - e, 1))
+  }
   power(e, x): e = 0 then x else power(e - 1, x * 10)
 }
 
@@ -220,10 +251,18 @@ maps {
     x: core load(b, 24)
     probe(b, x, core shr(core load(x, 0), 8) - 1, h, k)
   }
-  back(b, i, k): i < 0 then 0 - 1 else texts same(core load(entry(b, i), 0), k) then i else back(b, i - 1, k)
+  back(b, i, k): when {
+    i < 0: 0 - 1
+    texts same(core load(entry(b, i), 0), k): i
+    else: back(b, i - 1, k)
+  }
   probe(b, x, mask, at, k): {
     i: core load(x + 8, 8 * core and(at, mask))
-    i = 0 then 0 - 1 else texts same(core load(entry(b, i - 1), 0), k) then i - 1 else probe(b, x, mask, at + 1, k)
+    when {
+      i = 0: 0 - 1
+      texts same(core load(entry(b, i - 1), 0), k): i - 1
+      else: probe(b, x, mask, at + 1, k)
+    }
   }
   -- the entry a map has under this name, or 0
   find(m, k): {
@@ -231,7 +270,11 @@ maps {
     n: core load(m, 8)
     core load(b, 24) = 0 then within(b, back(b, n - 1, k), n) else within(b, last(b, k, texts hash(k)), n)
   }
-  within(b, i, n): i when { < 0: 0, < n: entry(b, i), else: within(b, core sar(core load(entry(b, i), 16), 1), n) }
+  within(b, i, n): i when {
+    < 0: 0
+    < n: entry(b, i)
+    else: within(b, core sar(core load(entry(b, i), 16), 1), n)
+  }
   get(m, k): {
     e: find(m, k)
     e = 0 then 0 else core load(e, 8)
@@ -311,20 +354,26 @@ maps {
 compare {
   same(a, b): {
     k: is kind(a)
-    a = b then 1
-    else (k = 23 or is kind(b) = 23) and is number(a) and is number(b) then nears order(a, b) = 0
-    else k = 0 or k != is kind(b) then 0
-    else k when {
-      25: core load(a, 0) = core load(b, 0) and large compare(a, b) = 0
-      3: texts same(a, b)
-      1: core load(a, 8) = core load(b, 8) and core load(a, 16) = core load(b, 16)
-      5: core load(a, 8) = core load(b, 8) and items(core load(a, 16) + 16, core load(b, 16) + 16, core load(a, 8))
-      9: core load(a, 16) = core load(b, 16) and entries(a, b, 0)
-      17: core load(a, 8) = core load(b, 8) and fields(a, b, 0, core shr(core load(a, 0), 8))
-      else: 0
+    when {
+      a = b: 1
+      (k = 23 or is kind(b) = 23) and is number(a) and is number(b): nears order(a, b) = 0
+      k = 0 or k != is kind(b): 0
+      else: k when {
+        25: core load(a, 0) = core load(b, 0) and large compare(a, b) = 0
+        3: texts same(a, b)
+        1: core load(a, 8) = core load(b, 8) and core load(a, 16) = core load(b, 16)
+        5: core load(a, 8) = core load(b, 8) and items(core load(a, 16) + 16, core load(b, 16) + 16, core load(a, 8))
+        9: core load(a, 16) = core load(b, 16) and entries(a, b, 0)
+        17: core load(a, 8) = core load(b, 8) and fields(a, b, 0, core shr(core load(a, 0), 8))
+        else: 0
+      }
     }
   }
-  items(p, q, n): n = 0 then 1 else same(core load(p, 0), core load(q, 0)) then items(p + 8, q + 8, n - 1) else 0
+  items(p, q, n): when {
+    n = 0: 1
+    same(core load(p, 0), core load(q, 0)): items(p + 8, q + 8, n - 1)
+    else: 0
+  }
   entries(a, b, i): i = core load(a, 8) then 1 else {
     k: core load(maps entry(core load(a, 24), i), 0)
     x: maps find(a, k)

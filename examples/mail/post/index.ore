@@ -1,0 +1,18 @@
+Mail {
+  send(to String, text String) String
+}
+
+-- This one only writes the letter into a file. One that really sends would take its place here, and shop would stay as it is
+@share(mail)
+filemail {
+  @use(files)
+  send(to String, text String): {
+    files append("letters.txt", "$to: $text\n")
+    "written to $to"
+  }
+}
+
+@share(mail, test)
+fakemail {
+  send(to String, text String): "sent to $to: $text"
+}

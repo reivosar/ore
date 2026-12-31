@@ -1,0 +1,25 @@
+-- Lists: choose, change, sort, group, and add up.
+-- bin/ore examples/lists.ore
+
+Fruit {
+  name String
+  color String
+  price Number
+}
+
+-- a list of things of the type Fruit, one on each line
+fruits: [
+  Fruit(name: "apple", color: "red", price: 120),
+  Fruit(name: "banana", color: "yellow", price: 80),
+  Fruit(name: "cherry", color: "red", price: 300),
+  Fruit(name: "lemon", color: "yellow", price: 150)
+]
+
+fruits where price > 100 | sort price
+fruits each name
+fruits total price
+fruits largest price | name
+fruits any(f) { f price > 200 }
+fruits group color | each(g) { "$(g key): $(g items size)" }
+[3, 1, 2] sort | reverse
+1 to 5 | fold(sum: 0, n) { sum + n }

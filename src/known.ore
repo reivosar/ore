@@ -76,20 +76,24 @@ known {
   }
 
   -- the answer of a sign between two kinds, or "" when they do not go together
-  sign(a String, w String, b String): {
-    w = "=" or w = "!=" then "Bool"
-    else a = "?" or b = "?" then { w has "<" or w has ">" then "Bool" else "?" }
-    else w = "<" or w = ">" or w = "<=" or w = ">=" then { a = b and ["Number", "String", "Date", "Duration", "Money", "ID"] has a then "Bool" else "" }
-    else a = "Number" and b = "Number" then "Number"
-    else a = "String" and b = "String" and w = "+" then "String"
-    else a = "Date" and b = "Duration" and (w = "+" or w = "-") then "Date"
-    else a = "Duration" and b = "Date" and w = "+" then "Date"
-    else a = "Date" and b = "Date" and w = "-" then "Duration"
-    else a = "Duration" and b = "Duration" then { w when { "/": "Number", "*": "", else: "Duration" } }
-    else a = "Duration" and b = "Number" and (w = "*" or w = "/") then "Duration"
-    else a = "Money" and b = "Money" and (w = "+" or w = "-") then "Money"
-    else a = "Money" and b = "Number" and w = "*" then "Money"
-    else a starts "[" and w = "+" and (b starts "[" or b starts "{") then { a = b or b = "[never]" then a else a = "[never]" and b starts "[" then b else "[?]" }
-    else ""
+  sign(a String, w String, b String): when {
+    w = "=" or w = "!=": "Bool"
+    a = "?" or b = "?": w has "<" or w has ">" then "Bool" else "?"
+    w = "<" or w = ">" or w = "<=" or w = ">=": a = b and ["Number", "String", "Date", "Duration", "Money", "ID"] has a then "Bool" else ""
+    a = "Number" and b = "Number": "Number"
+    a = "String" and b = "String" and w = "+": "String"
+    a = "Date" and b = "Duration" and (w = "+" or w = "-"): "Date"
+    a = "Duration" and b = "Date" and w = "+": "Date"
+    a = "Date" and b = "Date" and w = "-": "Duration"
+    a = "Duration" and b = "Duration": w when { "/": "Number", "*": "", else: "Duration" }
+    a = "Duration" and b = "Number" and (w = "*" or w = "/"): "Duration"
+    a = "Money" and b = "Money" and (w = "+" or w = "-"): "Money"
+    a = "Money" and b = "Number" and w = "*": "Money"
+    a starts "[" and w = "+" and (b starts "[" or b starts "{"): when {
+      a = b or b = "[never]": a
+      a = "[never]" and b starts "[": b
+      else: "[?]"
+    }
+    else: ""
   }
 }

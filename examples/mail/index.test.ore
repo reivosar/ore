@@ -1,0 +1,5 @@
+shop place Order(name: "apple", address: "taro@example.com")
+-> "sent to taro@example.com: Thank you for the apple"
+
+shop place Order(name: "", address: "taro@example.com")
+-> fail "name must not be empty"

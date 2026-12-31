@@ -11,7 +11,11 @@ checks {
     first: items fold(out: [], x) { x size > 0 and not (bad has (x _at 0 fields _at 0)) then out + x else out }
     wrong: first fold(out: bad, x) { out + x fields }
     crosses fold(out: first, c) {
-      c _at 0 any(n) { wrong has n } then out else core run(c _at 1) then out add {fields: c _at 0, message: core run(c _at 2)} else out
+      when {
+        c _at 0 any(n) { wrong has n }: out
+        core run(c _at 1): out add {fields: c _at 0, message: core run(c _at 2)}
+        else: out
+      }
     }
   }
   -- the first rule that x breaks. What was left out breaks none
@@ -37,7 +41,11 @@ checks {
       else: core failure("unexpected", rule _at 0 + " is not a rule")
     }
   }
-  unit(x Any, n Any): core type_of(x) = "String" then { n = 1 then "character" else "characters" } else core type_of(x) = "List" then { n = 1 then "item" else "items" } else ""
+  unit(x Any, n Any): when {
+    core type_of(x) = "String": n = 1 then "character" else "characters"
+    core type_of(x) = "List": n = 1 then "item" else "items"
+    else: ""
+  }
   -- nothing there, only spaces, or an empty list
   nothing(x Any): core type_of(x) when {
     "Done": true
@@ -152,7 +160,11 @@ checking {
         + unruled each(c) { l problem(c, c kids _at 0 text + " has no rule in @check { }") }
     }
   }
-  place(all List, x String, i Number): i = all size then 0 - 1 else all _at i = x then i else place(all, x, i + 1)
+  place(all List, x String, i Number): when {
+    i = all size: 0 - 1
+    all _at i = x: i
+    else: place(all, x, i + 1)
+  }
   -- the names that are written in a tree
   speaks(n Node, names List): names where(x) { written_in(n, x) }
   written_in(n Node, x String): n kind = "word" and n text = x or n kids any(k) { written_in(k, x) }
@@ -222,14 +234,21 @@ checking {
   -- without a type, the name says it, and then the value after the :
   setting_kind(l Lowerer, a Node): {
     v: a kind = "operation" then a kids _at 1 kind else ""
-    said: v when { "num": "Number", "str", "woven": "String", "dur": "Duration", "date": "Date", "word": ["true", "false"] has a kids _at 1 text then "Bool" else "", else: "" }
+    said: v when {
+      "num": "Number"
+      "str", "woven": "String"
+      "dur": "Duration"
+      "date": "Date"
+      "word": ["true", "false"] has a kids _at 1 text then "Bool" else ""
+      else: ""
+    }
     named: projects kind_of(l, a, typed_by(a))
     typed_by(a) = done and named wrong size > 0 and said != "" then { {kind: said, wrong: []} } else named
   }
-  type_node(k String, line Number): {
-    maybe is(k) then projects node("maybe", (maybe inner(k) split "/") last, [], line)
-    else k starts "[" then projects node("listof", (k _cut(1, k _size - 1) split "/") last, [], line)
-    else projects node("typed", k = "?" then "Any" else (k split "/") last, [], line)
+  type_node(k String, line Number): when {
+    maybe is(k): projects node("maybe", (maybe inner(k) split "/") last, [], line)
+    k starts "[": projects node("listof", (k _cut(1, k _size - 1) split "/") last, [], line)
+    else: projects node("typed", k = "?" then "Any" else (k split "/") last, [], line)
   }
 
   -- messages { } belongs to the whole app

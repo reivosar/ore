@@ -1,0 +1,10 @@
+@check {
+  name: not empty
+  address: email
+}
+Order {
+  name String
+  address String
+
+  thanks: "Thank you for the $name"
+}

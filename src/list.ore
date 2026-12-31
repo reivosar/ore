@@ -64,13 +64,21 @@ lists {
   each(l List, i Number, end Number, do Block, out List): i = end then out else each(l, i + 1, end, do, core list_add(out, core run(do, l _at i)))
   -- i of them are done. When the rest will take long, or they are long texts, all the cores of the processor do it together. When something stood in
   -- the way there, such as a line that is shown, that one is done here, in its turn
-  watched(l List, i Number, do Block, out List, start Number, tries Number): i = core list_size(l) then out else tries < 3 and core many_worth(start, i, l) then {
-    more: core list_join(out, core many(l, do, i))
-    n: core list_size(more)
-    n = core list_size(l) then more else watched(l, n + 1, do, core list_add(more, core run(do, l _at n)), core ticks(), tries + 1)
-  } else {
-    end: i = 0 then 1 else i * 2 < core list_size(l) then i * 2 else core list_size(l)
-    watched(l, end, do, each(l, i, end, do, out), start, tries)
+  watched(l List, i Number, do Block, out List, start Number, tries Number): when {
+    i = core list_size(l): out
+    tries < 3 and core many_worth(start, i, l): {
+      more: core list_join(out, core many(l, do, i))
+      n: core list_size(more)
+      n = core list_size(l) then more else watched(l, n + 1, do, core list_add(more, core run(do, l _at n)), core ticks(), tries + 1)
+    }
+    else: {
+      end: when {
+        i = 0: 1
+        i * 2 < core list_size(l): i * 2
+        else: core list_size(l)
+      }
+      watched(l, end, do, each(l, i, end, do, out), start, tries)
+    }
   }
   keep(l List, i Number, test Block, out List): {
     i = l size then out else {
@@ -78,10 +86,22 @@ lists {
       keep(l, i + 1, test, core run(test, x) then out add x else out)
     }
   }
-  some(l List, i Number, test Block): i = l size then false else core run(test, l _at i) then true else some(l, i + 1, test)
-  every(l List, i Number, test Block): i = l size then true else core run(test, l _at i) then every(l, i + 1, test) else false
+  some(l List, i Number, test Block): when {
+    i = l size: false
+    core run(test, l _at i): true
+    else: some(l, i + 1, test)
+  }
+  every(l List, i Number, test Block): when {
+    i = l size: true
+    core run(test, l _at i): every(l, i + 1, test)
+    else: false
+  }
   append(a List, b List): core type_of(b) = "List" then core list_join(a, b) else run(b, 0, a, (out, x) { out add x })
-  place(l List, one Any, i Number): i = l size then 0 - 1 else l _at i = one then i else place(l, one, i + 1)
+  place(l List, one Any, i Number): when {
+    i = l size: 0 - 1
+    l _at i = one: i
+    else: place(l, one, i + 1)
+  }
   pieces(l List, n Number): numbers(0, core div(l size + n - 1, n), []) each(i) { core list_part(l, i * n, i * n + n) }
   texts(l List): l each(x) { shower text_of(x) }
   slice(l List, i Number, end Number, out List): i >= end then out else slice(l, i + 1, end, out add (l _at i))
@@ -89,14 +109,18 @@ lists {
   back(l List, i Number, out List): i < 0 then out else back(l, i - 1, out add (l _at i))
   -- the total of what by answers, without keeping all of it. It goes to the other cores as in watched
   adding(l List, i Number, end Number, by Block, sum Number): i = end then sum else adding(l, i + 1, end, by, sum + core run(by, l _at i))
-  added(l List, i Number, sum Number, by Block, start Number, tries Number): i = core list_size(l) then sum else tries < 3 and core many_worth(start, i, l) then {
-    more: core many(l, by, i)
-    s: run(more, 0, sum, (sum, x) { sum + x })
-    n: i + core list_size(more)
-    n = core list_size(l) then s else added(l, n + 1, s + core run(by, l _at n), by, core ticks(), tries + 1)
-  } else {
-    end: i * 2 < core list_size(l) then i * 2 else core list_size(l)
-    added(l, end, adding(l, i, end, by, sum), by, start, tries)
+  added(l List, i Number, sum Number, by Block, start Number, tries Number): when {
+    i = core list_size(l): sum
+    tries < 3 and core many_worth(start, i, l): {
+      more: core many(l, by, i)
+      s: run(more, 0, sum, (sum, x) { sum + x })
+      n: i + core list_size(more)
+      n = core list_size(l) then s else added(l, n + 1, s + core run(by, l _at n), by, core ticks(), tries + 1)
+    }
+    else: {
+      end: i * 2 < core list_size(l) then i * 2 else core list_size(l)
+      added(l, end, adding(l, i, end, by, sum), by, start, tries)
+    }
   }
   sum(l List): l size = 0 then 0 else run(l, 1, l _at 0, (sum, x) { sum + x })
   extreme(l List, by Block, sign Number): {
@@ -146,10 +170,13 @@ lists {
       merge(keys, halves(keys, from, middle), halves(keys, middle, to), 0, 0, [])
     }
   }
-  merge(keys List, a List, b List, i Number, j Number, out List): {
-    i = a size then slice(b, j, b size, out) else j = b size then slice(a, i, a size, out) else (keys _at (b _at j) < keys _at (a _at i)) then {
+  merge(keys List, a List, b List, i Number, j Number, out List): when {
+    i = a size: slice(b, j, b size, out)
+    j = b size: slice(a, i, a size, out)
+    (keys _at (b _at j) < keys _at (a _at i)): {
       merge(keys, a, b, i, j + 1, out add (b _at j))
-    } else {
+    }
+    else: {
       merge(keys, a, b, i + 1, j, out add (a _at i))
     }
   }
@@ -192,9 +219,11 @@ records {
   }
   saved(one Any, what String): {
     m: notes(one)
-    m = done then core failure("unexpected", "this " + shower plain_name(core type_of(one)) + " has not been saved, so it has no " + what)
-    else core map_has(m, what) then core map_get(m, what)
-    else core failure("unexpected", "its table has no " + what)
+    when {
+      m = done: core failure("unexpected", "this " + shower plain_name(core type_of(one)) + " has not been saved, so it has no " + what)
+      core map_has(m, what): core map_get(m, what)
+      else: core failure("unexpected", "its table has no " + what)
+    }
   }
   with(one Record, changes Map): {
     names: core attributes(core type_of(one)) each(a) { a _at 0 }

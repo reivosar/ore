@@ -22,13 +22,15 @@ projects {
     core file_list(here) where(i) { not (i _at 0 starts ".") } | fold(out: no_files, i) {
       name: i _at 0
       path: here = "." then name else here + "/" + name
-      i _at 3 then {
-        inner: walk(root, (folder = "" then "" else folder + "/") + name)
-        {ore: out ore + inner ore, sql: out sql + inner sql}
+      when {
+        i _at 3: {
+          inner: walk(root, (folder = "" then "" else folder + "/") + name)
+          {ore: out ore + inner ore, sql: out sql + inner sql}
+        }
+        name ends ".ore": {ore: out ore add {path: path, folder: folder, name: name}, sql: out sql}
+        name ends ".sql": {ore: out ore, sql: out sql add {path: path, folder: folder, name: name _cut(0, name _size - 4)}}
+        else: out
       }
-      else name ends ".ore" then { {ore: out ore add {path: path, folder: folder, name: name}, sql: out sql} }
-      else name ends ".sql" then { {ore: out ore, sql: out sql add {path: path, folder: folder, name: name _cut(0, name _size - 4)}} }
-      else out
     }
   }
 
@@ -61,7 +63,11 @@ projects {
     queries: files sql each(q) { query(q, words words) }
     early: words wrong + read fold(out: [], r) { out + r wrong } + queries fold(out: [], q) { out + q wrong }
     -- a word that is read in two ways makes other lines look wrong too, so it is told alone
-    words wrong size > 0 then failed(words wrong) else early size > 0 then failed(early) else joined(read, queries, words words, testing, entrance)
+    when {
+      words wrong size > 0: failed(words wrong)
+      early size > 0: failed(early)
+      else: joined(read, queries, words words, testing, entrance)
+    }
   }
   private(t List, file String): t where(x) { x kind = "word" and x text starts "_" } each(x) { mistake(file, x line, x text + ": names that begin with _ belong to ore") }
   empty_world: World(types: {}, names: {}, kinds: {}, queries: {}, rules: {}, lib: false)
@@ -79,13 +85,15 @@ projects {
   }
   one_word(s Map, w String, shape Shape, file String, line Number): {
     clash: (old) { {words: s words, wrong: s wrong add {file: file, line: line, text: w + " takes " + values_text(old) + " elsewhere, and a word takes the same everywhere. Choose another name"}} }
-    known signs has w then s
-    else core map_has(s words, w) then {
-      old: core map_get(s words, w)
-      old takes = shape takes or shape takes = 0 and old optional then s else core run(clash, old takes)
+    when {
+      known signs has w: s
+      core map_has(s words, w): {
+        old: core map_get(s words, w)
+        old takes = shape takes or shape takes = 0 and old optional then s else core run(clash, old takes)
+      }
+      shape takes > 0 and built_in(w): core run(clash, 0)
+      else: {words: core map_put(s words, w, shape), wrong: s wrong}
     }
-    else shape takes > 0 and built_in(w) then core run(clash, 0)
-    else { {words: core map_put(s words, w, shape), wrong: s wrong} }
   }
   values_text(n Number): n when { 0: "no value", 1: "one value", else: n text + " values" }
   built_in(w String): core map_keys(known kinds) any(k) { core map_has(core map_get(known kinds, k), w) }
@@ -157,9 +165,11 @@ projects {
       n: x node
       n text = "" or n kind != "typedef" and n kind != "object" and n kind != "named" then s else {
         key: id_of(x file folder, n text)
-        core map_has(s seen, key) then { {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is already a name in this folder")} }
-        else n kind != "typedef" and known objects has n text and not (n kind = "object" and n text = "settings") then { {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is a name of ore itself. Choose another")} }
-        else { {seen: core map_put(s seen, key, true), wrong: s wrong} }
+        when {
+          core map_has(s seen, key): {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is already a name in this folder")}
+          n kind != "typedef" and known objects has n text and not (n kind = "object" and n text = "settings"): {seen: s seen, wrong: s wrong add mistake(x file path, n line, n text + " is a name of ore itself. Choose another")}
+          else: {seen: core map_put(s seen, key, true), wrong: s wrong}
+        }
       }
     } wrong
   }
@@ -172,9 +182,11 @@ projects {
   }
   stray(others List, entrance String): others fold(out: [], x) {
     n: x node
-    n kind = "answer" then out add mistake(x file path, n line, "-> can be written only in a test, such as index.test.ore")
-    else x file folder != "" or x file name != entrance then out add mistake(x file path, n line, "a line that runs can be written only in the index.ore of the app")
-    else out
+    when {
+      n kind = "answer": out add mistake(x file path, n line, "-> can be written only in a test, such as index.test.ore")
+      x file folder != "" or x file name != entrance: out add mistake(x file path, n line, "a line that runs can be written only in the index.ore of the app")
+      else: out
+    }
   }
   stray_shares(things List, entrance String): things fold(out: [], x) {
     mark(x marks, "share") size > 0 and x file name != "index.ore" and x file name != entrance then out add mistake(x file path, x node line, "@share can be written only in index.ore") else out
@@ -195,9 +207,11 @@ projects {
       own: known objects has s name or s name = "network"
       there: things any(x) { x node kind = "typedef" and x node text = face and x file folder = s folder and is_interface(x node) }
       same: objects any(o) { o name = s name and o test = s test and o id != s id and o folder = s folder }
-      same then { {list: r list, wrong: r wrong add mistake(s file, s line, "two objects are shared as " + s name)} }
-      else not own and not there then { {list: r list, wrong: r wrong add mistake(s file, s line, "@share(" + s name + ") needs the interface " + face)} }
-      else { {list: r list add core map_put(s, "kind", own then s name else id_of(s folder, face)), wrong: r wrong} }
+      when {
+        same: {list: r list, wrong: r wrong add mistake(s file, s line, "two objects are shared as " + s name)}
+        not own and not there: {list: r list, wrong: r wrong add mistake(s file, s line, "@share(" + s name + ") needs the interface " + face)}
+        else: {list: r list add core map_put(s, "kind", own then s name else id_of(s folder, face)), wrong: r wrong}
+      }
     }
     -- in a test, the stand-in comes first
     chosen: checked list where(s) { s test = testing or not (s test) and not (checked list any(o) { o test and o name = s name }) } where(s) { testing or not (s test) }
@@ -219,7 +233,11 @@ projects {
     kinds: attrs each(a) { kind_of(l, a node, a node kids size > 1 then a node kids _at 1 else done) }
     logged: mark(x marks, "log")
     guarded: written each(o) { checking guarded(l, o) }
-    itself: outside != done then outside else object or is_interface(n) then checking no_rules else checking of_type(l, n, attrs, kinds each(k) { k kind }, checking written(x marks))
+    itself: when {
+      outside != done: outside
+      object or is_interface(n): checking no_rules
+      else: checking of_type(l, n, attrs, kinds each(k) { k kind }, checking written(x marks))
+    }
     hidden: guarded fold(out: [], g) { out + g hidden } + itself ops
     ops: guarded each(g) { g op }
     sigs: ops each(o) { sig(l, o node, logged + mark(o marks, "log")) } + (hidden each(h) { {sig: sig(l, h, []) sig, wrong: []} })
@@ -244,16 +262,21 @@ projects {
   }
   kind_of(l Lowerer, n Node, typed Any): {
     known_here: checking rule_kinds(l)
-    typed = done and core map_has(known_here, n text) then { {kind: core map_get(known_here, n text), wrong: []} }
-    else typed != done then {
-      k: l written(typed)
-      k = "" then { {kind: "?", wrong: [l problem(n, typed text + " is not known here")]} } else { {kind: k, wrong: []} }
-    } else {
-      guess: conventions kind(core map_get(l world kinds, l folder), n text)
-      own: n text = "created" or n text = "updated" then "Date" else conventions built_in(n text)
-      guess != "" then { {kind: guess, wrong: []} }
-      else own != "" then { {kind: own, wrong: []} }
-      else { {kind: "?", wrong: [l problem(n, "what " + n text + " is cannot be told from its name. Write its type, as in " + n text + " Number")]} }
+    when {
+      typed = done and core map_has(known_here, n text): {kind: core map_get(known_here, n text), wrong: []}
+      typed != done: {
+        k: l written(typed)
+        k = "" then { {kind: "?", wrong: [l problem(n, typed text + " is not known here")]} } else { {kind: k, wrong: []} }
+      }
+      else: {
+        guess: conventions kind(core map_get(l world kinds, l folder), n text)
+        own: n text = "created" or n text = "updated" then "Date" else conventions built_in(n text)
+        when {
+          guess != "": {kind: guess, wrong: []}
+          own != "": {kind: own, wrong: []}
+          else: {kind: "?", wrong: [l problem(n, "what " + n text + " is cannot be told from its name. Write its type, as in " + n text + " Number")]}
+        }
+      }
     }
   }
   sig(l Lowerer, n Node, marks List): {
@@ -274,12 +297,14 @@ projects {
         name: one text
         folder: one kids size > 0 then one kids _at 0 text else ""
         found: shared list where(o) { o name = name and (folder = "" or (o folder split "/") last = folder) }
-        found size > 1 then { {uses: r uses, wrong: r wrong add mistake(x file path, u line, "two folders share " + name + ". Write which one, as in @use(folder " + name + ")")} }
-        else found size = 1 then { {uses: core map_put(r uses, name, target(found _at 0)), wrong: r wrong} }
-        -- the settings { } of the same folder
-        else name = "settings" and (shared settings has x file folder) then { {uses: core map_put(r uses, name, {how: "global", id: id_of(x file folder, name), kind: id_of(x file folder, name), does: 0}), wrong: r wrong} }
-        else known objects has name or name = "network" then { {uses: core map_put(r uses, name, {how: name = "db" then "db" else "global", id: name, kind: name, does: 0}), wrong: r wrong} }
-        else { {uses: r uses, wrong: r wrong add mistake(x file path, u line, name + " is not in the container. Nothing is shared as " + name)} }
+        when {
+          found size > 1: {uses: r uses, wrong: r wrong add mistake(x file path, u line, "two folders share " + name + ". Write which one, as in @use(folder " + name + ")")}
+          found size = 1: {uses: core map_put(r uses, name, target(found _at 0)), wrong: r wrong}
+          -- the settings { } of the same folder
+          name = "settings" and (shared settings has x file folder): {uses: core map_put(r uses, name, {how: "global", id: id_of(x file folder, name), kind: id_of(x file folder, name), does: 0}), wrong: r wrong}
+          known objects has name or name = "network": {uses: core map_put(r uses, name, {how: name = "db" then "db" else "global", id: name, kind: name, does: 0}), wrong: r wrong}
+          else: {uses: r uses, wrong: r wrong add mistake(x file path, u line, name + " is not in the container. Nothing is shared as " + name)}
+        }
       }
     }
   }
@@ -292,7 +317,11 @@ projects {
         s: core map_get(old ops, w)
         s promise then core map_put(o, w, s with {does: promised(world, w)}) else {
           p: body(world, old, s)
-          core map_put(o, w, s with {kind: s node kids size > 2 then s kind else turn > 12 then "?" else p kind, does: p does})
+          core map_put(o, w, s with {kind: when {
+            s node kids size > 2: s kind
+            turn > 12: "?"
+            else: p kind
+          }, does: p does})
         }
       }})
     }
@@ -430,9 +459,11 @@ projects {
       theirs: (q making then [] else tables) | where(t) { t folder != q folder and mentions(q sql, t name) and not (tables any(o) { o name = t name and o folder = q folder }) }
       theirs fold(o: out, t) {
         open: shared tables any(s) { s name = t name and s folder = t folder }
-        open and not (q changes) then o
-        else open then o add mistake(q path, 1, "the table " + t name + " belongs to the folder " + place(t folder) + ", and only that folder can change it")
-        else o add mistake(q path, 1, "the table " + t name + " belongs to the folder " + place(t folder) + ". To let others read it, write @share(" + t name + ") there")
+        when {
+          open and not (q changes): o
+          open: o add mistake(q path, 1, "the table " + t name + " belongs to the folder " + place(t folder) + ", and only that folder can change it")
+          else: o add mistake(q path, 1, "the table " + t name + " belongs to the folder " + place(t folder) + ". To let others read it, write @share(" + t name + ") there")
+        }
       }
     }
   }
@@ -451,16 +482,19 @@ projects {
   -- a .sql file, read before anything runs
   query(f Map, words Map): {
     sql: core file_read(f path)
-    first: sqls first_word(sql)
+    -- a file that cannot be read is told by tree
+    first: { sqls first_word(sql) } | else(e) { "select" }
     making: first = "create"
     changes: first = "with" then sqls changing(sql) else first != "select"
     empty: node("list", "", [], 1)
     r: making then { {value: empty, wrong: []} } else tried(() { sqls tree(sql, f path, words) }, empty)
     names: sqls names(r value)
     leaves_out: changes and not making and conditional(r value)
+    second: making or r wrong size > 0 then 0 else sqls second(sql)
     {
       path: f path, folder: f folder, name: f name, sql: sql, making: making, changes: changes, tree: r value, needs: names needs, may: names may,
       wrong: r wrong + (leaves_out then [mistake(f path, 1, "a condition can be left out only in select, so that a forgotten value never changes more than was meant")] else [])
+        + (second > 0 then [mistake(f path, second, "a .sql file holds one statement, and this is another. Give it a file of its own, and ask both in db transaction { }")] else [])
     }
   }
   conditional(n Node): n kind = "then" or n kids any(k) { conditional(k) }
@@ -483,11 +517,13 @@ projects {
       n: g _at i
       more: i + 1 < g size then g _at (i + 1) kind = "answer" else false
       place: node("str", (file split "/") last + " line " + n line text, [], n line)
-      n kind = "named" and not more then tested(g, i + 1, file, out add n)
-      else n kind = "named" then tested(g, i + 2, file, (out add n) add check(node("word", n text, [], n line), g _at (i + 1), place, n line))
-      else more then tested(g, i + 2, file, out add check(n, g _at (i + 1), place, n line))
-      else n kind = "answer" then core failure("input", file + " line " + n line text + ": there is no line before this ->")
-      else tested(g, i + 1, file, out add node("inner", "tests.just", [quiet_block(n), place], n line))
+      when {
+        n kind = "named" and not more: tested(g, i + 1, file, out add n)
+        n kind = "named": tested(g, i + 2, file, (out add n) add check(node("word", n text, [], n line), g _at (i + 1), place, n line))
+        more: tested(g, i + 2, file, out add check(n, g _at (i + 1), place, n line))
+        n kind = "answer": core failure("input", file + " line " + n line text + ": there is no line before this ->")
+        else: tested(g, i + 1, file, out add node("inner", "tests.just", [quiet_block(n), place], n line))
+      }
     }
   }
   check(n Node, answer Node, place Node, line Number): node("inner", "tests.check", [quiet_block(n), quiet_block(answer kids _at 0), place], line)

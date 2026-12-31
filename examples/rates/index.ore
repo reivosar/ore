@@ -1,0 +1,44 @@
+-- Asking another service, with a key that is never written in the code.
+-- Copy .env.example to .env, write your own key and address there, and run bin/ore examples/rates
+-- The tests need neither: cd examples/rates, then ../../bin/ore test
+
+settings {
+  rates_key Secret
+  rates_url String: "https://example.com/rates"
+}
+
+-- the shape of the answer. What comes back in another shape is stopped here
+Rate {
+  currency String
+  yen Number
+}
+
+rates {
+  @use(network, settings)
+  of(currency String): {
+    rate Rate: "$(settings rates_url)/$currency" with {x_api_key: settings rates_key} | fetch
+    rate yen
+  }
+  in_yen(amount Number, currency String): amount * (self of currency) | round
+}
+
+purse {
+  -- answers that only read are asked for at the same time. ore waits where they are used
+  yen_for(dollars Number, euros Number): {
+    d: rates in_yen(dollars, "USD")
+    e: rates in_yen(euros, "EUR")
+    d + e
+  }
+}
+
+-- stands in for the network, so no test reaches the outside
+@share(network, test)
+fakenet {
+  answer(request Map): request address ends "USD" then {
+    {currency: "USD", yen: 150.5}
+  } else {
+    {currency: "EUR", yen: 170}
+  }
+}
+
+purse yen_for(10, 20) | else(reason) { "no rates today: $reason" }

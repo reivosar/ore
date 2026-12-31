@@ -66,12 +66,12 @@ json {
         j: skip(s, i + 1)
         peek(s, j) = 93 then { {found: [], to_place: j + 1} } else elements(s, j, [])
       }
-      else: {
-        c = 45 or numbers digit(c) then number(s, i, i + 1)
-        else named(s, i, "true") then { {found: true, to_place: i + 4} }
-        else named(s, i, "false") then { {found: false, to_place: i + 5} }
-        else named(s, i, "null") then { {found: done, to_place: i + 4} }
-        else wrong(s, i)
+      else: when {
+        c = 45 or numbers digit(c): number(s, i, i + 1)
+        named(s, i, "true"): {found: true, to_place: i + 4}
+        named(s, i, "false"): {found: false, to_place: i + 5}
+        named(s, i, "null"): {found: done, to_place: i + 4}
+        else: wrong(s, i)
       }
     }
   }
@@ -84,47 +84,65 @@ json {
         v: value(s, skip(s, colon + 1))
         all: out put(k found, v found)
         next: skip(s, v to_place)
-        peek(s, next) = 44 then members(s, skip(s, next + 1), all) else peek(s, next) = 125 then { {found: all, to_place: next + 1} } else wrong(s, next)
+        when {
+          peek(s, next) = 44: members(s, skip(s, next + 1), all)
+          peek(s, next) = 125: {found: all, to_place: next + 1}
+          else: wrong(s, next)
+        }
       }
     }
   }
   elements(s String, i Number, out List): {
     v: value(s, i)
     next: skip(s, v to_place)
-    peek(s, next) = 44 then elements(s, skip(s, next + 1), out add v found) else peek(s, next) = 93 then { {found: out add v found, to_place: next + 1} } else wrong(s, next)
+    when {
+      peek(s, next) = 44: elements(s, skip(s, next + 1), out add v found)
+      peek(s, next) = 93: {found: out add v found, to_place: next + 1}
+      else: wrong(s, next)
+    }
   }
   text(s String, from Number, i Number, out List): {
     c: peek(s, i)
-    c = 34 then { {found: core text_join(out add s _cut(from, i)), to_place: i + 1} }
-    else c < 32 then wrong(s, i)
-    else c = 92 then {
-      e: peek(s, i + 1)
-      start: out add s _cut(from, i)
-      e = 117 then {
-        a: hex4(s, i + 2)
-        pair: a >= 55296 and a < 56320 and named(s, i + 6, "\\u")
-        b: pair then hex4(s, i + 8) else 0
-        pair and b >= 56320 and b < 57344 then text(s, i + 12, i + 12, start add encoded(65536 + (a - 55296) * 1024 + b - 56320)) else a >= 55296 and a < 57344 then wrong(s, i) else text(s, i + 6, i + 6, start add encoded(a))
-      } else {
-        sign: e when {
-          110: "\n"
-          116: "\t"
-          114: "\r"
-          98: core text_of([8])
-          102: core text_of([12])
-          34, 92, 47: core text_of([e])
-          else: wrong(s, i)
+    c when {
+      34: {found: core text_join(out add s _cut(from, i)), to_place: i + 1}
+      < 32: wrong(s, i)
+      92: {
+        e: peek(s, i + 1)
+        start: out add s _cut(from, i)
+        e = 117 then {
+          a: hex4(s, i + 2)
+          pair: a >= 55296 and a < 56320 and named(s, i + 6, "\\u")
+          b: pair then hex4(s, i + 8) else 0
+          when {
+            pair and b >= 56320 and b < 57344: text(s, i + 12, i + 12, start add encoded(65536 + (a - 55296) * 1024 + b - 56320))
+            a >= 55296 and a < 57344: wrong(s, i)
+            else: text(s, i + 6, i + 6, start add encoded(a))
+          }
+        } else {
+          sign: e when {
+            110: "\n"
+            116: "\t"
+            114: "\r"
+            98: core text_of([8])
+            102: core text_of([12])
+            34, 92, 47: core text_of([e])
+            else: wrong(s, i)
+          }
+          text(s, i + 2, i + 2, start add sign)
         }
-        text(s, i + 2, i + 2, start add sign)
       }
+      else: text(s, from, i + 1, out)
     }
-    else text(s, from, i + 1, out)
   }
   hex4(s String, i Number): {
     i + 4 > s _size then wrong(s, i) else {
       lists numbers(i, i + 4, []) fold(n: 0, j) {
         c: s _byte j
-        numbers digit(c) or c >= 97 and c <= 102 then n * 16 + ids value(c) else c >= 65 and c <= 70 then n * 16 + c - 55 else wrong(s, j)
+        when {
+          numbers digit(c) or c >= 97 and c <= 102: n * 16 + ids value(c)
+          c >= 65 and c <= 70: n * 16 + c - 55
+          else: wrong(s, j)
+        }
       }
     }
   }

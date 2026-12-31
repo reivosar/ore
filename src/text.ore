@@ -81,16 +81,19 @@ texts {
   swapped(s String, from String, to String): {
     a: from characters
     b: to characters
-    a size != b size then core failure("unexpected", "swap needs two texts that are equally long, not " + a size text + " and " + b size text)
-    else from _size = a size and to _size = b size then {
-      from_bytes: bytes(from)
-      core text_swap(s, table((c) {
-        i: lists place(from_bytes, c, 0)
-        i < 0 then c else to _byte i
-      }))
-    } else {
-      m: (lists numbers(0, a size, [])) fold(m: {}, i) { core map_put(m, a _at i, b _at i) }
-      core text_join(s characters each(c) { core map_has(m, c) then core map_get(m, c) else c })
+    when {
+      a size != b size: core failure("unexpected", "swap needs two texts that are equally long, not " + a size text + " and " + b size text)
+      from _size = a size and to _size = b size: {
+        from_bytes: bytes(from)
+        core text_swap(s, table((c) {
+          i: lists place(from_bytes, c, 0)
+          i < 0 then c else to _byte i
+        }))
+      }
+      else: {
+        m: (lists numbers(0, a size, [])) fold(m: {}, i) { core map_put(m, a _at i, b _at i) }
+        core text_join(s characters each(c) { core map_has(m, c) then core map_get(m, c) else c })
+      }
     }
   }
   words_of(s String): core text_cuts(s, core pattern_spans(s, patterns read("[^ \\t\\r\\n]+") _source, 1000000000), true)
@@ -114,7 +117,12 @@ texts {
   code(s String): {
     a: s _byte 0
     more: (n) { s _byte n - 128 }
-    a when { < 128: a, < 224: (a - 192) * 64 + core run(more, 1), < 240: (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2), else: (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3) }
+    a when {
+      < 128: a
+      < 224: (a - 192) * 64 + core run(more, 1)
+      < 240: (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2)
+      else: (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3)
+    }
   }
   from_json(s String): json read(s)
   from_csv(s String): csv read(s)
@@ -129,12 +137,19 @@ texts {
     parts last = "" then lists part(parts, 0, parts size - 1) else parts
   }
   blank(c Number): c = 32 or c = 9 or c = 10 or c = 13
-  trim(s String, a Number, b Number): a < b and blank(s _byte a) then trim(s, a + 1, b) else a < b and blank(s _byte (b - 1)) then trim(s, a, b - 1) else s _cut(a, b)
+  trim(s String, a Number, b Number): when {
+    a < b and blank(s _byte a): trim(s, a + 1, b)
+    a < b and blank(s _byte (b - 1)): trim(s, a, b - 1)
+    else: s _cut(a, b)
+  }
   right(s String, end Number): end > 0 and blank(s _byte (end - 1)) then right(s, end - 1) else s _cut(0, end)
   bytes(s String): lists numbers(0, s _size, []) each(i) { s _byte i }
   -- the byte where character n starts, counted from byte i
-  place(s String, i Number, n Number): {
-    i >= s _size then s _size else continues(s _byte i) then place(s, i + 1, n) else n <= 0 then i else place(s, i + 1, n - 1)
+  place(s String, i Number, n Number): when {
+    i >= s _size: s _size
+    continues(s _byte i): place(s, i + 1, n)
+    n <= 0: i
+    else: place(s, i + 1, n - 1)
   }
   cut(s String, from Number, to Number): to <= from then "" else s _cut(core text_place(s, from < 0 then 0 else from), core text_place(s, to))
   -- the character with this number in Unicode
@@ -210,13 +225,15 @@ numbers {
     scale: whole_power(10, places)
     n < 0 then 0 - round(0 - n, places) else floor(n * scale + 1 / 2) / scale
   }
-  power(n Number, times Number): {
-    core is_near(n) or not core is_whole_number(times) then { n < 0 and not core is_whole_number(times) then core failure("unexpected", "a number below 0 has no such power") else core number_function(7, n, times) }
-    else times < 0 then 1 / whole_power(n, 0 - times)
-    else whole_power(n, times)
+  power(n Number, times Number): when {
+    core is_near(n) or not core is_whole_number(times): n < 0 and not core is_whole_number(times) then core failure("unexpected", "a number below 0 has no such power") else core number_function(7, n, times)
+    times < 0: 1 / whole_power(n, 0 - times)
+    else: whole_power(n, times)
   }
-  whole_power(n Number, times Number): {
-    times = 0 then 1 else times = 1 then n else {
+  whole_power(n Number, times Number): times when {
+    0: 1
+    1: n
+    else: {
       half: whole_power(n, core number_floor(times / 2))
       times remainder 2 = 0 then half * half else half * half * n
     }
@@ -225,19 +242,27 @@ numbers {
   root(n Number): {
     n < 0 then core failure("unexpected", "a number below 0 has no root") else {
       r: core number_function(0, n)
-      core is_near(n) then r else core is_whole_number(n) then {
-        w: core number_floor(r + 1 / 2)
-        w * w = n then w else r
-      } else {
-        p: core number_parts(n)
-        a: root(p _at 0)
-        b: root(p _at 1)
-        core is_near(a) or core is_near(b) then r else a / b
+      when {
+        core is_near(n): r
+        core is_whole_number(n): {
+          w: core number_floor(r + 1 / 2)
+          w * w = n then w else r
+        }
+        else: {
+          p: core number_parts(n)
+          a: root(p _at 0)
+          b: root(p _at 1)
+          core is_near(a) or core is_near(b) then r else a / b
+        }
       }
     }
   }
   logarithm(n Number, base Number): {
-    n <= 0 then core failure("unexpected", "only a number above 0 has a logarithm") else base when { done: core number_function(6, n), 10: core number_function(8, n), else: core number_function(6, n) / core number_function(6, base) }
+    n <= 0 then core failure("unexpected", "only a number above 0 has a logarithm") else base when {
+      done: core number_function(6, n)
+      10: core number_function(8, n)
+      else: core number_function(6, n) / core number_function(6, base)
+    }
   }
   digits(n Number, places Number): {
     core is_near(n) then core number_digits(n, places) else {

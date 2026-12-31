@@ -298,6 +298,7 @@ None of the ideas here are new. The line at a prompt comes from the shell, and m
 
 ## Read more
 
+- [Sixteen examples, from the first line to small apps](examples/README.md)
 - [Every rule, in words](docs/spec.md)
 - [Ten standard programs, and how long they take in ore and Python](comparison/speed/README.md)
 - [Eight small tasks in ore, Python, Go, Rust, Elixir, and Java](comparison/languages/README.md), including where the others are better

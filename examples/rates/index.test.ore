@@ -1,0 +1,5 @@
+rates in_yen(10, "USD")
+-> 1505
+
+purse yen_for(10, 20)
+-> 4905

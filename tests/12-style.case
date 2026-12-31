@@ -8,7 +8,7 @@ api   open shop
 
 myThing {
         b(myValue Number,other Number):    myValue+1*2-other
- c(x Number): x = 1 then "a" else x = 2 then "b" else x = 3 or x = 4 then "c" else "d" -- short
+ c(x Number, sold Bool): when { sold: "a", x = 3 or x>4 : {"c"}, x > 2 and not sold and x < 1000 and x remainder 2 = 0: "even", else: "d" } -- short
   d(items [Number], limit Number): items where(i) { i > limit } | each(i) { i * 2 + limit } | where(i) { i > 10 } | total
   told(status String): status when { "paid": "on its way to you", "new", "open": "waiting for the money to come", else: "ask the shop about it" }
 
@@ -42,7 +42,13 @@ api open shop
 
 myThing {
   b(myValue Number, other Number): myValue + 1 * 2 - other
-  c(x Number): x = 1 then "a" else x = 2 then "b" else x = 3 or x = 4 then "c" else "d"  -- short
+  -- short
+  c(x Number, sold Bool): when {
+    sold: "a"
+    x = 3 or x > 4: { "c" }
+    x > 2 and not sold and x < 1000 and x remainder 2 = 0: "even"
+    else: "d"
+  }
   d(items [Number], limit Number): items where(i) { i > limit }
     | each(i) { i * 2 + limit }
     | where(i) { i > 10 }
@@ -258,6 +264,8 @@ note: index.ore line 5: write place_order, not placeOrder
 note: index.ore line 5: write order_text, not orderText
 note: index.ore line 6: write shop_thing, not shopThing
 note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0: "free", sold: "gone", else: "for sale" }
 note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
 note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
 note: index.ore line 75: write my_name, not myName
@@ -272,12 +280,14 @@ note: index.ore line 5: write place_order, not placeOrder
 note: index.ore line 5: write order_text, not orderText
 note: index.ore line 6: write shop_thing, not shopThing
 note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0: "free", sold: "gone", else: "for sale" }
 note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
 note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
 note: index.ore line 75: write my_name, not myName
 note: index.ore line 76: write one_thing, not oneThing
 note: index.ore line 77: write the_error, not theError
-1 passed, 0 failed, 11 notes
+1 passed, 0 failed, 13 notes
 (exit 1)
 --- ore . shopThing two 1
 note: index.ore line 1: write MyOrder, not My_Order
@@ -286,9 +296,50 @@ note: index.ore line 5: write place_order, not placeOrder
 note: index.ore line 5: write order_text, not orderText
 note: index.ore line 6: write shop_thing, not shopThing
 note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1: "one", else: "many" }
+note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0: "free", sold: "gone", else: "for sale" }
 note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
 note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
 note: index.ore line 75: write my_name, not myName
 note: index.ore line 76: write one_thing, not oneThing
 note: index.ore line 77: write the_error, not theError
 "b"
+
+=== notes at the beginning of a file have one empty line after them
+--- file index.ore
+-- what this is for
+-- and how to run it
+
+Order {
+  name String
+}
+-- a note of its own
+
+
+shop {
+  @use(db)
+  size: db orders size
+}
+--- ore tidy
+index.ore is laid out
+--- ore tidy
+everything is tidy
+--- file show.ore
+files find "index.ore" | read | lines | each(l) { l } | join "/"
+--- ore show.ore
+"-- what this is for/-- and how to run it//Order {/  name String/}//-- a note of its own//shop {/  @use(db)/  size: db orders size/}"
+
+=== a Map after a value in ( ) is not taken for steps
+--- file index.ore
+shop {
+  @use(db)
+  one(id Number): db stocks update (id + 1) { count: 1 }
+  two(all List): all each(x) {count: x} | where(x) {x has "count"}
+  three(a Map): (a) with {b: 1}
+}
+--- file show.ore
+files find "index.ore" | read | lines | each(l) { l } | join "/"
+--- ore tidy index.ore
+index.ore is laid out
+--- ore show.ore
+"shop {/  @use(db)/  one(id Number): db stocks update (id + 1) {count: 1}/  two(all List): all each(x) { count: x } | where(x) { x has \"count\" }/  three(a Map): (a) with {b: 1}/}"

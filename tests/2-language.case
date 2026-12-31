@@ -263,6 +263,74 @@ asked
 "two"
 "half"
 
+=== when asks a question on each line
+--- file index.ore
+shop {
+  tell(price Number, stock Number, sold Bool): when {
+    sold: "gone"
+    price = 0 or stock > 1000: "free"
+    not (price > 100) and stock > 10: {
+      half: price / 2
+      "on sale for $half"
+    }
+    price > 5000: stock > 0 then "ask us" else "not now"
+    -- what is under else is for everything else
+    else: "$price yen"
+  }
+  opens_at(day String, hour Number): when {
+    day = "sun": false
+    hour < 9: false
+    else: hour when { < 17: true, 17: day = "sat", else: false }
+  }
+  only(n): when { n > 1: "yes" }
+  first_true(n): when { n > 0: "first", n / 0 > 1: "never asked", else: "never" }
+}
+shop tell(10, 5, true)
+shop tell(0, 5, false)
+shop tell(90, 20, false)
+shop tell(9000, 1, false)
+shop tell(9000, 0, false)
+shop tell(200, 3, false)
+[shop opens_at("sun", 12), shop opens_at("mon", 8), shop opens_at("mon", 12), shop opens_at("sat", 17), shop opens_at("mon", 17)]
+[shop only 1, shop only 2]
+shop first_true 1
+when { 1 > 2: "a", 2 > 1: "bc" } | size
+[1, 5] each(n) { when { n > 3: "big", else: "small" } }
+found: when {
+  false: 1
+  else: { {name: "a", size: 2} }
+}
+found size
+--- ore .
+"gone"
+"free"
+"on sale for 45"
+"ask us"
+"not now"
+"200 yen"
+[false, false, true, true, false]
+[done, "yes"]
+"first"
+2
+["small", "big"]
+2
+
+=== mistakes in when that asks questions
+--- type
+when { }
+when { else: 1 }
+when { 1 > 0 1 }
+when { 1 > 0: 1, else: 2, 3 > 1: 4 }
+when { 1: 2 }
+when { b: 1 }
+--- ore
+a question and its answer are expected here, such as price > 100: "high"
+a question and its answer are expected here, such as price > 100: "high"
+: is expected here, not a number
+else is the last one, so } is expected here, not a number
+true or false is needed here, not a Number
+b is not known here
+
 === mistakes in when
 --- type
 k: "a"
@@ -281,7 +349,7 @@ a value and its answer are expected here, such as 1: "one"
 else is the last one, so } is expected here, not "b"
 : is expected here, not a number
 b is not known here
-a name is expected here, not "a"
+true or false is needed here, not a String
 
 === names that say their type, and the short form inside a list
 --- file index.ore
@@ -362,7 +430,7 @@ Point {
   x
 }
 t {
-  few(n): n > 5 then "many" else n > 0 then "few" else "none"
+  few(n): n when { > 5: "many", > 0: "few", else: "none" }
   half(n): n remainder 2 = 0 then n / 2 else n * 3 + 1
   only(n): n > 1 then "yes"
   long(n): n > 1

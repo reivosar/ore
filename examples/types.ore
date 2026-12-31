@@ -1,0 +1,28 @@
+-- Types of your own: what they hold, what they can be asked, and what may be left out.
+-- bin/ore examples/types.ore
+
+Order {
+  item String
+  price Number
+  amount Number
+  memo Optional[String]
+
+  cost: price * amount
+  shown: "$amount x $item" + (memo | else "")
+}
+
+order: Order(item: "apple", price: 120, amount: 3)
+order cost
+order shown
+
+-- nothing changes. with makes a new one, and the old one stays as it was
+bigger: order with {amount: 10, memo: " (gift)"}
+bigger cost
+bigger shown
+order amount
+
+-- the types that are there from the start
+bill: Money(amount: 1000, currency: "JPY")
+bill shares 3
+2026-12-31 + 1 day
+(2026-12-31 - 2026-12-01) days

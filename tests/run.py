@@ -7,15 +7,16 @@ A case is a small app, what is done with it, and the answer that is right:
 
   === the name of the case
   --- file index.ore        a file of the app
+  --- example todo          the app is examples/todo, or the one file examples/rank.ore
   --- type                  what is typed at the prompt
-  --- ore .                 run ore with these arguments; the lines below are what it should say
+  --- ore .                 run ore with these arguments; the lines below are what it should say. One with a space in it goes in ' '
   --- serve .               start it, and leave it running
   --- ask GET /big          a request; below is the status and what comes back
   --- mirrors               start two servers that answer with the request they got; MIRROR and OTHER say where
   --- wait 300              milliseconds
   --- said                  what the running app has said so far
 """
-import http.client, http.server, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import http.client, http.server, os, re, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -92,6 +93,13 @@ def run(ore, name, parts):
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 open(p, "w").write(body.rstrip("\n") + "\n")
                 continue
+            if word == "example":
+                p = os.path.join(HERE, "..", "examples", rest)
+                if os.path.isdir(p):
+                    shutil.copytree(p, app, dirs_exist_ok=True, ignore=shutil.ignore_patterns("data.db*", ".env", "letters.txt", "totals.csv"))
+                else:
+                    shutil.copy(p, app)
+                continue
             if word == "type":
                 typed = body.rstrip("\n") + "\n"
                 continue
@@ -113,7 +121,7 @@ def run(ore, name, parts):
                 continue
             if word == "ore":
                 try:
-                    r = subprocess.run([ore] + rest.split(), cwd=app, env=env, input=typed or "", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=20)
+                    r = subprocess.run([ore] + (shlex.split(rest) if "'" in rest else rest.split()), cwd=app, env=env, input=typed or "", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=20)
                     got = r.stdout + ("" if r.returncode == 0 else "\n(exit %d)" % r.returncode if not r.stdout.endswith("\n") else "(exit %d)" % r.returncode)
                 except subprocess.TimeoutExpired:
                     got = "(did not end)"

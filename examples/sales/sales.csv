@@ -1,0 +1,5 @@
+Shop,Item,Unit Price,Amount,Sold On
+tokyo,apple,120,3,2026-12-30
+osaka,"tea, green",800,1,2026-12-30
+tokyo,banana,80,5,2026-12-31
+osaka,apple,120,5,2026-12-31

@@ -115,9 +115,20 @@ stock > 0 then "in stock" else "sold out"
 - One value needs no `{ }`. More than one step goes in `{ }`, and so does a value with a `|` in it.
 - A `|` after the last value belongs to the whole: `big then a else b | size` is the size of the one that was chosen.
 - Without `else`, and when the question is not true, the answer is `done`.
-- Another question can follow `else`, about something else: `sold then "gone" else price = 0 then "free" else "for sale"`. Several questions about one thing are written with `when`.
+- Two questions or more are written with `when`.
 
-`when` compares one thing with several values, or with limits:
+`when` asks several questions, one on each line:
+
+```
+when {
+  sold: "gone"
+  price = 0: "free"
+  price < 100 and stock > 10: "on sale"
+  else: "$price yen"
+}
+```
+
+With one thing before it, `when` compares that thing with several values, or with limits:
 
 ```
 amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
@@ -135,7 +146,7 @@ status when {
 }
 ```
 
-- The first line that fits is the answer. The others do not run.
+- The first line that fits is the answer. The others are not asked and do not run.
 - A value alone means equal. `>` `>=` `<` `<=` `!=` go before the value.
 - Several values for one answer are separated by commas, as in `< 0, > 100: "out of range"`. More than one step goes in `{ }`.
 - What stands before `when` is asked once.
@@ -839,6 +850,8 @@ If `parts take 1` fails, what it changed is put back, and the order stays. Witho
 - Something slow, such as `fetch`, is better written before `db transaction`, because other changes wait until it ends.
 - What cannot be undone, such as mail, goes out after the end. When everything is put back, it does not go out.
 - So its answer cannot be used inside. Trying to use it that way is reported before running.
+- Only the database is put back. A file that was written inside stays as it was written.
+- When the disk is full, SQLite puts back the whole transaction by itself. Catching that failure with `else` does not go on with the rest: all of it fails.
 
 ### Reading while others change
 
@@ -881,10 +894,15 @@ db search {words: ["%red%", "%apple%"], match: "or"}
 
 - Everything ore adds is in `/* */`, and what is inside is ordinary ore. Notes for people go after `--`.
 - A sample may follow a value: `/* start */ '2026-01-01'`. ore ignores it. With samples written in, a database tool can run the file as it is (2-way SQL). Without them, only ore can.
+- A sample is one value as SQL writes it: a text, a number such as `-1.5` or `1e3`, `null`, `true`, `false`, or `current_date`. After `in` it is a list: `in /* shops */ ('tokyo', 'osaka')`.
+- What is in a comment can be worked out first: `name like /* "%$word%" */ '%tea%'`.
+- `area given` asks whether there is a value. What is `Optional` can be handed on as it is, and counts as not given when it is not there: `db sales {start: day, area: area}`. In an `insert` or an `update` it becomes an empty column.
+- `then` and `each` can stand inside each other. There is no `else` in SQL: write a second condition with `not area given then {`.
+- A file holds one statement. A second one, and the marks `?` and `:name` of other tools, are reported before running.
 - `match` can only be `"and"` or `"or"`. Values are always sent apart from the SQL text, so input can never become SQL.
 - An empty list stops with a message, instead of leaving broken SQL.
 - Conditions can be left out only in `select`, so a forgotten value can never widen an `update` or a `delete`.
-- Names of tables and columns are checked against the database before running.
+- Names of tables and columns are checked against the database before running. A table that is not there yet, but is written in `tables.sql`, is left for `db tables` to make.
 - The SQL behind any line can be shown before it is sent.
 - A table and a `.sql` file with the same name are reported before running.
 - Numbers stay exact in the database too. ore stores and totals them itself, because SQLite alone does not.
@@ -959,7 +977,7 @@ note: index.ore line 3: write my_value, not myValue
 ```
 
 - Names are written in small letters with `_`, as in `my_value`. Types begin with a capital letter and have no `_`, as in `MyType`.
-- One thing that is compared three times or more in a row of `then` and `else` is written with `when`.
+- `then` and `else` ask one question. Where another one follows `else`, `when { }` is written, with one question on each line.
 - An operation has up to 30 lines. A longer one is parted by giving a part of it a name.
 - The app runs all the same. `ore test` does not pass until the notes are gone.
 - What is typed at the prompt gets no notes.

@@ -306,7 +306,7 @@ Money does not take + with a Number
 vip: true
 vip then { 100 } else { 10 }
 stock: 3
-stock > 5 then { "many" } else stock > 0 then { "few" } else { "none" }
+stock when { > 5: "many", > 0: "few", else: "none" }
 stock > 5 then { "many" }
 3 then { 1 }
 --- ore

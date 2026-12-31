@@ -22,30 +22,32 @@ tidying {
   bits(l Lexer, i Number, space Bool, line List, out List): {
     i >= l src _size then { line size = 0 then out else out add line } else {
       c: l src _byte i
-      c = 10 then bits(l, i + 1, true, [], out add line)
-      else c = 32 or c = 9 or c = 13 then bits(l, i + 1, true, line, out)
-      else {
-        k: kind(l, i, c)
-        end: k when {
-          "note": l line_end(i)
-          "str": text_end(l, i + 1)
-          "num": l number(i, 1, false) to_place
-          "word": l word_end(i)
-          "op": i + 2 <= l src _size and ["->", "**", "!=", "<=", ">="] has (l src _cut(i, i + 2)) then i + 2 else i + 1
-          else: i + 1
+      c when {
+        10: bits(l, i + 1, true, [], out add line)
+        32, 9, 13: bits(l, i + 1, true, line, out)
+        else: {
+          k: kind(l, i, c)
+          end: k when {
+            "note": l line_end(i)
+            "str": text_end(l, i + 1)
+            "num": l number(i, 1, false) to_place
+            "word": l word_end(i)
+            "op": i + 2 <= l src _size and ["->", "**", "!=", "<=", ">="] has (l src _cut(i, i + 2)) then i + 2 else i + 1
+            else: i + 1
+          }
+          text: l src _cut(i, end)
+          bits(l, end, false, line add Bit(kind: k, text: k = "note" then text trim else text, space: space), out)
         }
-        text: l src _cut(i, end)
-        bits(l, end, false, line add Bit(kind: k, text: k = "note" then text trim else text, space: space), out)
       }
     }
   }
-  kind(l Lexer, i Number, c Number): {
-    c = 45 and l peek(i + 1) = 45 then "note"
-    else c = 34 then "str"
-    else numbers digit(c) then "num"
-    else l letter(c) then "word"
-    else "+-*/<>=!" has (l src _cut(i, i + 1)) then "op"
-    else l src _cut(i, i + 1)
+  kind(l Lexer, i Number, c Number): when {
+    c = 45 and l peek(i + 1) = 45: "note"
+    c = 34: "str"
+    numbers digit(c): "num"
+    l letter(c): "word"
+    "+-*/<>=!" has (l src _cut(i, i + 1)): "op"
+    else: l src _cut(i, i + 1)
   }
   text_end(l Lexer, i Number): l peek(i) when {
     34: i + 1
@@ -75,21 +77,25 @@ tidying {
     p: line _at (i - 1)
     b: line _at i
     inner: tight size > 0 and tight _at (tight size - 1) then "" else " "
-    b kind = "note" then "  "
-    else p kind = "@" or p kind = "(" or p kind = "[" then ""
-    else [")", "]", ",", ":"] has b kind then ""
-    else p kind = "{" or b kind = "}" then inner
-    else p kind = "op" then after_sign(line, i - 1)
-    else (b kind = "(" or b kind = "[") and not ([",", ":", "|"] has p kind) then { b space then " " else "" }
-    else " "
+    when {
+      b kind = "note": "  "
+      p kind = "@" or p kind = "(" or p kind = "[": ""
+      [")", "]", ",", ":"] has b kind: ""
+      p kind = "{" or b kind = "}": inner
+      p kind = "op": after_sign(line, i - 1)
+      (b kind = "(" or b kind = "[") and not ([",", ":", "|"] has p kind): b space then " " else ""
+      else: " "
+    }
   }
   after_sign(line List, i Number): {
     x: line _at i
     next: line _at (i + 1)
-    x text = "-" then { alone(line, i) then "" else " " }
-    -- a sign that begins a line belongs to the line before only when a space follows it
-    else i = 0 and (next kind = "(" or not signs compares(x text)) then { next space then " " else "" }
-    else " "
+    when {
+      x text = "-": alone(line, i) then "" else " "
+      -- a sign that begins a line belongs to the line before only when a space follows it
+      i = 0 and (next kind = "(" or not signs compares(x text)): next space then " " else ""
+      else: " "
+    }
   }
   -- -1, and not 3 - 1
   alone(line List, i Number): i = 0 or {
@@ -101,9 +107,20 @@ tidying {
     i + 1 >= line size then false else {
       p: i = 0 then done else line _at (i - 1)
       a: line _at (i + 1)
-      steps: p != done and (p kind = ")" or is_word(p, "when") or i > 1 and line _at (i - 2) kind = "@" or top and i = 1)
+      steps: p != done and (p kind = ")" and handed(line, i - 1, 0) or is_word(p, "when") or i > 1 and line _at (i - 2) kind = "@" or top and i = 1)
       not steps and (a kind = "}" or (a kind = "word" or a kind = "str") and i + 2 < line size and line _at (i + 2) kind = ":")
     }
+  }
+
+  -- whether what ends here belongs to the word before it, as in each(x) { }, and not as in update (stock id) {count: 1}
+  handed(line List, i Number, depth Number): {
+    b: line _at i
+    now: when {
+      closes(b): depth + 1
+      opens(b): depth - 1
+      else: depth
+    }
+    now = 0 then not (b space) else i = 0 or handed(line, i - 1, now)
   }
 
   -- how far each line goes in: two spaces for each line that is still open
@@ -113,9 +130,19 @@ tidying {
     left: lists part(s open, 0, s open size - n)
     base: left size = 0 then 0 else left _at (left size - 1) _at 1 + 2
     more: line size > 0 and n = 0 and goes_on(line, s last, left)
-    pad: n > 0 then s open _at (s open size - n) _at 1 else more then base + 2 else base
+    pad: when {
+      n > 0: s open _at (s open size - n) _at 1
+      more: base + 2
+      else: base
+    }
     {
-      open: c fold(o: s open, b) { opens(b) then o add [b kind, pad] else closes(b) then lists part(o, 0, o size - 1) else o }
+      open: c fold(o: s open, b) {
+        when {
+          opens(b): o add [b kind, pad]
+          closes(b): lists part(o, 0, o size - 1)
+          else: o
+        }
+      }
       out: s out add {bits: line, pad: pad, top: s open size = 0 and not more, joins: more or n > 0 or line size > 0 and is_word(line _at 0, "else")}
       last: c size = 0 then s last else c _at (c size - 1)
     }
@@ -126,16 +153,18 @@ tidying {
     c: code(line)
     here: (lists numbers(0, c size, [])) fold(q: {open: s open, places: [], from: 0 - 1}, i) {
       b: c _at i
-      opens(b) then q with {open: q open add [b kind, i, s n]}
-      else not closes(b) or q open size = 0 then q
-      else {
-        o: q open _at (q open size - 1)
-        -- what opened together may close together
-        alone: all_closing(c, i) and (i = 0 or o _at 2 = q from)
-        {
-          open: lists part(q open, 0, q open size - 1)
-          places: o _at 1 < 0 and o _at 0 = "{" and not alone then q places add i else q places
-          from: o _at 2
+      when {
+        opens(b): q with {open: q open add [b kind, i, s n]}
+        not closes(b) or q open size = 0: q
+        else: {
+          o: q open _at (q open size - 1)
+          -- what opened together may close together
+          alone: all_closing(c, i) and (i = 0 or o _at 2 = q from)
+          {
+            open: lists part(q open, 0, q open size - 1)
+            places: o _at 1 < 0 and o _at 0 = "{" and not alone then q places add i else q places
+            from: o _at 2
+          }
         }
       }
     }
@@ -165,7 +194,11 @@ tidying {
   }
   answers(line List, i Number, depth Number): i < line size and {
     b: line _at i
-    b kind = ":" and depth = 0 or answers(line, i + 1, opens(b) then depth + 1 else closes(b) then depth - 1 else depth)
+    b kind = ":" and depth = 0 or answers(line, i + 1, when {
+      opens(b): depth + 1
+      closes(b): depth - 1
+      else: depth
+    })
   }
 
   -- lines that are too long are cut, until all of them fit or cannot be cut
@@ -181,14 +214,16 @@ tidying {
   }
   cut_up(line List, top Bool, room Number): {
     c: code(line)
-    c size = 0 then [line]
-    -- a note at the end of a long line goes above it
-    else c size < line size then [[line _at (line size - 1)], c]
-    else {
-      depths: levels(line)
-      low: depths fold(m: 0, d) { d < m then d else m }
-      high: depths fold(m: 0, d) { d > m then d else m }
-      by_level(line, depths, low, high, top, room)
+    when {
+      c size = 0: [line]
+      -- a note at the end of a long line goes above it
+      c size < line size: [[line _at (line size - 1)], c]
+      else: {
+        depths: levels(line)
+        low: depths fold(m: 0, d) { d < m then d else m }
+        high: depths fold(m: 0, d) { d > m then d else m }
+        by_level(line, depths, low, high, top, room)
+      }
     }
   }
   by_level(line List, depths List, d Number, high Number, top Bool, room Number): d > high then [line] else {
@@ -247,10 +282,22 @@ tidying {
   separate(line List, places List, room Number): places size = 0 then [] else {
     simple: line all(b) { [",", "num", "str", "op"] has b kind }
     fitting: places where(p) { spelled(lists part(line, 0, p), false) size <= room }
-    not simple then places else fitting size = 0 then [places _at 0] else [fitting _at (fitting size - 1)]
+    when {
+      not simple: places
+      fitting size = 0: [places _at 0]
+      else: [fitting _at (fitting size - 1)]
+    }
   }
-  first_of(all List, i Number): i = all size then [] else all _at i size > 0 then all _at i else first_of(all, i + 1)
-  closer(depths List, line List, i Number, j Number): j >= line size then 0 - 1 else depths _at j = depths _at i and closes(line _at j) then j else closer(depths, line, i, j + 1)
+  first_of(all List, i Number): when {
+    i = all size: []
+    all _at i size > 0: all _at i
+    else: first_of(all, i + 1)
+  }
+  closer(depths List, line List, i Number, j Number): when {
+    j >= line size: 0 - 1
+    depths _at j = depths _at i and closes(line _at j): j
+    else: closer(depths, line, i, j + 1)
+  }
   -- the places after the commas of a group
   commas(line List, depths List, i Number): {
     lists numbers(i + 1, closer(depths, line, i, i + 1), []) where(j) { depths _at j = depths _at i + 1 and line _at j kind = "," } each(j) { j + 1 }
@@ -292,10 +339,18 @@ tidying {
   }
   mark_end(lines List, j Number, depth Number, from Number): j >= lines size then from else {
     l: lines _at j
-    now: code(l) fold(d: depth, b) { opens(b) then d + 1 else closes(b) then d - 1 else d }
-    now > 0 then mark_end(lines, j + 1, now, from)
-    else (j = from then bare_mark(l) else closes(l _at 0) and l size = 1) then j + 1
-    else from
+    now: code(l) fold(d: depth, b) {
+      when {
+        opens(b): d + 1
+        closes(b): d - 1
+        else: d
+      }
+    }
+    when {
+      now > 0: mark_end(lines, j + 1, now, from)
+      (j = from then bare_mark(l) else closes(l _at 0) and l size = 1): j + 1
+      else: from
+    }
   }
   bare_mark(l List): l size = 2 or l _at 2 kind != "word" and closer(levels(l), l, 2, 3) = l size - 1
 
@@ -312,7 +367,11 @@ tidying {
   -- one empty line around whatever takes several lines at the top of a file. In a test it would part what belongs together
   spread(lines List, parts Bool): parts then lines else {
     units: lines fold(out: [], l) {
-      l top and not l joins then out add [l] else out size = 0 then [[l]] else lists part(out, 0, out size - 1) add (out _at (out size - 1) add l)
+      when {
+        l top and not l joins: out add [l]
+        out size = 0: [[l]]
+        else: lists part(out, 0, out size - 1) add (out _at (out size - 1) add l)
+      }
     }
     -- notes and marks stay with what is below them
     whole: units fold(s: {out: [], held: []}, u) {
@@ -320,12 +379,12 @@ tidying {
       a size > 0 and (a _at 0 kind = "note" or a _at 0 kind = "@" and marked_to(u each(l) { l bits }, 0) > 0) then s with {held: s held + u} else { {out: s out add (s held + u), held: []} }
     }
     all: whole held size = 0 then whole out else whole out add whole held
-    empty: (u) { u all(l) { l bits size = 0 } }
+    bare: (l) { l bits size = 0 }
     long: (u) { u where(l) { l bits size > 0 and l bits _at 0 kind != "note" } size > 1 }
     (lists numbers(0, all size, [])) fold(out: [], k) {
       u: all _at k
       before: k = 0 then done else all _at (k - 1)
-      apart: before != done and not core run(empty, before) and not core run(empty, u) and (core run(long, u) or core run(long, before))
+      apart: before != done and not core run(bare, before _at (before size - 1)) and not core run(bare, u _at 0) and (core run(long, u) or core run(long, before))
       (apart then out add {bits: [], pad: 0, top: true, joins: false} else out) + u
     }
   }

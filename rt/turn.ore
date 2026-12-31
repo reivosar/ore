@@ -139,10 +139,14 @@ turn {
     } else 0
     search(after(now), core g("count"))
   }
-  search(t, left): able(t) then t else left < 2 then {
-    look(nearest(core g("threads"), 0 - 1))
-    search(after(t), core g("count"))
-  } else search(after(t), left - 1)
+  search(t, left): when {
+    able(t): t
+    left < 2: {
+      look(nearest(core g("threads"), 0 - 1))
+      search(after(t), core g("count"))
+    }
+    else: search(after(t), left - 1)
+  }
   able(t): {
     k: core load(t, 64)
     k = 0 or k = 1 and core load(t, 72) != core g("event") then {
@@ -176,10 +180,14 @@ turn {
     } else 0
     n
   } else watched(core load(t, 80), n + (core load(t, 64) > 2))
-  asked(t, i): t = 0 then 0 else core load(t, 64) > 2 then {
-    core store(core g("fds"), 8 * i, core load(t, 72) + core shl(core load(t, 64) = 3 then 1 else 4, 32))
-    asked(core load(t, 80), i + 1)
-  } else asked(core load(t, 80), i)
+  asked(t, i): when {
+    t = 0: 0
+    core load(t, 64) > 2: {
+      core store(core g("fds"), 8 * i, core load(t, 72) + core shl(core load(t, 64) = 3 then 1 else 4, 32))
+      asked(core load(t, 80), i + 1)
+    }
+    else: asked(core load(t, 80), i)
+  }
   wake(t, i, now): t = 0 then 0 else {
     k: core load(t, 64)
     k = 2 and core load(t, 72) - 1 < now or k > 2 and core half(core g("fds") + 6, 8 * i) != 0 then core store(t, 64, 0) else 0

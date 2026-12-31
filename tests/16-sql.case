@@ -1,0 +1,949 @@
+=== a value in a comment, with and without a sample after it
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_plain.sql
+select id from orders where price > /* p */
+--- file q_sample_int.sql
+select id from orders where price > /* p */ 100 order by id
+--- file q_tight.sql
+select id from orders where price>/*p*/100 order by id
+--- file q_neg.sql
+select id from orders where price > /* p */ -5
+--- file q_plus.sql
+select id from orders where price > /* p */ +5
+--- file q_dec.sql
+select id from orders where price > /* p */ 1.5
+--- file q_dot.sql
+select id from orders where price > /* p */ .5
+--- file q_expo.sql
+select id from orders where price > /* p */ 1e2
+--- file q_expo_neg.sql
+select id from orders where price > /* p */ 1.5E-2 and 1 = 1
+--- file q_hexa.sql
+select id from orders where price > /* p */ 0x1F
+--- file q_text.sql
+select id from orders where name = /* w */ 'zzz'
+--- file q_text_quote.sql
+select id from orders where name = /* w */ 'it''s' or id = 2
+--- file q_text_marks.sql
+select id from orders where name = /* w */ 'a;b--c)(' or id = 2
+--- file q_text_comment.sql
+select id from orders where name = /* w */ '/* x */' or id = 2
+--- file q_text_empty.sql
+select id from orders where name = /* w */ '' or id = 2
+--- file q_text_newline.sql
+select id from orders where name = /* w */
+   'zzz'
+ or id = 2
+--- file q_s_null.sql
+select id from orders where name = /* w */ null or id = 2
+--- file q_s_true.sql
+select id from orders where (price > 100) = /* w */ true
+--- file q_s_date.sql
+select id from orders where day > /* d */ current_date or id = 1
+--- file q_s_blob.sql
+select id from orders where name = /* w */ x'00' or id = 2
+--- file q_no_eat_op.sql
+select id from orders where /* p */ > price
+--- file q_no_eat_minus.sql
+select id from orders where price = /* p */ - 100
+--- file q_no_eat_is.sql
+select id from orders where /* p */ is null or id = 1
+--- file q_no_eat_word.sql
+select id from orders where id = /* p */ and name = /* w */
+--- file q_twice.sql
+select id from orders where price > /* p */ 1 and price < /* p */ 1 * 2
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_plain {p: 200} | each id
+db q_sample_int {p: 200} | each id
+db q_tight {p: 200} | each id
+db q_neg {p: 200} | each id
+db q_plus {p: 200} | each id
+db q_dec {p: 200} | each id
+db q_dot {p: 200} | each id
+db q_expo {p: 200} | each id
+db q_expo_neg {p: 200} | each id
+db q_hexa {p: 200} | each id
+db q_text {w: "apple"} | each id
+db q_text_quote {w: "apple"} | each id
+db q_text_marks {w: "apple"} | each id
+db q_text_comment {w: "apple"} | each id
+db q_text_empty {w: "apple"} | each id
+db q_text_newline {w: "apple"} | each id
+db q_s_null {w: "apple"} | each id
+db q_s_true {w: false} | each id
+db q_s_date {d: 2026-03-15} | each id
+db q_s_blob {w: "apple"} | each id
+db q_no_eat_op {p: 200} | each id
+db q_no_eat_minus {p: 300} | each id
+db q_no_eat_is {p: 300} | each id
+db q_no_eat_word {p: 1, w: "apple"} | each id
+db q_twice {p: 150} | each id
+db orders size
+--- ore .
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[3, 4]
+[1]
+[1, 2]
+[1, 2]
+[1, 2]
+[1, 2]
+[1, 2]
+[1, 2]
+[1]
+[1, 4]
+[1, 2]
+[1]
+[2]
+[1]
+[1]
+[2]
+4
+
+=== a list after in
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_in_.sql
+select id from orders where shop in /* s */
+--- file q_in_sample.sql
+select id from orders where shop in /* s */ ('a', 'b') and id > 1
+--- file q_in_tight.sql
+select id from orders where shop in/*s*/('a','b')
+--- file q_in_upper.sql
+select id from orders where shop IN /* s */ ('a')
+--- file q_in_not.sql
+select id from orders where shop not in /* s */ ('a')
+--- file q_in_newline.sql
+select id from orders where shop in
+  /* s */
+  ('a')
+--- file q_in_paren.sql
+select id from orders where (shop)in /* s */ ('a')
+--- file q_in_nested.sql
+select id from orders where shop in /* s */ (('a'), (')')) or id = 2
+--- file q_in_one.sql
+select id from orders where shop in /* s */
+--- file q_in_numbers.sql
+select id from orders where id in /* s */ (1, 2)
+--- file q_in_own.sql
+select id from orders where shop in (/* s */)
+--- file q_in_own_two.sql
+select id from orders where shop in (/* s */ 'a', /* t */ 'b')
+--- file q_in_words.sql
+select id from orders where shop in /* s */ or name = 'begin'
+--- file q_in_long.sql
+select id from orders where id in /* s */
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_in_ {s: ["tokyo", "kyoto"]} | each id
+db q_in_sample {s: ["tokyo", "kyoto"]} | each id
+db q_in_tight {s: ["tokyo", "kyoto"]} | each id
+db q_in_upper {s: ["tokyo", "kyoto"]} | each id
+db q_in_not {s: ["tokyo", "kyoto"]} | each id
+db q_in_newline {s: ["tokyo", "kyoto"]} | each id
+db q_in_paren {s: ["tokyo", "kyoto"]} | each id
+db q_in_nested {s: ["tokyo", "kyoto"]} | each id
+db q_in_one {s: "tokyo"} | each id
+db q_in_numbers {s: [3, 4]} | each id
+db q_in_own {s: ["tokyo", "kyoto"]} | each id
+db q_in_own_two {s: "tokyo", t: "kyoto"} | each id
+db q_in_words {s: ["tokyo"]} | each id
+db q_in_long {s: 1 to 40000} | each id
+db orders size
+--- ore .
+[1, 4]
+[4]
+[1, 4]
+[1, 4]
+[2, 3]
+[1, 4]
+[1, 4]
+[1, 2, 4]
+[1]
+[3, 4]
+[1, 4]
+[1, 4]
+[1]
+[1, 2, 3, 4]
+4
+
+=== ore inside a comment is worked out before it goes to the database
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_like_add.sql
+select id from orders where name like /* "%" + w + "%" */ '%a%'
+--- file q_like_in.sql
+select id from orders where name like /* "%$w%" */ '%a%'
+--- file q_like_in2.sql
+select id from orders where name like /* "%$(w lower)%" */ '%a%'
+--- file q_times.sql
+select id from orders where price = /* p * 2 */ 5
+--- file q_sent.sql
+select id from orders where name = /* w lower */ 'x'
+--- file q_piped.sql
+select id from orders where name = /* w | lower */ 'x'
+--- file q_attr.sql
+select id from orders where name = /* o name */ 'x'
+--- file q_first.sql
+select id from orders where id = /* s first */ 1
+--- file q_literal.sql
+select id from orders where id = /* 2 */ 1
+--- file q_choose.sql
+select id from orders where price > /* big then 250 else 150 */ 1
+--- file q_orelse.sql
+select id from orders where price > /* p + 1 */ 1 + /* q */ 1
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_like_add {w: "an"} | each id
+db q_like_in {w: "an"} | each id
+db q_like_in2 {w: "AN"} | each id
+db q_times {p: 100} | each id
+db q_sent {w: "APPLE"} | each id
+db q_piped {w: "APPLE"} | each id
+db q_attr {o: {name: "apple"}} | each id
+db q_first {s: [2, 3]} | each id
+db q_literal | each id
+db q_choose {big: true} | each id
+db q_orelse {p: 100, q: 50} | each id
+db orders size
+--- ore .
+[2]
+[2]
+[2]
+[2]
+[1]
+[1]
+[1]
+[2]
+[2]
+[3, 4]
+[2, 3, 4]
+4
+
+=== what stands between { and } is left out when it is not asked for
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_then_yes.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */
+--- file q_then_no.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */
+--- file q_then_tight.sql
+select id from orders where 1 = 1 /*a given then {*/and area = /*a*/'x'/*}*/ and id > 1
+--- file q_then_lines.sql
+select id from orders where 1 = 1
+/*
+  a given then {
+*/
+and area = /* a */ 'x'
+/*
+}
+*/
+and id > 1
+--- file q_then_value.sql
+select id from orders where 1 = 1 /* p > 100 then { */ and price > /* p */ 1 /* } */
+--- file q_then_value_no.sql
+select id from orders where 1 = 1 /* p > 100 then { */ and price > /* p */ 1 /* } */
+--- file q_then_and.sql
+select id from orders where 1 = 1 /* a given and b given then { */ and area = /* a */ and shop = /* b */ /* } */
+--- file q_then_and_no.sql
+select id from orders where 1 = 1 /* a given and b given then { */ and area = /* a */ and shop = /* b */ /* } */
+--- file q_then_or.sql
+select id from orders where 1 = 1 /* a given or b given then { */ and id = 1 /* } */
+--- file q_then_not.sql
+select id from orders where 1 = 1 /* not a given then { */ and area is null /* } */
+--- file q_then_not_no.sql
+select id from orders where 1 = 1 /* not a given then { */ and area is null /* } */
+--- file q_then_bool.sql
+select id from orders where 1 = 1 /* cheap then { */ and price < 150 /* } */
+--- file q_then_bool_no.sql
+select id from orders where 1 = 1 /* cheap then { */ and price < 150 /* } */
+--- file q_then_text.sql
+select id from orders where 1 = 1 /* w = "{" then { */ and id = 2 /* } */
+--- file q_then_size.sql
+select id from orders where 1 = 1 /* not s empty then { */ and shop in /* s */ /* } */
+--- file q_then_size2.sql
+select id from orders where 1 = 1 /* not s empty then { */ and shop in /* s */ /* } */
+--- file q_nest_both.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* p given then { */ and price > /* p */ 1 /* } */ /* } */
+--- file q_nest_outer.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* p given then { */ and price > /* p */ 1 /* } */ /* } */
+--- file q_nest_inner.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* p given then { */ and price > /* p */ 1 /* } */ /* } */
+--- file q_seq_1.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+--- file q_seq_2.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+--- file q_seq_12.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+--- file q_seq_0.sql
+select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+--- file q_then_order.sql
+select id from orders where 1 = 1 order by /* down then { */ price desc, /* } */ id
+--- file q_then_order_no.sql
+select id from orders where 1 = 1 order by /* down then { */ price desc, /* } */ id
+--- file q_then_join.sql
+select o.id from orders o /* j then { */ join parts p on p.id = o.id /* } */
+--- file q_then_cols.sql
+select id /* j then { */ , name /* } */ from orders where id = 1
+--- file q_then_empty_body.sql
+select id from orders where id = 1 /* a given then { *//* } */
+--- file q_then_note.sql
+select id from orders where 1 = 1 -- it's a note /* q */ {
+ /* a given then { */ and id = 1 -- } here
+ /* } */
+--- file q_then_each.sql
+select id from orders where 1 = 1 /* ws given then { */ and ( /* ws each(w) { */ name like /* w */ /* } join "or" */ ) /* } */
+--- file q_then_each_no.sql
+select id from orders where 1 = 1 /* ws given then { */ and ( /* ws each(w) { */ name like /* w */ /* } join "or" */ ) /* } */
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_then_yes {a: "east"} | each id
+db q_then_no | each id
+db q_then_tight {a: "east"} | each id
+db q_then_lines {a: "east"} | each id
+db q_then_value {p: 250} | each id
+db q_then_value_no {p: 50} | each id
+db q_then_and {a: "east", b: "osaka"} | each id
+db q_then_and_no {a: "east"} | each id
+db q_then_or {b: 1} | each id
+db q_then_not | each id
+db q_then_not_no {a: 1} | each id
+db q_then_bool {cheap: true} | each id
+db q_then_bool_no {cheap: false} | each id
+db q_then_text {w: "{"} | each id
+db q_then_size {s: []} | each id
+db q_then_size2 {s: ["tokyo"]} | each id
+db q_nest_both {a: "east", p: 200} | each id
+db q_nest_outer {a: "east"} | each id
+db q_nest_inner {p: 200} | each id
+db q_seq_1 {a: "east"} | each id
+db q_seq_2 {p: 200} | each id
+db q_seq_12 {a: "east", p: 200} | each id
+db q_seq_0 | each id
+db q_then_order {down: true} | each id
+db q_then_order_no {down: false} | each id
+db q_then_join {j: true} | each id
+db q_then_cols {j: true} | each id
+db q_then_empty_body {a: 1} | each id
+db q_then_note {a: 1} | each id
+db q_then_each {ws: ["%b%"]} | each id
+db q_then_each_no | each id
+db orders size
+--- ore .
+[1, 3]
+[1, 2, 3, 4]
+[3]
+[3]
+[3, 4]
+[1, 2, 3, 4]
+[3]
+[1, 2, 3, 4]
+[1]
+[4]
+[1, 2, 3, 4]
+[1]
+[1, 2, 3, 4]
+[2]
+[1, 2, 3, 4]
+[1]
+[3]
+[1, 3]
+[1, 2, 3, 4]
+[1, 3]
+[3, 4]
+[3]
+[1, 2, 3, 4]
+[4, 3, 2, 1]
+[1, 2, 3, 4]
+[]
+[1]
+[1]
+[1]
+[2]
+[1, 2, 3, 4]
+4
+
+=== each writes a condition for everything in a list
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_each_or.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+--- file q_each_and.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+--- file q_each_one.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+--- file q_each_fixed.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join "or" */ )
+--- file q_each_nojoin.sql
+select id from orders where 1 = 1 /* ws each(w) { */ and name like /* w */ '%x%' /* } */
+--- file q_each_attr.sql
+select id from orders where ( /* cs each(c) { */ (area = /* c area */ 'x' and shop = /* c shop */ 'y') /* } join "or" */ )
+--- file q_each_nested.sql
+select id from orders where ( /* gs each(g) { */ ( /* g each(w) { */ name like /* w */ /* } join "and" */ ) /* } join "or" */ )
+--- file q_each_outer.sql
+select id from orders where ( /* ws each(w) { */ (name like /* w */ and price < /* p */ 1) /* } join "or" */ )
+--- file q_each_then.sql
+select id from orders where ( /* cs each(c) { */ (shop = /* c shop */ 'x' /* c least > 0 then { */ and price > /* c least */ 1 /* } */) /* } join "or" */ )
+--- file q_each_expr.sql
+select id from orders where ( /* ws each(w) { */ name like /* "%" + w + "%" */ /* } join "or" */ )
+--- file q_each_expr2.sql
+select id from orders where ( /* ws each(w) { */ name like /* "%$w%" */ /* } join "or" */ )
+--- file q_each_where.sql
+select id from orders where ( /* ws where(x) { x != "" } each(w) { */ name like /* w */ /* } join "or" */ )
+--- file q_each_in.sql
+select id from orders where ( /* gs each(s) { */ shop in /* s */ ('x') /* } join "or" */ )
+--- file q_each_same.sql
+select id from orders where ( /* name each(name) { */ name like /* name */ 'x' /* } join "or" */ )
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_each_or {ws: ["%an%", "%app%"], m: "or"} | each id
+db q_each_and {ws: ["%a%", "%p%"], m: "and"} | each id
+db q_each_one {ws: ["%an%"], m: "and"} | each id
+db q_each_fixed {ws: ["%an%", "%app%"]} | each id
+db q_each_nojoin {ws: ["%a%", "%p%"]} | each id
+db q_each_attr {cs: [{area: "east", shop: "tokyo"}, {area: "west", shop: "osaka"}]} | each id
+db q_each_nested {gs: [["%a%", "%p%"], ["%b%"]]} | each id
+db q_each_outer {ws: ["%a%", "%c%"], p: 250} | each id
+db q_each_then {cs: [{shop: "osaka", least: 250}, {shop: "tokyo", least: 0}]} | each id
+db q_each_expr {ws: ["an", "app"]} | each id
+db q_each_expr2 {ws: ["an", "app"]} | each id
+db q_each_where {ws: ["", "%b%"]} | each id
+db q_each_in {gs: [["tokyo"], ["kyoto"]]} | each id
+db q_each_same {name: ["%b%"]} | each id
+db orders size
+--- ore .
+[1, 2]
+[1]
+[2]
+[1, 2]
+[1]
+[1, 2]
+[1, 2]
+[1, 2]
+[1, 3]
+[1, 2]
+[1, 2]
+[2]
+[1, 4]
+[2]
+4
+
+=== a comment can stand wherever SQL takes a value
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_p_select.sql
+select id, /* w */ 'x' as mark from orders where id = 1
+--- file q_p_between.sql
+select id from orders where day between /* a */ '2000-01-01' and /* b */ '2000-01-02'
+--- file q_p_limit.sql
+select id from orders where 1 = 1 order by id limit /* n */ 10 offset /* m */ 0
+--- file q_p_func.sql
+select id from orders where name = lower(/* w */ 'X')
+--- file q_p_case.sql
+select id from orders where case when price > /* p */ 1 then 1 else 0 end = 1
+--- file q_p_sub.sql
+select id from orders where shop in (select shop from orders where price > /* p */ 1)
+--- file q_p_having.sql
+select min(id) as id from orders group by shop having count(*) > /* n */ 1
+--- file q_p_with.sql
+with x as (select id from orders where price > /* p */ 1) select id from x where id < /* q */ 9
+--- file q_p_union.sql
+select id from orders where id = /* a */ 1 union all select id from orders where id = /* b */ 1
+--- file q_p_concat.sql
+select id from orders where name like '%' || /* w */ 'x' || '%'
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_p_select {w: "m"} | each id
+db q_p_between {a: 2026-01-15, b: 2026-03-15} | each id
+db q_p_limit {n: 2, m: 1} | each id
+db q_p_func {w: "APPLE"} | each id
+db q_p_case {p: 300} | each id
+db q_p_sub {p: 300} | each id
+db q_p_having {n: 1} | each id
+db q_p_with {p: 100, q: 4} | each id
+db q_p_union {a: 3, b: 4} | each id
+db q_p_concat {w: "an"} | each id
+db orders size
+--- ore .
+[1]
+[2, 3]
+[2, 3]
+[1]
+[4]
+[4]
+[2]
+[2, 3]
+[3, 4]
+[2]
+4
+
+=== only real comments are read, and notes and texts are left alone
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_c_text.sql
+select id from orders where name != '/* q */' and id = /* p */ 1
+--- file q_c_quote.sql
+select id from orders where name != 'it''s /* q */' and id = /* p */ 1
+--- file q_c_ident.sql
+select id from orders where "id" = /* p */ 1 and "name" != ''
+--- file q_c_note.sql
+select id from orders where id = /* p */ 1 -- /* q */ it's "open
+--- file q_c_note_first.sql
+-- it's /* q */ {
+select id from orders where id = /* p */ 1
+--- file q_c_semi.sql
+select id from orders where id = /* p */ 1;
+--- file q_c_semi_note.sql
+select id from orders where id = /* p */ 1; -- the end
+--- file q_c_tab.sql
+select id from orders where id	in	/* p */	(9)
+--- file q_c_quest.sql
+select id from orders where name != '?' and id = /* p */ 1
+--- file q_c_brace.sql
+select id from orders where name != '{}' and name != '} */' and id = /* p */ 1
+--- file q_c_ja.sql
+select id from orders where name != /* w */ 'りんご' and id = /* p */ 1
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_c_text {p: 1} | each id
+db q_c_quote {p: 1} | each id
+db q_c_ident {p: 1} | each id
+db q_c_note {p: 1} | each id
+db q_c_note_first {p: 1} | each id
+db q_c_semi {p: 1} | each id
+db q_c_semi_note {p: 1} | each id
+db q_c_tab {p: [1]} | each id
+db q_c_quest {p: 1} | each id
+db q_c_brace {p: 1} | each id
+db q_c_ja {w: "みかん", p: 1} | each id
+db orders size
+--- ore .
+[1]
+[1]
+[1]
+[1]
+[1]
+[1]
+[1]
+[1]
+[1]
+[1]
+[1]
+4
+
+=== a value never becomes SQL
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file q_out0.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out1.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out2.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out3.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out4.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out5.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out6.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out7.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out8.sql
+select id from orders where name = /* w */ 'x'
+--- file q_out_quote.sql
+select id from orders where name = /* w */ 'x'
+--- file index.ore
+db tables
+db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
+db q_out0 {w: "x' or 1=1 --"} | each id
+db q_out1 {w: "'; drop table orders; --"} | each id
+db q_out2 {w: "/* } */"} | each id
+db q_out3 {w: "*/ or 1=1"} | each id
+db q_out4 {w: "?"} | each id
+db q_out5 {w: "x\" or \"\"=\""} | each id
+db q_out6 {w: ""} | each id
+db q_out7 {w: "りんご"} | each id
+db q_out8 {w: "a\nb"} | each id
+db q_out_quote {w: "it's"} | each id
+db orders size
+--- ore .
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[]
+[4]
+4
+
+=== a .sql file that cannot be meant is told, with its line
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
+create table if not exists parts (id integer primary key, name text);
+--- file ask.sql
+select id from orders where price > /* p */ (100)
+--- file index.ore
+db tables
+db ask {p: 200} | each id
+--- ore .
+the database says: near "(": syntax error
+(exit 1)
+--- file ask.sql
+select id from orders where shop in (/* s */ 'a', 'osaka')
+--- file index.ore
+db tables
+db ask {s: ["tokyo", "kyoto"]} | each id
+--- ore .
+ask.sql line 1: the samples of a list go together after in: in /* s */ ('a', 'b')
+(exit 2)
+--- file ask.sql
+select id from orders where shop in /* s */
+--- file index.ore
+db tables
+db ask {s: []} | each id
+--- ore .
+an empty list cannot be asked for in SQL
+(exit 1)
+--- file ask.sql
+select id from orders where shop = /* s */
+--- file index.ore
+db tables
+db ask {s: ["tokyo", "kyoto"]} | each id
+--- ore .
+the database says: near ",": syntax error
+(exit 1)
+--- file ask.sql
+select id from orders where 1 = 1 /* a given then { */ and id = 1 /* } else { */ and id = 2 /* } */
+--- file index.ore
+db tables
+db ask {a: 1} | each id
+--- ore .
+ask.sql line 1: only } can be written here
+(exit 2)
+--- file ask.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+--- file index.ore
+db tables
+db ask {ws: ["%an%"], m: "or 1=1"} | each id
+--- ore .
+conditions can be joined only by "and" or "or"
+(exit 1)
+--- file ask.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+--- file index.ore
+db tables
+db ask {ws: ["%an%", "%app%"], m: "OR"} | each id
+--- ore .
+conditions can be joined only by "and" or "or"
+(exit 1)
+--- file ask.sql
+select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+--- file index.ore
+db tables
+db ask {ws: [], m: "or"} | each id
+--- ore .
+an empty list cannot be asked for in SQL
+(exit 1)
+--- file ask.sql
+select id from orders where 1 = 1 /* ws each(w) { */ and name like /* w */ '%x%' /* } */
+--- file index.ore
+db tables
+db ask {ws: []} | each id
+--- ore .
+an empty list cannot be asked for in SQL
+(exit 1)
+--- file ask.sql
+select id from orders where id in ( /* ns each(q) { */ /* q */ 1 /* } join "," */ )
+--- file index.ore
+db tables
+db ask {ns: [1, 2]} | each id
+--- ore .
+conditions can be joined only by "and" or "or"
+(exit 1)
+--- file ask.sql
+select id from orders where 1 = 1 /* a when { */ and 1 = 1 /* } */
+--- file index.ore
+db tables
+db ask {a: 1} | each id
+--- ore .
+ask.sql line 1: : is expected here, not }
+(exit 2)
+--- file ask.sql
+select id from orders where id = 1 /* */
+--- file index.ore
+db tables
+db ask | each id
+--- ore .
+ask.sql line 1: something is missing before the end of the line
+(exit 2)
+--- file ask.sql
+select id from orders where id = 1 /* only a note */
+--- file index.ore
+db tables
+db ask | each id
+--- ore .
+ask.sql line 1: note takes one value, and something is missing
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p */ 1; delete from orders
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: a .sql file holds one statement, and this is another. Give it a file of its own, and ask both in db transaction { }
+(exit 2)
+--- file ask.sql
+select id from orders where id = ? and id = /* p */ 1
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: the SQL asks for a value with ?, :name, @name, or $name, and nothing is given there. In a .sql file, write /* name */
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: this comment is never closed
+(exit 2)
+--- file ask.sql
+select id from orders where name = 'x and id = /* p */ 1
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: this text is never closed
+(exit 2)
+--- file ask.sql
+select id from orders where 1 = 1 /* p given then { */ and id = 1
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: this { is never closed
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p */ 1 /* } */
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql: there is a } too many
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p + */ 1
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: something is missing before the end of the line
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p ) */ 1
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: this ) closes nothing
+(exit 2)
+--- file ask.sql
+select id from orders where 1 = 1 /* p given then { */ and id = 1 /* } join "or" */
+--- file index.ore
+db tables
+db ask {p: 1} | each id
+--- ore .
+ask.sql line 1: only } can be written here
+(exit 2)
+--- file ask.sql
+select id from orders where ( /* ws each(w) { */ name = /* w */ /* } x */ )
+--- file index.ore
+db tables
+db ask {ws: ["a"]} | each id
+--- ore .
+ask.sql line 1: only join can be written after }
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p */ 1
+--- file index.ore
+db tables
+db ask {q: 1} | each id
+--- ore .
+index.ore line 2: ask.sql does not use q
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p */ 1
+--- file index.ore
+db tables
+db ask {p: 1, q: 1} | each id
+--- ore .
+index.ore line 2: ask.sql does not use q
+(exit 2)
+--- file ask.sql
+select id from orders where 1 = 1 /* { */ and 1 = 1 /* } */
+--- file index.ore
+db tables
+db ask | each id
+--- ore .
+ask.sql line 1: only then and each can open { in SQL
+(exit 2)
+--- file ask.sql
+select id from orders where id = /* p + 1 */ 1
+--- file index.ore
+db tables
+db ask {p: "a"} | each id
+--- ore .
+String does not take Number with +
+(exit 1)
+
+=== what is Optional is handed on to a query, which asks whether it is given
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text, price real, area text);
+--- file find_orders.sql
+select name from orders where 1 = 1
+  /* area given then { */ and area = /* area */ 'x' /* } */
+  /* least given then { */ and price >= /* least */ 1 /* } */
+order by id
+--- file put_order.sql
+insert into orders (name, price, area) values (/* name */ 'x', /* price */ 1, /* area */ null)
+--- file index.ore
+Look {
+  area Optional[String]
+  least Optional[Number]
+}
+shop {
+  @use(db)
+  look(area Optional[String], least Optional[Number]): db find_orders {area: area, least: least} | each name
+  by(look): db find_orders {area: look area, least: look least} | each name
+  keep(name String, price Number, area Optional[String]): db put_order {name: name, price: price, area: area}
+}
+db tables
+shop keep("a", 1, "east")
+shop keep("b", 2, "west")
+shop keep("c", 3)
+shop look()
+shop look("east")
+shop look("west", 5)
+shop by Look(area: "east")
+shop by Look(least: 2)
+shop by Look()
+db orders each(o) { o area | else "none" }
+--- ore .
+[]
+[]
+[]
+["a", "b", "c"]
+["a"]
+[]
+["a"]
+["b", "c"]
+["a", "b", "c"]
+["east", "west", "none"]
+--- file find_orders.sql
+select name from orders where area = /* area */
+--- file index.ore
+shop {
+  @use(db)
+  look(area Optional[String]): db find_orders {area: area}
+}
+shop look()
+--- ore .
+index.ore line 3: area may not be there. Write what to use then, as in area | else ...
+(exit 2)
+
+=== every kind of change, and every kind of value
+--- file tables.sql
+create table if not exists things (id text primary key, name text, price real, paid integer, day text, link text, memo text);
+create table if not exists stocks (id integer primary key, name text, count integer);
+--- file put_thing.sql
+insert into things (id, name, price, paid, day, link, memo)
+values (/* id */ 'x', /* name */ 'y', /* price */ 1.5, /* paid */ true, /* day */ '2026-01-01', /* link */ 'http://a', /* memo */ null)
+--- file one_thing.sql
+select name from things
+where paid = /* paid */ 1 and day >= /* day */ current_date and price = /* price */ 0.5 and id = /* id */ 'x' and link = /* link */ 'x'
+--- file take_stock.sql
+update stocks set count = count - /* by */ 1 where id = /* id */ 1 and count >= /* by */ 1
+--- file drop_stocks.sql
+delete from stocks where id in /* ids */ (1, 2)
+--- file new_stock.sql
+insert into stocks (name, count) values (/* name */ 'a', /* count */ 1) returning id, name
+--- file copy_stocks.sql
+insert into stocks (name, count) select name || /* tail */ '!', count from stocks where count > /* least */ 0
+--- file fill_stocks.sql
+with low as (select id from stocks where count < /* limit */ 1)
+update stocks set count = /* to_be */ 5 where id in (select id from low)
+--- file upsert_stock.sql
+insert into stocks (id, name, count) values (/* id */ 1, /* name */ 'a', /* count */ 1)
+on conflict (id) do update set count = count + excluded.count
+--- file index.ore
+Stock {
+  name String
+  count Number
+}
+db tables
+key: ID new
+db put_thing {id: key, name: "a", price: 0.1, paid: true, day: 2026-05-01, link: "http://example.com/a", memo: done}
+db one_thing {id: key, price: 0.1, paid: true, day: 2026-05-01, link: "http://example.com/a"} | each name
+db one_thing {id: key, price: 0.1, paid: false, day: 2026-05-01, link: "http://example.com/a"} | each name
+db stocks add {name: "pen", count: 3} | name
+db stocks add {name: "cup", count: 1} | name
+db take_stock {id: 1, by: 2}
+db take_stock {id: 1, by: 2}
+db stocks each count
+db new_stock {name: "bag", count: 9} | each name
+db copy_stocks {tail: "?", least: 5}
+db fill_stocks {limit: 2, to_be: 7}
+db upsert_stock {id: 1, name: "pen", count: 10}
+db stocks each(s) { "$(s name) $(s count)" }
+db drop_stocks {ids: [1, 2, 4]}
+db stocks each name
+db drop_stocks {ids: []} | else(e) e
+db stocks size
+--- ore .
+[]
+["a"]
+[]
+"pen"
+"cup"
+[]
+[]
+[1, 1]
+["bag"]
+[]
+[]
+[]
+["pen 17", "cup 7", "bag 9", "bag? 9"]
+[]
+["bag"]
+"an empty list cannot be asked for in SQL"
+1

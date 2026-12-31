@@ -6,11 +6,13 @@ doors {
 
   right(x Any, want String): {
     kind: core type_of(x)
-    want = "?" or kind = want then true
-    else maybe is(want) then kind = "Done" or right(x, maybe inner(want))
-    else want starts "[" then (kind = "List" and (x all(y) { right(y, want _cut(1, want _size - 1)) })) or kind = "Table"
-    else core text_find(want, "/", 0) >= 0 and core text_find(kind, "/", 0) >= 0 then answers(kind, want)
-    else false
+    when {
+      want = "?" or kind = want: true
+      maybe is(want): kind = "Done" or right(x, maybe inner(want))
+      want starts "[": (kind = "List" and (x all(y) { right(y, want _cut(1, want _size - 1)) })) or kind = "Table"
+      core text_find(want, "/", 0) >= 0 and core text_find(kind, "/", 0) >= 0: answers(kind, want)
+      else: false
+    }
   }
   -- whether a type keeps what an interface lists
   answers(kind String, want String): {
@@ -24,23 +26,33 @@ doors {
   -- loose: a text may hold a number, as it does in a web address
   turned(x Any, want String, name String, loose Bool): {
     kind: core type_of(x)
-    right(x, want) then x
-    else maybe is(want) then { loose and x = "" and want != "?String" then done else turned(x, maybe inner(want), name, loose) }
-    else kind = "Done" then core failure("input", checks wording("missing", {name: name}))
-    else want starts "[" then {
-      item: want _cut(1, want _size - 1)
-      kind = "List" then listed(x, item, name, loose) else loose and kind = "String" then { x split "," | each(y) { turned(y trim, item, name, loose) } } else wrong(x, want, name)
+    when {
+      right(x, want): x
+      maybe is(want): loose and x = "" and want != "?String" then done else turned(x, maybe inner(want), name, loose)
+      kind = "Done": core failure("input", checks wording("missing", {name: name}))
+      want starts "[": {
+        item: want _cut(1, want _size - 1)
+        when {
+          kind = "List": listed(x, item, name, loose)
+          loose and kind = "String": x split "," | each(y) { turned(y trim, item, name, loose) }
+          else: wrong(x, want, name)
+        }
+      }
+      kind = "String" and want = "Secret": Secret(_hidden: x)
+      kind = "Number" and want = "Duration": Duration(_ms: x)
+      kind = "String" and (["Date", "ID", "URL", "Money"] has want or loose and want = "Number"): from_text(x, want, name)
+      loose and kind = "String" and want = "Bool" and (x = "true" or x = "false"): x = "true"
+      kind = "Map" and want = "Money" and core map_has(x, "amount") and core map_has(x, "currency"): Money(amount: check(core map_get(x, "amount"), "Number", "amount"), currency: check(core map_get(x, "currency"), "String", "currency"))
+      kind = "Map" and core text_find(want, "/", 0) >= 0 and core attributes(want) size > 0: record(x, want)
+      else: wrong(x, want, name)
     }
-    else kind = "String" and want = "Secret" then Secret(_hidden: x)
-    else kind = "Number" and want = "Duration" then Duration(_ms: x)
-    else kind = "String" and (["Date", "ID", "URL", "Money"] has want or loose and want = "Number") then from_text(x, want, name)
-    else loose and kind = "String" and want = "Bool" and (x = "true" or x = "false") then x = "true"
-    else kind = "Map" and want = "Money" and core map_has(x, "amount") and core map_has(x, "currency") then Money(amount: check(core map_get(x, "amount"), "Number", "amount"), currency: check(core map_get(x, "currency"), "String", "currency"))
-    else kind = "Map" and core text_find(want, "/", 0) >= 0 and core attributes(want) size > 0 then record(x, want)
-    else wrong(x, want, name)
   }
-  from_text(x String, want String, name String): {
-    want when { "Date": dates read(x), "ID": ids read(x), "URL": urls read(x), "Money": moneys read(x), else: numbers read(x) }
+  from_text(x String, want String, name String): want when {
+    "Date": dates read(x)
+    "ID": ids read(x)
+    "URL": urls read(x)
+    "Money": moneys read(x)
+    else: numbers read(x)
   } | else(e) { wrong(x, want, name) }
   -- when one of a list is wrong, each is looked at again to say which
   listed(x List, item String, name String, loose Bool): { x each(y) { turned(y, item, name, loose) } } | else(e) {
@@ -56,13 +68,15 @@ doors {
   -- what is typed in a terminal is text. A length, a list, a Map, and a type are written there the way they are written in ore
   from_terminal(x String, want String, name String): maybe is(want) then from_terminal(x, maybe inner(want), name) else {
     bracket: (x starts "{" or x starts "[") and not (["String", "Secret", "?"] has want)
-    bracket then turned(written_value(x, name), want, name, false)
-    else want = "Duration" then {
-      v: x _size > 0 and numbers digit(x _byte 0) then written_value(x, name) else x
-      core type_of(v) = "Duration" then v else core failure("input", name + " should be a Duration, such as 30 days, not " + shown(x))
+    when {
+      bracket: turned(written_value(x, name), want, name, false)
+      want = "Duration": {
+        v: x _size > 0 and numbers digit(x _byte 0) then written_value(x, name) else x
+        core type_of(v) = "Duration" then v else core failure("input", name + " should be a Duration, such as 30 days, not " + shown(x))
+      }
+      want starts "[": x split "," | each(y) { from_terminal(y trim, want _cut(1, want _size - 1), name) }
+      else: turned(x, want, name, true)
     }
-    else want starts "[" then { x split "," | each(y) { from_terminal(y trim, want _cut(1, want _size - 1), name) } }
-    else turned(x, want, name, true)
   }
   written_value(x String, name String): {
     nodes: Reader(file: name, t: Lexer(file: name, src: x) tokens, words: known shapes, own: {}, near: {}, lib: false) program | where(n) { n kind != "gap" }
@@ -92,7 +106,11 @@ doors {
   a_kind(k String): {
     k starts "[" then "a list of " + shower plain_name(k _cut(1, k _size - 1)) else {
       name: shower plain_name(k)
-      name = "Money" then name else ["A", "E", "I", "O"] has name first then "an " + name else "a " + name
+      when {
+        name = "Money": name
+        ["A", "E", "I", "O"] has name first: "an " + name
+        else: "a " + name
+      }
     }
   }
   record(m Map, want String): {
@@ -120,10 +138,12 @@ doors {
   -- an empty cell is a text with nothing in it, or nothing at all
   from_cell(x Any, want String, name String): {
     kind: maybe is(want) then maybe inner(want) else want
-    core type_of(x) != "String" then turned(x, want, name, false)
-    else x trim = "" and (maybe is(want) or kind != "String") then { kind starts "[" and not maybe is(want) then [] else absent(name, want) }
-    else kind = "String" then x
-    else from_terminal(kind = "Bool" then x trim lower else x trim, kind, name)
+    when {
+      core type_of(x) != "String": turned(x, want, name, false)
+      x trim = "" and (maybe is(want) or kind != "String"): kind starts "[" and not maybe is(want) then [] else absent(name, want)
+      kind = "String": x
+      else: from_terminal(kind = "Bool" then x trim lower else x trim, kind, name)
+    }
   }
   absent(n String, want String): maybe is(want) then done else core failure("input", checks wording("missing", {name: n}))
   spoiled(names List, got List): lists numbers(0, names size, []) where(i) { got _at i errors size > 0 } each(i) { names _at i }
@@ -181,17 +201,19 @@ http {
         at < 1 then m else core map_put(m, x _cut(0, at) lower, x _cut(at + 1, x _size) trim)
       }
       size: core map_has(fields, "content-length") then { numbers read(core map_get(fields, "content-length")) | else(e) { 0 - 1 } } else 0
-      first size != 3 or size < 0 or size floor != size then refuse(c, 400, "this is not a request")
-      else core map_has(fields, "transfer-encoding") then refuse(c, 411, "the size of the content is missing")
-      else size > 10000000 then refuse(c, 413, "this is too large")
-      else {
-        core map_has(fields, "expect") then core transmit(c, "HTTP/1.1 100 Continue\r\n\r\n") else done
-        all: body_of(c, [head _cut(cut + 4, head _size)], head _size - cut - 4, size)
-        all = done then done else {
-          answer: reply(first _at 0, first _at 1, all _cut(0, size))
-          ends: core map_has(fields, "connection") and core map_get(fields, "connection") lower = "close" or first _at 2 = "HTTP/1.0"
-          send(c, answer _at 0, answer _at 1, answer _at 2, ends, first _at 0 = "HEAD")
-          ends then done else all _cut(size, all _size)
+      when {
+        first size != 3 or size < 0 or size floor != size: refuse(c, 400, "this is not a request")
+        core map_has(fields, "transfer-encoding"): refuse(c, 411, "the size of the content is missing")
+        size > 10000000: refuse(c, 413, "this is too large")
+        else: {
+          core map_has(fields, "expect") then core transmit(c, "HTTP/1.1 100 Continue\r\n\r\n") else done
+          all: body_of(c, [head _cut(cut + 4, head _size)], head _size - cut - 4, size)
+          all = done then done else {
+            answer: reply(first _at 0, first _at 1, all _cut(0, size))
+            ends: core map_has(fields, "connection") and core map_get(fields, "connection") lower = "close" or first _at 2 = "HTTP/1.0"
+            send(c, answer _at 0, answer _at 1, answer _at 2, ends, first _at 0 = "HEAD")
+            ends then done else all _cut(size, all _size)
+          }
         }
       }
     }
@@ -200,8 +222,10 @@ http {
     send(c, status, json write({error: text}), "", true, false)
     done
   }
-  head_of(c Number, got String, from Number): {
-    core text_find(got, "\r\n\r\n", from) >= 0 then got else got _size > 65536 then done else {
+  head_of(c Number, got String, from Number): when {
+    core text_find(got, "\r\n\r\n", from) >= 0: got
+    got _size > 65536: done
+    else: {
       more: core receive(c)
       more = "" then done else head_of(c, got + more, got _size > 3 then got _size - 3 else 0)
     }
@@ -248,10 +272,14 @@ http {
   }
   ask_door(d Map, query String, body String): {
     core set_cell("written", "")
-    d word = "" then whole(core global(d id)) else d changes then {
-      given: body trim = "" then { {} } else json read(body)
-      core type_of(given) != "Map" then core failure("input", "names and values are needed, as in {\"name\": 1}") else whole(core send(core global(d id), d word, values(d, given, false)))
-    } else whole(core send(core global(d id), d word, values(d, pairs(query), true)))
+    when {
+      d word = "": whole(core global(d id))
+      d changes: {
+        given: body trim = "" then { {} } else json read(body)
+        core type_of(given) != "Map" then core failure("input", "names and values are needed, as in {\"name\": 1}") else whole(core send(core global(d id), d word, values(d, given, false)))
+      }
+      else: whole(core send(core global(d id), d word, values(d, pairs(query), true)))
+    }
   }
   -- the answer is read to its end while the names of this request are still there
   whole(x Any): core has_operation(x, "_value") then x _value else x
@@ -283,7 +311,12 @@ http {
       } else bytes(s, i + 1, plus, out add (c = 43 and plus then 32 else c))
     }
   }
-  digit(c Number): numbers digit(c) then c - 48 else c >= 97 and c <= 102 then c - 87 else c >= 65 and c <= 70 then c - 55 else core failure("input", "this address is broken")
+  digit(c Number): when {
+    numbers digit(c): c - 48
+    c >= 97 and c <= 102: c - 87
+    c >= 65 and c <= 70: c - 55
+    else: core failure("input", "this address is broken")
+  }
 
   -- an object shared as network can stand in for all of it
   fetch(address String, headers Map): core shared("network") != done then core send(core shared("network"), "answer", [{method: "GET", address: address, headers: headers}]) else {
@@ -300,11 +333,13 @@ http {
     r: core fetch(address, content, envelope written(headers))
     status: r _at 0
     next: r _at 3
-    not ([301, 302, 303, 307, 308] has status and (next starts "http://" or next starts "https://")) then r
-    else left = 0 then core failure("unexpected", address + " is sent on again and again")
-    else {
-      kept: envelope place(next) = envelope place(address) then headers else envelope harmless(headers)
-      asked(next, kept, status >= 307 then content else done, left - 1)
+    when {
+      not ([301, 302, 303, 307, 308] has status and (next starts "http://" or next starts "https://")): r
+      left = 0: core failure("unexpected", address + " is sent on again and again")
+      else: {
+        kept: envelope place(next) = envelope place(address) then headers else envelope harmless(headers)
+        asked(next, kept, status >= 307 then content else done, left - 1)
+      }
     }
   }
   read(address String, r List): {
@@ -324,7 +359,11 @@ envelope {
   -- one line for each. What has nothing in it is left out
   written(headers Map): core map_keys(headers) each(k) { line(k, core map_get(headers, k)) } | where(l) { l != "" } | join "\n"
   line(name String, value Any): {
-    parts: core type_of(value) = "List" then value else value = done then [] else [value]
+    parts: when {
+      core type_of(value) = "List": value
+      value = done: []
+      else: [value]
+    }
     all: parts each(v) { part(name, v) } | join " "
     all = "" then "" else outside_name(name) + ": " + all
   }
@@ -342,9 +381,11 @@ envelope {
   -- looked at where it is written, not only when it is sent
   checked(headers Map): {
     core map_keys(headers) each(k) {
-      ["scheme", "host", "port", "path", "query"] has k then core failure("input", k + " is a part of the address, not a header")
-      else k = "" or not letters(k) then core failure("input", texts quoted(k) + " cannot be the name of a header")
-      else done
+      when {
+        ["scheme", "host", "port", "path", "query"] has k: core failure("input", k + " is a part of the address, not a header")
+        k = "" or not letters(k): core failure("input", texts quoted(k) + " cannot be the name of a header")
+        else: done
+      }
     }
     written(headers)
     headers
@@ -354,9 +395,11 @@ envelope {
   -- content goes as JSON, and a text goes as it is when the header says that it is something else
   content(headers Map, x Any): {
     kind: core map_keys(headers) fold(out: "json", k) { outside_name(k) = "content-type" then line(k, core map_get(headers, k)) lower else out }
-    kind has "json" then json write(x)
-    else core type_of(x) = "String" then x
-    else core failure("input", "only a String can be sent as " + kind _cut(14, kind _size) + ", not " + doors a_kind(core type_of(x)))
+    when {
+      kind has "json": json write(x)
+      core type_of(x) = "String": x
+      else: core failure("input", "only a String can be sent as " + kind _cut(14, kind _size) + ", not " + doors a_kind(core type_of(x)))
+    }
   }
   -- https://example.com:8000 of a whole address
   place(address String): {

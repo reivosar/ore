@@ -2,17 +2,19 @@ main {
   start: {
     a: core arguments()
     -- ore makes the next ore: its source, the runtime, and where to put it
-    a size = 4 and a _at 0 = "--make" then {
-      made: files_of_mac ore(a _at 1, a _at 2)
-      -- macOS remembers the signature of a file that was started, so the old file goes first
-      { core file_delete(a _at 3) } | else(e) { done }
-      core file_write(a _at 3, made)
-      core file_mode(a _at 3, 493)
+    when {
+      a size = 4 and a _at 0 = "--make": {
+        made: files_of_mac ore(a _at 1, a _at 2)
+        -- macOS remembers the signature of a file that was started, so the old file goes first
+        { core file_delete(a _at 3) } | else(e) { done }
+        core file_write(a _at 3, made)
+        core file_mode(a _at 3, 493)
+      }
+      a size = 0: prompt start
+      a _at 0 = "test": test(a size > 1 then a _at 1 else ".")
+      a _at 0 = "tidy": tidy(a size > 1 then a _at 1 else ".")
+      else: app(a _at 0, lists part(a, 1, a size))
     }
-    else a size = 0 then prompt start
-    else a _at 0 = "test" then test(a size > 1 then a _at 1 else ".")
-    else a _at 0 = "tidy" then tidy(a size > 1 then a _at 1 else ".")
-    else app(a _at 0, lists part(a, 1, a size))
   }
 
   load(path String, testing Bool): {
@@ -42,7 +44,11 @@ main {
     r: tidying files(path)
     r changed each(f) { core out(f + " is laid out\n") }
     r wrong each(w) { core err(told(w) + "\n") }
-    r wrong size > 0 then core exit(2) else r changed size = 0 then core out("everything is tidy\n") else done
+    when {
+      r wrong size > 0: core exit(2)
+      r changed size = 0: core out("everything is tidy\n")
+      else: done
+    }
   }
   folder_of(path String): lists part(path split "/", 0, (path split "/") size - 1) each(x) { x + "/" } | join
   told(w Map): core map_has(w, "file") then w file + " line " + w line text + ": " + w text else w text
@@ -80,11 +86,17 @@ main {
         out + (lost each(i) { {file: d file, line: d line, text: "the table " + table + " has no column " + d attrs _at i} })
       }
     }
+    made: maps values(p world queries) where(q) { q making }
     queries: maps values(p world queries) where(q) { not (q making) } fold(out: [], q) {
       tried: { base ask("explain " + (queries_text(q tree) join), []) } | else(e) { e }
-      core type_of(tried) = "String" then out add {file: q path, line: 1, text: tried} else out
+      core type_of(tried) = "String" and not to_come(tried, made) then out add {file: q path, line: 1, text: tried} else out
     }
     types + queries
+  }
+  -- a table that is not there yet, but is written in tables.sql, is made when the app runs
+  to_come(said String, made List): {
+    before: "the database says: no such table: "
+    said starts before and made any(q) { projects mentions(q sql, said _cut(before _size, said _size) lower) }
   }
   -- a query with everything in it and nothing given, only to see whether its names are right
   queries_text(n Node): {
@@ -110,31 +122,42 @@ main {
       base close
       core exit(1)
     }
-    typed size > 0 then later finish else core shared("open") != done then http serve else core shared("batches") = true then asleep else later finish
+    when {
+      typed size > 0: later finish
+      core shared("open") != done: http serve
+      core shared("batches") = true: asleep
+      else: later finish
+    }
     base close
   }
   -- one message from the terminal. The lines of index.ore do not run, so a batch does not open an API on its way
   typed_message(p Program, typed List): {
     name: typed _at 0
     own: core map_has(p world names, "") then core map_get(p world names, "") else { {} }
-    to: core map_has(own, name) then core map_get(own, name) else core map_has(p outer, name) then core map_get(p outer, name) else { {id: "", kind: ""} }
+    to: when {
+      core map_has(own, name): core map_get(own, name)
+      core map_has(p outer, name): core map_get(p outer, name)
+      else: {id: "", kind: ""}
+    }
     -- an object is known by itself in its own folder, and by its interface everywhere else
     to id = "" or not (core map_has(p world types, to kind)) or core map_has(own, name) and to kind != to id then core failure("input", "there is no object named " + name) else {
       ops: core map_get(p world types, to kind) ops
       understands: "It understands: " + (core map_keys(ops) where(w) { not (w starts "_") } | join ", ")
-      typed size = 1 then core failure("input", name + " needs to be told what to do. " + understands)
-      else not (core map_has(ops, typed _at 1)) then core failure("input", name + " does not understand " + typed _at 1 + ". " + understands)
-      else {
-        s: core map_get(ops, typed _at 1)
-        given: lists part(typed, 2, typed size)
-        least: needed(s kinds, s kinds size)
-        given size > s params size or given size < least then {
-          names: s params size = 0 then "" else " (" + (s params join ", ") + ")"
-          core failure("input", s word + " takes " + (least < s params size then "$least to " else "") + projects values_text(s params size) + names + ", not " + given size text)
-        } else {
-          core send(core global(to id), s word, doors ready(to id, s word, s params, lists numbers(0, s params size, []) each(i) {
-            i < given size then checks tried(s params _at i, () { doors from_terminal(given _at i, s kinds _at i, s params _at i) }) else { {value: done, errors: []} }
-          }))
+      when {
+        typed size = 1: core failure("input", name + " needs to be told what to do. " + understands)
+        not (core map_has(ops, typed _at 1)): core failure("input", name + " does not understand " + typed _at 1 + ". " + understands)
+        else: {
+          s: core map_get(ops, typed _at 1)
+          given: lists part(typed, 2, typed size)
+          least: needed(s kinds, s kinds size)
+          given size > s params size or given size < least then {
+            names: s params size = 0 then "" else " (" + (s params join ", ") + ")"
+            core failure("input", s word + " takes " + (least < s params size then "$least to " else "") + projects values_text(s params size) + names + ", not " + given size text)
+          } else {
+            core send(core global(to id), s word, doors ready(to id, s word, s params, lists numbers(0, s params size, []) each(i) {
+              i < given size then checks tried(s params _at i, () { doors from_terminal(given _at i, s kinds _at i, s params _at i) }) else { {value: done, errors: []} }
+            }))
+          }
         }
       }
     }
@@ -149,7 +172,11 @@ main {
     i = lines size then done else {
       l: lines _at i
       l type = "" then {
-        core bit_and(l does, 2) != 0 then core global(l word) else core bit_and(l does, 1) != 0 then ahead(l word) else done
+        when {
+          core bit_and(l does, 2) != 0: core global(l word)
+          core bit_and(l does, 1) != 0: ahead(l word)
+          else: done
+        }
       } else show(core send(core global(l type), l word, []))
       run(lines, i + 1)
     }
@@ -264,7 +291,11 @@ prompt {
   }
   one(state Map, l Map): {
     l type = "" then {
-      core bit_and(l does, 2) != 0 then core global(l word) else core bit_and(l does, 1) != 0 then main ahead(l word) else done
+      when {
+        core bit_and(l does, 2) != 0: core global(l word)
+        core bit_and(l does, 1) != 0: main ahead(l word)
+        else: done
+      }
       state
     } else {
       r: { ["", core send(core global(l type), l word, [])] } | else(e) { [core cell("kind"), e] }

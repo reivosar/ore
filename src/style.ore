@@ -3,16 +3,22 @@ styles {
   longest: 30
 
   notes(read List): read fold(out: [], r) {
-    r nodes fold(o: out, x) { ((x marks add x node) fold(q: o, n) { q + of(n, r file path, done) }) }
+    r nodes fold(o: out, x) { ((x marks add x node) fold(q: o, n) { q + of(n, r file path, false) }) }
   }
-  -- told: what is compared in the row that this belongs to, when it was told already
-  of(n Node, file String, told Any): {
-    row: n kind = "then" and n n = 1 then compared(n kids _at 0) else done
-    inside: row != done and told != done and tidying same(row, told)
-    long_row: row != done and not inside and rows(n, row) >= 3
+  -- inside: whether this is a later question of a row that was told already
+  of(n Node, file String, inside Bool): {
+    asked: inside then 0 else questions n
     mine: named(n, file) + (n kind = "operation" and n n > longest then [projects mistake(file, n line, n text + " has " + n n text + " lines. Up to " + longest text + " is easy to read: give a part of it a name of its own")] else [])
-      + (long_row then [projects mistake(file, row line, shown(row) + " is compared " + rows(n, row) text + " times in a row. Write it once, as in " + shown(row) + " when { 1: \"one\", else: \"many\" }")] else [])
-    (lists numbers(0, n kids size, [])) fold(out: mine, i) { out + of(n kids _at i, file, i = 2 and (inside or long_row) then row else done) }
+      + (asked > 1 then [projects mistake(file, n kids _at 0 line, in_a_row(n, asked))] else [])
+    (lists numbers(0, n kids size, [])) fold(out: mine, i) { out + of(n kids _at i, file, i = 2 and (inside or asked > 1)) }
+  }
+  -- how many questions follow one another in a then b else c then d else e
+  questions(n Node): n kind != "then" or n n != 1 then 0 else 1 + (n kids size > 2 then questions(n kids _at 2) else 0)
+  in_a_row(n Node, asked Number): {
+    one: compared(n kids _at 0)
+    one != done and rows(n, one) = asked then {
+      shown(one) + " is compared " + asked text + " times in a row. Write it once, as in " + shown(one) + " when { 1: \"one\", else: \"many\" }"
+    } else asked text + " questions are asked in a row. Write one on each line, as in when { price = 0: \"free\", sold: \"gone\", else: \"for sale\" }"
   }
   shown(n Node): n kind when {
     "word": n text
@@ -23,7 +29,11 @@ styles {
   -- my_value for a thing, and MyType for a type
   named(n Node, file String): {
     given: ["typedef", "object", "attribute", "operation", "promise", "param", "named", "catch"] has n kind and n text != "" and not (n text starts "_")
-    want: not given then n text else n kind = "typedef" then joined(n text) else parted(n text)
+    want: when {
+      not given: n text
+      n kind = "typedef": joined(n text)
+      else: parted(n text)
+    }
     want = n text then [] else [projects mistake(file, n line, "write " + want + ", not " + n text)]
   }
   parted(w String): w replace("[A-Z]+" pattern, (x) { "_" + x lower })

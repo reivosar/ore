@@ -41,9 +41,11 @@ csv {
       piece: s _cut(from, at)
       now: line + breaks(piece, 0, 0)
       after: at + 1
-      after < s _size and s _byte after = 34 then inside(s, after + 1, now, began, parts add piece + "\"")
-      else after < s _size and s _byte after != 44 and not ends(s, after) then core failure("input", "line " + now text + ": after a closing quote, a comma or the end of the line is expected")
-      else [core text_join(parts add piece), after, now]
+      when {
+        after < s _size and s _byte after = 34: inside(s, after + 1, now, began, parts add piece + "\"")
+        after < s _size and s _byte after != 44 and not ends(s, after): core failure("input", "line " + now text + ": after a closing quote, a comma or the end of the line is expected")
+        else: [core text_join(parts add piece), after, now]
+      }
     }
   }
   breaks(s String, from Number, n Number): {
@@ -60,9 +62,11 @@ csv {
     all: first _at 1 each(t) { title(t trim) }
     lists numbers(0, all size, []) each(i) {
       t: all _at i
-      t = "" then core failure("input", "column " + (i + 1) text + " has no name in the first line")
-      else all place_of t <= i then core failure("input", "two columns are named " + t + " in the first line")
-      else t
+      when {
+        t = "": core failure("input", "column " + (i + 1) text + " has no name in the first line")
+        all place_of t <= i: core failure("input", "two columns are named " + t + " in the first line")
+        else: t
+      }
     }
   }
   -- Unit Price and unitPrice are unit_price here. A name that is not in ASCII stays as it is
@@ -77,9 +81,11 @@ csv {
     big: c >= 65 and c <= 90
     apart: out size > 0 and out last != 95
     small: before >= 97 and before <= 122 or numbers digit(before)
-    big then letters(b, i + 1, (small and apart then out add 95 else out) add c + 32)
-    else c >= 97 and c <= 122 or numbers digit(c) then letters(b, i + 1, out add c)
-    else letters(b, i + 1, apart then out add 95 else out)
+    when {
+      big: letters(b, i + 1, (small and apart then out add 95 else out) add c + 32)
+      c >= 97 and c <= 122 or numbers digit(c): letters(b, i + 1, out add c)
+      else: letters(b, i + 1, apart then out add 95 else out)
+    }
   }
 
   write(rows List): {
@@ -90,14 +96,16 @@ csv {
   -- [name, value] for each
   fields(r Any): {
     kind: core type_of(r)
-    kind = "Map" then core map_keys(r) each(k) { [k, core map_get(r, k)] }
-    else core text_find(kind, "/", 0) < 0 or core is_object(r) then core failure("input", "only a list of records or Maps can be written as CSV, not of " + shower plain_name(kind))
-    else {
-      names: core attributes(kind)
-      values: core fields(r)
-      own: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") } each(i) { [names _at i _at 0, values _at i] }
-      known_id: records kept(r) and not (names any(a) { a _at 0 = "id" }) and core map_has(records notes(r), "id")
-      known_id then [["id", records saved(r, "id")]] + own else own
+    when {
+      kind = "Map": core map_keys(r) each(k) { [k, core map_get(r, k)] }
+      core text_find(kind, "/", 0) < 0 or core is_object(r): core failure("input", "only a list of records or Maps can be written as CSV, not of " + shower plain_name(kind))
+      else: {
+        names: core attributes(kind)
+        values: core fields(r)
+        own: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") } each(i) { [names _at i _at 0, values _at i] }
+        known_id: records kept(r) and not (names any(a) { a _at 0 = "id" }) and core map_has(records notes(r), "id")
+        known_id then [["id", records saved(r, "id")]] + own else own
+      }
     }
   }
   values(r List, names List): names each(n) { r where(f) { f _at 0 = n } | fold(out: done, f) { f _at 1 } }

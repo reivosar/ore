@@ -62,9 +62,11 @@ prims {
   knows(a): {
     w: words of(v(a, 1))
     k: is kind(v(a, 0))
-    k = 9 then make truth(maps find(v(a, 0), w) != 0)
-    else k = 17 and types attribute(core load(v(a, 0), 8), w) > 0 - 1 then 6
-    else make truth(types answers(v(a, 0), w) != 0)
+    when {
+      k = 9: make truth(maps find(v(a, 0), w) != 0)
+      k = 17 and types attribute(core load(v(a, 0), 8), w) > 0 - 1: 6
+      else: make truth(types answers(v(a, 0), w) != 0)
+    }
   }
   -- not the ones every record has
   has_operation(a): make truth(types op(types type(v(a, 0)), words of(v(a, 1))) != 0)
@@ -153,19 +155,33 @@ prims {
     n: texts size(v(a, 0))
     from < 0 or from > n then wrong("text_find") else {
       p: core c_memmem(v(a, 0) + 8 + from, n - from, v(a, 1) + 8, texts size(v(a, 1)))
-      texts size(v(a, 1)) = 0 then from * 2 + 1 else p = 0 then 0 - 1 else (p - v(a, 0) - 8) * 2 + 1
+      when {
+        texts size(v(a, 1)) = 0: from * 2 + 1
+        p = 0: 0 - 1
+        else: (p - v(a, 0) - 8) * 2 + 1
+      }
     }
   } else wrong("text_find")
   -- is it written in UTF-8?
   text_sound(a): make truth(sound(v(a, 0) + 8, v(a, 0) + 8 + texts size(v(a, 0))))
-  sound(p, end): p >= end then 1
-    else p + 4 <= end and core and(core word(p, 0), 2155905152) = 0 then sound(p + 4, end)
-    else {
+  sound(p, end): when {
+    p >= end: 1
+    p + 4 <= end and core and(core word(p, 0), 2155905152) = 0: sound(p + 4, end)
+    else: {
       c: core byte(p, 0)
       n: c when { < 128: 1, < 194: 0, < 224: 2, < 240: 3, < 245: 4, else: 0 }
-      n = 0 or p + n > end then 0 else follows(p, n - 1) then sound(p + n, end) else 0
+      when {
+        n = 0 or p + n > end: 0
+        follows(p, n - 1): sound(p + n, end)
+        else: 0
+      }
     }
-  follows(p, n): n = 0 then 1 else core and(core byte(p, n), 192) = 128 then follows(p, n - 1) else 0
+  }
+  follows(p, n): when {
+    n = 0: 1
+    core and(core byte(p, n), 192) = 128: follows(p, n - 1)
+    else: 0
+  }
   text_join(a): is list(v(a, 0)) then {
     n: total(core load(v(a, 0), 16) + 16, core load(v(a, 0), 8), 0)
     n < 0 then wrong("text_join") else {
@@ -175,7 +191,11 @@ prims {
       t
     }
   } else wrong("text_join")
-  total(p, n, sum): n = 0 then sum else not is text(core load(p, 0)) then 0 - 1 else total(p + 8, n - 1, sum + texts size(core load(p, 0)))
+  total(p, n, sum): when {
+    n = 0: sum
+    not is text(core load(p, 0)): 0 - 1
+    else: total(p + 8, n - 1, sum + texts size(core load(p, 0)))
+  }
   joined(p, n, to): n = 0 then 0 else {
     core c_memcpy(to, core load(p, 0) + 8, texts size(core load(p, 0)))
     joined(p + 8, n - 1, to + texts size(core load(p, 0)))
@@ -261,22 +281,26 @@ prims {
     say text(types kind(x))
     fails told("unexpected")
   }
-  number_parts(a): is kind(v(a, 0)) = 25 then {
-    p: hold put(v(a, 0))
-    hold put(3)
-    l: make list(p, 2)
-    core set_top(p)
-    l
-  } else is number(v(a, 0)) and is kind(v(a, 0)) != 23 then {
-    p: core top()
-    n: numbers n(v(a, 0))
-    d: numbers d(v(a, 0))
-    hold put(make number(n))
-    hold put(make number(d))
-    l: make list(p, 2)
-    core set_top(p)
-    l
-  } else not_number(v(a, 0))
+  number_parts(a): when {
+    is kind(v(a, 0)) = 25: {
+      p: hold put(v(a, 0))
+      hold put(3)
+      l: make list(p, 2)
+      core set_top(p)
+      l
+    }
+    is number(v(a, 0)) and is kind(v(a, 0)) != 23: {
+      p: core top()
+      n: numbers n(v(a, 0))
+      d: numbers d(v(a, 0))
+      hold put(make number(n))
+      hold put(make number(d))
+      l: make list(p, 2)
+      core set_top(p)
+      l
+    }
+    else: not_number(v(a, 0))
+  }
   two(a): is_whole(v(a, 0)) and is_whole(v(a, 1))
   div(a): two(a) and v(a, 1) != 1 then make number(whole(v(a, 0)) / whole(v(a, 1))) else wrong("div")
   mod(a): two(a) and v(a, 1) != 1 then make number(core mod(whole(v(a, 0)), whole(v(a, 1)))) else wrong("mod")
@@ -414,10 +438,14 @@ prims {
       make text(from, at - from)
     } else {
       more: fill
-      more > 0 then line(a) else n = 0 then fails with("notfound", "there is no more to read") else {
-        from: core g("in") + core g("in at")
-        core s("in at", core g("in end"))
-        make text(from, n)
+      when {
+        more > 0: line(a)
+        n = 0: fails with("notfound", "there is no more to read")
+        else: {
+          from: core g("in") + core g("in at")
+          core s("in at", core g("in end"))
+          make text(from, n)
+        }
       }
     }
   }
@@ -436,6 +464,8 @@ prims {
     k
   }
 
+  -- whether a transaction is still open on this connection
+  sql_whole(a): make truth(core int(core c_sqlite3_get_autocommit(whole(v(a, 0)))) = 0)
   sql_close(a): {
     core c_sqlite3_close(whole(v(a, 0)))
     10
@@ -791,7 +821,13 @@ sqls {
     db: prims whole(prims v(a, 0))
     core int(core c_sqlite3_prepare_v2(db, prims v(a, 1) + 8, 0 - 1, core world("statement"), 0)) != 0 then bad(db) else {
       s: core g("statement")
-      r: bound(s, a, 0) then rows(db, s) else 0
+      r: when {
+        core int(core c_sqlite3_bind_parameter_count(s)) != core load(prims v(a, 2), 8): {
+          fails with("unexpected", "the SQL asks for a value with ?, :name, @name, or \$name, and nothing is given there. In a .sql file, write /* name */")
+        }
+        bound(s, a, 0): rows(db, s)
+        else: 0
+      }
       core c_sqlite3_finalize(s)
       r
     }
@@ -799,19 +835,21 @@ sqls {
   bound(s, a, i): i = core load(prims v(a, 2), 8) then 1 else {
     x: core load(core load(prims v(a, 2), 16) + 16, 8 * i)
     k: is kind(x)
-    ok: is small(x) then fine(core c_sqlite3_bind_int64(s, i + 1, core sar(x, 1)))
-      else x = 10 then fine(core c_sqlite3_bind_null(s, i + 1))
-      else x < 16 then fine(core c_sqlite3_bind_int64(s, i + 1, x = 6))
-    else k when {
-      3: fine(core c_sqlite3_bind_text(s, i + 1, x + 8, texts size(x), 0 - 1))
-      1: decimal(s, i + 1, x)
-      23: fine(core f_sqlite3_bind_double(core load(x, 8), s, i + 1))
-      25: fails with("unexpected", "the database cannot keep a whole number this large")
-      else: {
-        say begin
-        say words("the database cannot keep ")
-        say text(types kind(x))
-        fails told("unexpected")
+    ok: when {
+      is small(x): fine(core c_sqlite3_bind_int64(s, i + 1, core sar(x, 1)))
+      x = 10: fine(core c_sqlite3_bind_null(s, i + 1))
+      x < 16: fine(core c_sqlite3_bind_int64(s, i + 1, x = 6))
+      else: k when {
+        3: fine(core c_sqlite3_bind_text(s, i + 1, x + 8, texts size(x), 0 - 1))
+        1: decimal(s, i + 1, x)
+        23: fine(core f_sqlite3_bind_double(core load(x, 8), s, i + 1))
+        25: fails with("unexpected", "the database cannot keep a whole number this large")
+        else: {
+          say begin
+          say words("the database cannot keep ")
+          say text(types kind(x))
+          fails told("unexpected")
+        }
       }
     }
     ok then bound(s, a, i + 1) else 0
@@ -928,56 +966,69 @@ sqls {
     t: core int(core c_sqlite3_value_type(q))
     t = 5 then 0 else {
       core store(m, 16, 1)
-      t = 1 then plus(m, core c_sqlite3_value_int64(q), 0) else t = 2 then {
-        b: core c_calloc(1, 64)
-        shortest(core d_sqlite3_value_double(q), b)
-        core byte(b, 0) = 45 then digits(m, b + 1, 0, 0, 0, 0 - 1) else digits(m, b, 0, 0, 0, 1)
-        core c_free(b)
-      } else core store(m, 24, 1)
+      t when {
+        1: plus(m, core c_sqlite3_value_int64(q), 0)
+        2: {
+          b: core c_calloc(1, 64)
+          shortest(core d_sqlite3_value_double(q), b)
+          core byte(b, 0) = 45 then digits(m, b + 1, 0, 0, 0, 0 - 1) else digits(m, b, 0, 0, 0, 1)
+          core c_free(b)
+        }
+        else: core store(m, 24, 1)
+      }
     }
   }
   digits(m, p, n, places, point, minus): {
     c: core byte(p, 0)
-    c = 46 then digits(m, p + 1, n, places, 1, minus)
-    else c > 47 and c < 58 then digits(m, p + 1, n * 10 + c - 48, places + point, point, minus)
-    else c when {
-      101: plus(m, n * minus, places - core int(core c_atoi(p + 1)))
-      0: plus(m, n * minus, places)
-      else: core store(m, 24, 1)
+    when {
+      c = 46: digits(m, p + 1, n, places, 1, minus)
+      c > 47 and c < 58: digits(m, p + 1, n * 10 + c - 48, places + point, point, minus)
+      else: c when {
+        101: plus(m, n * minus, places - core int(core c_atoi(p + 1)))
+        0: plus(m, n * minus, places)
+        else: core store(m, 24, 1)
+      }
     }
   }
   plus(m, n, places): {
     have: core load(m, 8)
-    places > 18 or places < 0 - 18 then core store(m, 24, 2)
-    else places < have then { tenfold(n) then plus(m, n * 10, places + 1) else core store(m, 24, 2) }
-    else have < places then {
-      tenfold(core load(m, 0)) then {
-        core store(m, 0, core load(m, 0) * 10)
-        core store(m, 8, have + 1)
-        plus(m, n, places)
-      } else core store(m, 24, 2)
+    when {
+      places > 18 or places < 0 - 18: core store(m, 24, 2)
+      places < have: tenfold(n) then plus(m, n * 10, places + 1) else core store(m, 24, 2)
+      have < places: {
+        tenfold(core load(m, 0)) then {
+          core store(m, 0, core load(m, 0) * 10)
+          core store(m, 8, have + 1)
+          plus(m, n, places)
+        } else core store(m, 24, 2)
+      }
+      numbers adds_up(core load(m, 0), n): core store(m, 0, core load(m, 0) + n)
+      else: core store(m, 24, 2)
     }
-    else numbers adds_up(core load(m, 0), n) then core store(m, 0, core load(m, 0) + n) else core store(m, 24, 2)
   }
   tenfold(n): numbers fits(n, 10)
   finish(x): {
     m: core c_sqlite3_aggregate_context(x, 0)
-    m = 0 then core c_sqlite3_result_null(x)
-    else core load(m, 16) = 0 then core c_sqlite3_result_null(x)
-    else core load(m, 24) when {
-      1: core c_sqlite3_result_error(x, "sum needs numbers", 0 - 1)
-      2: long(x)
-      else: summed(x, core load(m, 0), core load(m, 8))
+    when {
+      m = 0: core c_sqlite3_result_null(x)
+      core load(m, 16) = 0: core c_sqlite3_result_null(x)
+      else: core load(m, 24) when {
+        1: core c_sqlite3_result_error(x, "sum needs numbers", 0 - 1)
+        2: long(x)
+        else: summed(x, core load(m, 0), core load(m, 8))
+      }
     }
   }
   long(x): core c_sqlite3_result_error(x, "this sum is too long to be exact", 0 - 1)
-  summed(x, n, places): places > 0 and core mod(n, 10) = 0 then summed(x, n / 10, places - 1)
-    else places = 0 then core c_sqlite3_result_int64(x, n)
-    else numbers plain(n) > 999999999999999 then long(x)
-    else {
+  summed(x, n, places): when {
+    places > 0 and core mod(n, 10) = 0: summed(x, n / 10, places - 1)
+    places = 0: core c_sqlite3_result_int64(x, n)
+    numbers plain(n) > 999999999999999: long(x)
+    else: {
       b: core c_calloc(1, 64)
       core v3_snprintf(b, 64, "%llde-%d", n, places)
       core f_sqlite3_result_double(core d_strtod(b, 0), x)
       core c_free(b)
     }
+  }
 }

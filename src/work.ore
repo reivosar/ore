@@ -12,6 +12,7 @@ wholes {
     core set_cell("whole", turn)
     core set_cell("later", [])
     core set_cell("parts", [])
+    core set_cell("lost", "")
     r: attempt(do)
     core share("whole", done)
     core set_cell("whole", done)
@@ -38,23 +39,33 @@ wholes {
   }
   keep(do Block): {
     v: core run(do)
-    base do("commit")
+    going("commit", [])
     views opened > 0 then core share("behind", true) else done
     v
+  }
+
+  -- After a full disk, SQLite puts everything back by itself. What comes after it is not to be kept alone,
+  -- even when that failure was caught, so nothing goes on from there.
+  going(sql String, args List): {
+    core sql_whole(base handle) then done else {
+      why: core cell("lost")
+      core failure("unexpected", "the database has put back everything in db transaction { }" + (why = "" then "" else ": " + why))
+    }
+    core sql(base handle, sql, args)
   }
 
   -- A failure that is caught puts back what was changed on its way, and nothing else.
   mark: inside then {
     parts: core cell("parts")
-    base do("savepoint part" + parts size text)
     core set_cell("parts", parts add (core cell("later")))
+    going("savepoint part" + parts size text, [])
     done
   } else done
   settle(v Any): {
     inside then {
       parts: lists part(core cell("parts"), 0, core cell("parts") size - 1)
+      going("release part" + parts size text, [])
       core set_cell("parts", parts)
-      base do("release part" + parts size text)
     } else done
     v
   }
@@ -65,8 +76,14 @@ wholes {
       parts: lists part(all, 0, all size - 1)
       core set_cell("parts", parts)
       core set_cell("later", all last)
-      base do("rollback to part" + parts size text)
-      base do("release part" + parts size text)
+      when {
+        core sql_whole(base handle): {
+          base do("rollback to part" + parts size text)
+          base do("release part" + parts size text)
+        }
+        core cell("lost") = "": core set_cell("lost", e)
+        else: done
+      }
     } else done
     core failure(kind, e)
   }
@@ -129,7 +146,11 @@ logs {
   }
   message(object String, word String, names List, args List, shown Any): {
     parts: (lists numbers(0, names size, [])) each(i) {
-      shown = done then " " + shower literal(args _at i) else shown has names _at i then " " + names _at i + ": " + shower literal(args _at i) else ""
+      when {
+        shown = done: " " + shower literal(args _at i)
+        shown has names _at i: " " + names _at i + ": " + shower literal(args _at i)
+        else: ""
+      }
     }
     object + " " + word + (parts join)
   }

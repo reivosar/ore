@@ -1,0 +1,179 @@
+=== the example hello
+--- example hello.ore
+--- ore hello.ore
+"Hello"
+11
+0.3
+1320
+"One apple is 1200 yen, and three are 3600 yen"
+["apple", "banana", "cherry"]
+
+=== the example choose
+--- example choose.ore
+--- ore choose.ore
+"in stock"
+"on sale"
+"medium"
+"closed"
+
+=== the example lists
+--- example lists.ore
+--- ore lists.ore
+name    color   price
+apple   red       120
+lemon   yellow    150
+cherry  red       300
+["apple", "banana", "cherry", "lemon"]
+650
+"cherry"
+true
+["red: 2", "yellow: 2"]
+[3, 2, 1]
+15
+
+=== the example words
+--- example words.ore
+--- ore words.ore
+10
+3
+["A-120", "B-7", "C-33"]
+"Order <A-120> and order <B-7> were sent. Order <C-33> waits."
+[2026, 12, 31]
+"OREORE"
+
+=== the example types
+--- example types.ore
+--- ore types.ore
+360
+"3 x apple"
+1200
+"10 x apple (gift)"
+3
+[334 JPY, 333 JPY, 333 JPY]
+2027-01-01
+30
+
+=== the example failures
+--- example failures.ore
+--- ore failures.ore
+3
+0
+"sorry, only 2 left"
+"\"12a\" is not a number"
+
+=== the example rank
+--- example rank.ore
+--- ore rank.ore
+["gold", "silver", "bronze"]
+--- ore rank.ore ranks of 1200
+"gold"
+
+=== the example discount
+--- example discount.ore
+--- serve discount.ore
+--- ask GET /prices/discount?amount=1200&rate=0.1
+200 1080
+
+=== the example todo
+--- example todo
+--- serve .
+--- ask POST /todos/plan {"text": "buy milk"}
+200 {"id":"(id)","text":"buy milk","finished":false}
+--- ask GET /todos/open_ones
+200 [{"id":"(id)","text":"buy milk","finished":false}]
+--- ask POST /todos/plan {"text": ""}
+400 {"error":"text must not be empty","errors":[{"fields":["text"],"message":"text must not be empty"}]}
+
+=== the example shop
+--- example shop
+--- ore .
+"apple"
+"banana"
+"sold"
+"only 1 of apple left"
+["sold", "only 0 of apple left", "sold"]
+["apple: 0", "banana: 0"]
+["apple", "apple", "banana"]
+--- ore .
+"apple"
+"banana"
+"sold"
+"only 1 of apple left"
+["sold", "only 0 of apple left", "sold"]
+["apple: 0", "banana: 0"]
+["apple", "apple", "banana"]
+
+=== the example search
+--- example search
+--- ore .
+"A cup of tea"
+"Bread at home"
+"Drawing tea"
+"Stars"
+["A cup of tea", "Bread at home", "Drawing tea", "Stars"]
+title          price
+A cup of tea    1200
+Bread at home   2400
+Drawing tea     3000
+["A cup of tea", "Bread at home", "Drawing tea"]
+["Drawing tea"]
+--- ore . books_for under 3000
+title          price
+A cup of tea    1200
+Bread at home   2400
+Drawing tea     3000
+--- ore . books_for under 3000 art
+title        price
+Drawing tea   3000
+
+=== the example sales
+--- example sales
+--- ore .
+shop   total
+tokyo    760
+osaka   1400
+1000
+--- ore . report closed_on 2026-12-31
+1000
+--- ore . report save totals.csv
+"written to totals.csv"
+--- ore . report closed_on tomorrow
+date should be a Date, not "tomorrow"
+(exit 1)
+
+=== the example booking
+--- example booking
+--- serve .
+--- ask POST /bookings/plan {"booking": {"name": "", "people": 12, "start": "2026-12-31", "finish": "2026-12-30"}}
+400 {"error":"please write the name, people must be from 1 to 10, the end must be after the start","errors":[{"fields":["booking.name"],"message":"please write the name"},{"fields":["booking.people"],"message":"people must be from 1 to 10"},{"fields":["booking.start","booking.finish"],"message":"the end must be after the start"}]}
+--- ask POST /bookings/plan {"booking": {"name": "Taro", "people": 2, "start": "2026-12-28", "finish": "2026-12-31"}}
+200 "Taro: 3 nights for 2"
+--- ask GET /bookings/size
+200 1
+
+=== the example mail
+--- example mail
+--- ore .
+"written to taro@example.com"
+"name must not be empty\naddress must be an email address"
+--- ore test
+2 passed, 0 failed
+
+=== the example rates
+--- example rates
+--- ore test
+2 passed, 0 failed
+--- ore .
+settings: RATES_KEY is required
+(exit 2)
+
+=== the example cleaner
+--- example cleaner
+--- file old.log
+old
+--- ore . cleaner clean '0 seconds'
+"1 taken away"
+--- file index.ore
+files find "old.log" | else(reason) reason
+--- ore .
+"old.log is not found"

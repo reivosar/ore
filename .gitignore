@@ -7,3 +7,6 @@ __pycache__/
 *.db-shm
 *.sqlite3
 *.log
+.env
+examples/mail/letters.txt
+examples/sales/totals.csv

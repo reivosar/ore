@@ -1,0 +1,25 @@
+-- Searching with SQL in a file of its own: find_books.sql becomes a message to db.
+-- bin/ore examples/search
+-- bin/ore examples/search books_for under 3000 art
+
+books_for {
+  @use(db)
+  -- shelf may be left out. The query asks whether it is given
+  under(most Number, shelf Optional[String]): db find_books {
+    most: most,
+    shelves: shelf,
+    cheap_first: true
+  }
+}
+
+db tables
+db books delete
+db books add {title: "A cup of tea", price: 1200, shelf: "food"} | title
+db books add {title: "Bread at home", price: 2400, shelf: "food"} | title
+db books add {title: "Drawing tea", price: 3000, shelf: "art"} | title
+db books add {title: "Stars", price: 4800, shelf: "science"} | title
+
+db find_books {most: 5000, cheap_first: false} | each title
+db find_books {most: 3000, cheap_first: true, shelves: ["food", "art"]}
+db find_books {most: 5000, cheap_first: false, words: ["tea", "home"], match: "or"} | each title
+db find_books {most: 5000, cheap_first: false, words: ["tea", "Draw"], match: "and"} | each title

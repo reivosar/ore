@@ -100,7 +100,11 @@ ID {
   !=(other Any): shower text_of(other) != _hex
   <(other Any): _hex < shower text_of(other)
   >(other Any): _hex > shower text_of(other)
-  _reverse(word String, other Any): word when { "=": other = _hex, "!=": other != _hex, else: core failure("unexpected", "an ID cannot be used with " + word) }
+  _reverse(word String, other Any): word when {
+    "=": other = _hex
+    "!=": other != _hex
+    else: core failure("unexpected", "an ID cannot be used with " + word)
+  }
   text: _hex
 }
 
@@ -120,7 +124,11 @@ ids {
   after(now Number): {
     core lock("ids")
     old: core shared("last id") = done then [0, 0] else core shared("last id")
-    next: now > old _at 0 then [now, 0] else old _at 1 = 4095 then [old _at 0 + 1, 0] else [old _at 0, old _at 1 + 1]
+    next: when {
+      now > old _at 0: [now, 0]
+      old _at 1 = 4095: [old _at 0 + 1, 0]
+      else: [old _at 0, old _at 1 + 1]
+    }
     core share("last id", next)
     core unlock("ids")
     next
@@ -192,20 +200,24 @@ Money {
 }
 
 moneys {
-  same(a Money, b Money, how String): {
-    core type_of(b) != "Money" then core failure("unexpected", "a Number cannot be " + how + " Money")
-    else a currency = b currency then true
-    else core failure("unexpected", b currency + " cannot be " + how + " " + a currency)
+  same(a Money, b Money, how String): when {
+    core type_of(b) != "Money": core failure("unexpected", "a Number cannot be " + how + " Money")
+    a currency = b currency: true
+    else: core failure("unexpected", b currency + " cannot be " + how + " " + a currency)
   }
   places(currency String): ["JPY", "KRW", "VND"] has currency then 0 else 2
   -- the smallest coins are given out one by one, so nothing is lost
   shares(m Money, n Number): {
     scale: numbers power(10, places(m currency))
     coins: m amount * scale
-    coins floor != coins then core failure("unexpected", written(m) + " is finer than the smallest coin") else n < 1 then core failure("unexpected", "money cannot be split into " + n text) else {
-      each_one: (coins / n) floor
-      left: coins - each_one * n
-      lists numbers(0, n, []) each(i) { Money(amount: (each_one + (i < left then 1 else 0)) / scale, currency: m currency) }
+    when {
+      coins floor != coins: core failure("unexpected", written(m) + " is finer than the smallest coin")
+      n < 1: core failure("unexpected", "money cannot be split into " + n text)
+      else: {
+        each_one: (coins / n) floor
+        left: coins - each_one * n
+        lists numbers(0, n, []) each(i) { Money(amount: (each_one + (i < left then 1 else 0)) / scale, currency: m currency) }
+      }
     }
   }
   read(s String): {

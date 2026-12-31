@@ -26,7 +26,11 @@ search {
     core load(p, 72) then 0 else core store(p, 112, skipped(p, first(p, 3), core c_calloc(1, 256), 0))
     tables put(core g("patterns"), words of(t), p)
   }
-  placed(s, n): n = 0 then 0 else core load(s, 0) = 5 then 1 else placed(s + 64, n - 1)
+  placed(s, n): when {
+    n = 0: 0
+    core load(s, 0) = 5: 1
+    else: placed(s + 64, n - 1)
+  }
   skipped(p, s, map, c): c = 256 then map else {
     core set_byte(map, c, step(p, first(p, 3), c) = 2)
     skipped(p, s, map, c + 1)
@@ -45,21 +49,25 @@ search {
     n = 0 then 2 else {
       h: core and(hashed(core load(p, 56), n, before + 7), 1099511627775)
       old: looked(core load(p, 16), h, core load(p, 56), n, before)
-      core load(old, 0) != 0 then core load(old, 0) else core load(p, 24) > 4000 then {
-        forget(core load(p, 16), 8192)
-        core c_memset(p + 80, 0, 32)
-        core store(p, 24, 0)
-        core store(p, 136, core load(p, 136) + 1)
-        state(p, before)
-      } else {
-        s: core c_calloc(1, 2080 + 8 * n)
-        core store(s, 2056, n)
-        core store(s, 2064, before)
-        core store(s, 2072, h)
-        core c_memcpy(s + 2080, core load(p, 56), 8 * n)
-        core store(old, 0, s)
-        core store(p, 24, core load(p, 24) + 1)
-        s
+      when {
+        core load(old, 0) != 0: core load(old, 0)
+        core load(p, 24) > 4000: {
+          forget(core load(p, 16), 8192)
+          core c_memset(p + 80, 0, 32)
+          core store(p, 24, 0)
+          core store(p, 136, core load(p, 136) + 1)
+          state(p, before)
+        }
+        else: {
+          s: core c_calloc(1, 2080 + 8 * n)
+          core store(s, 2056, n)
+          core store(s, 2064, before)
+          core store(s, 2072, h)
+          core c_memcpy(s + 2080, core load(p, 56), 8 * n)
+          core store(old, 0, s)
+          core store(p, 24, core load(p, 24) + 1)
+          s
+        }
       }
     }
   }
@@ -67,7 +75,11 @@ search {
   looked(t, h, l, n, before): {
     e: t + 8 * core and(h, 8191)
     s: core load(e, 0)
-    s = 0 then e else core load(s, 2072) = h and core load(s, 2056) = n and core load(s, 2064) = before and core int(core c_memcmp(s + 2080, l, 8 * n)) = 0 then e else looked(t, h + 1, l, n, before)
+    when {
+      s = 0: e
+      core load(s, 2072) = h and core load(s, 2056) = n and core load(s, 2064) = before and core int(core c_memcmp(s + 2080, l, 8 * n)) = 0: e
+      else: looked(t, h + 1, l, n, before)
+    }
   }
   forget(t, n): n = 0 then 0 else {
     core load(t, 0) = 0 then 0 else core c_free(core load(t, 0))
@@ -86,7 +98,11 @@ search {
     v: next + core load(p, 128)
     core load(p, 136) = lost then core store(s, 8 * c, v) else v
   }
-  each(p, l, n, before, c): n = 0 then 0 else follow(p, core load(l, 0), before, c) then 1 else each(p, l + 8, n - 1, before, c)
+  each(p, l, n, before, c): when {
+    n = 0: 0
+    follow(p, core load(l, 0), before, c): 1
+    else: each(p, l + 8, n - 1, before, c)
+  }
   -- 1 when something was found, and then nothing that is less good matters
   follow(p, i, before, c): core load(core load(p, 32), 8 * i) = core load(p, 40) then 0 else {
     core store(core load(p, 32), 8 * i, core load(p, 40))
@@ -113,28 +129,34 @@ search {
   }
   letter(c): c > 47 and c < 58 or c > 64 and c < 91 or c > 96 and c < 123 or c = 95
   -- 0 nothing, 1 the end of a line, 2 a letter, 3 anything else
-  before(c): c = 10 then 1 else letter(c) then 2 else 3
-  holds(k, before, c): {
-    k when {
-      1: before = 0
-      2: c = 256
-      3: before < 2
-      4: c = 256 or c = 10
-      5: (before = 2) != letter(c)
-      else: (before = 2) = letter(c)
-    }
+  before(c): when {
+    c = 10: 1
+    letter(c): 2
+    else: 3
+  }
+  holds(k, before, c): k when {
+    1: before = 0
+    2: c = 256
+    3: before < 2
+    4: c = 256 or c = 10
+    5: (before = 2) != letter(c)
+    else: (before = 2) = letter(c)
   }
 
   -- Where the first one is, from i on. b is {first state, bytes to skip, state, at, found up to, from}. 0 when there is none
   found(p, b, t, n, i): {
-    s: first(p, core load(p, 72) = 0 then 3 else i = 0 then 0 else before(core byte(t, i - 1)))
+    s: first(p, when { core load(p, 72) = 0: 3, i = 0: 0, else: before(core byte(t, i - 1)) })
     core store(b, 0, s)
     core store(b, 8, core load(p, 112))
     core store(b, 16, s)
     core store(b, 24, t + i)
     core store(b, 32, 0)
     core store(b, 40, t + i)
-    go(p, b, t + n) then 1 else core load(p, 72) and i < n then found(p, b, t, n, after(t, n, i + 1)) else 0
+    when {
+      go(p, b, t + n): 1
+      core load(p, 72) and i < n: found(p, b, t, n, after(t, n, i + 1))
+      else: 0
+    }
   }
   go(p, b, end): {
     r: core limb_search_scan(b, end)
@@ -145,17 +167,22 @@ search {
       v: v0 = 0 then step(p, s, r = 1 then core byte(at, 0) else 256) else v0
       core and(v, 1) then core store(b, 32, at) else 0
       next: core and(v, 0 - 2)
-      next != 2 then {
-        core store(b, 16, next)
-        core store(b, 24, at + 1)
-        core store(b, 0, first(p, 3))
-        go(p, b, end)
-      } else core load(b, 32) != 0 then 1 else core load(b, 8) = 0 or core load(b, 40) = end then 0 else {
-        core store(b, 0, first(p, 3))
-        core store(b, 16, core load(b, 0))
-        core store(b, 40, core load(b, 40) + 1)
-        core store(b, 24, core load(b, 40))
-        go(p, b, end)
+      when {
+        next != 2: {
+          core store(b, 16, next)
+          core store(b, 24, at + 1)
+          core store(b, 0, first(p, 3))
+          go(p, b, end)
+        }
+        core load(b, 32) != 0: 1
+        core load(b, 8) = 0 or core load(b, 40) = end: 0
+        else: {
+          core store(b, 0, first(p, 3))
+          core store(b, 16, core load(b, 0))
+          core store(b, 40, core load(b, 40) + 1)
+          core store(b, 24, core load(b, 40))
+          go(p, b, end)
+        }
       }
     }
   }
@@ -170,11 +197,15 @@ search {
     core c_free(b)
     r
   }
-  all(p, b, t, n, i, k, most): i > n or k > most + most - 2 then k else found(p, b, t, n, i) = 0 then k else {
-    from: core load(b, 40) - t
-    to: core load(b, 32) - t
-    put(b, k, from, to)
-    all(p, b, t, n, to > from then to else after(t, n, to + 1), k + 2, most)
+  all(p, b, t, n, i, k, most): when {
+    i > n or k > most + most - 2: k
+    found(p, b, t, n, i) = 0: k
+    else: {
+      from: core load(b, 40) - t
+      to: core load(b, 32) - t
+      put(b, k, from, to)
+      all(p, b, t, n, to > from then to else after(t, n, to + 1), k + 2, most)
+    }
   }
   after(t, n, i): i < n and core and(core byte(t, i), 192) = 128 then after(t, n, i + 1) else i
   put(b, k, from, to): {
@@ -295,7 +326,11 @@ prims {
     done_: i = k
     done_ and inside then 0 else {
       s: inside then span(l, i) else from
-      e: inside then span(l, i + 1) else done_ then texts size(t) else span(l, i)
+      e: when {
+        inside: span(l, i + 1)
+        done_: texts size(t)
+        else: span(l, i)
+      }
       c: make blank(e - s)
       core c_memcpy(c + 8, t + 8 + s, e - s)
       core store(to, 0, c)
@@ -359,7 +394,12 @@ prims {
       place(p, n, i + 64, k - s)
     } else near(p, n, i, k)
   }
-  near(p, n, i, k): i >= n then n else core and(core byte(p, i), 192) = 128 then near(p, n, i + 1, k) else k = 0 then i else near(p, n, i + 1, k - 1)
+  near(p, n, i, k): when {
+    i >= n: n
+    core and(core byte(p, i), 192) = 128: near(p, n, i + 1, k)
+    k = 0: i
+    else: near(p, n, i + 1, k - 1)
+  }
 
   -- pieces of so many characters, one after the other, or with a step of one character
   text_pieces(a): {
@@ -521,24 +561,32 @@ prims {
   wide(n, m): m < n then wide(n, m + m) else m
   -- A place of the table: {the place in the list + 1 and the upper half of the hash, count}. The answer is how many there are
   counting(t, mask, p, n, i, seen): counted(t, mask, p, n, i, 0, seen)
-  counted(t, mask, p, n, i, k, seen): i = n then k else is text(core load(p, 8 * i)) = 0 then 0 - 1 else {
-    x: core load(p, 8 * i)
-    h: texts hash(x)
-    e: spot(t, mask, h, p, x, core shl(core shr(h, 32), 32))
-    new: core load(e, 0) = 0
-    new then {
-      core store(e, 0, core or(core shl(core shr(h, 32), 32), i + 1))
-      core store(seen, 16 * k, e)
-      core store(seen + 8, 16 * k, h)
-    } else 0
-    core store(e, 8, core load(e, 8) + 1)
-    counted(t, mask, p, n, i + 1, k + new, seen)
+  counted(t, mask, p, n, i, k, seen): when {
+    i = n: k
+    is text(core load(p, 8 * i)) = 0: 0 - 1
+    else: {
+      x: core load(p, 8 * i)
+      h: texts hash(x)
+      e: spot(t, mask, h, p, x, core shl(core shr(h, 32), 32))
+      new: core load(e, 0) = 0
+      new then {
+        core store(e, 0, core or(core shl(core shr(h, 32), 32), i + 1))
+        core store(seen, 16 * k, e)
+        core store(seen + 8, 16 * k, h)
+      } else 0
+      core store(e, 8, core load(e, 8) + 1)
+      counted(t, mask, p, n, i + 1, k + new, seen)
+    }
   }
   -- only when the upper half is the same are the texts looked at
   spot(t, mask, h, p, x, top): {
     e: t + 16 * core and(h, mask)
     v: core load(e, 0)
-    v = 0 then e else core xor(v, top) < 4294967296 and core xor(v, top) >= 0 and texts same(core load(p, 8 * core and(v, 4294967295) - 8), x) then e else spot(t, mask, h + 1, p, x, top)
+    when {
+      v = 0: e
+      core xor(v, top) < 4294967296 and core xor(v, top) >= 0 and texts same(core load(p, 8 * core and(v, 4294967295) - 8), x): e
+      else: spot(t, mask, h + 1, p, x, top)
+    }
   }
   -- in the order they were first seen
   entering(p, b, seen, k): k = 0 then 0 else {
@@ -646,5 +694,9 @@ prims {
   } else core c_memcpy(to, p, n)
   -- whether everything in it is a text
   list_texts(a): make truth(texts_only(core load(val(a, 0), 16) + 16, core load(val(a, 0), 8)))
-  texts_only(p, n): n = 0 then 1 else is text(core load(p, 0)) then texts_only(p + 8, n - 1) else 0
+  texts_only(p, n): when {
+    n = 0: 1
+    is text(core load(p, 0)): texts_only(p + 8, n - 1)
+    else: 0
+  }
 }

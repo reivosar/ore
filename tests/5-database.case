@@ -377,6 +377,65 @@ Stock(id: 1, name: "apple", count: 2)
 7
 "order-a "
 
+=== nothing goes on alone after the database has put everything back by itself
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text unique);
+create table if not exists homes (id integer primary key);
+create table if not exists people (id integer primary key, home integer references homes (id) deferrable initially deferred);
+--- file index.ore
+shop {
+  @use(db)
+  -- like a full disk, this makes SQLite put back all of it, not only this line
+  clash: db run "insert or rollback into orders (name) values ('a')"
+  goes_on: db transaction {
+    db orders add {name: "b"}
+    x: { clash } | else(e) { done }
+    db orders add {name: "c"}
+    x
+  }
+  stops: db transaction {
+    db orders add {name: "b"}
+    { clash } | else(e) { done }
+  }
+  inside: db transaction {
+    db orders add {name: "b"}
+    { { clash } | else(e) { db orders add {name: "d"} | name } } | else(e) { "went on" }
+  }
+  at_the_end: db transaction {
+    db orders add {name: "b"}
+    db run "insert into people (home) values (99)"
+  }
+  many: db transaction {
+    1 to 500 | each(i) { db orders add {name: "n" + i text} }
+    db orders add {name: "a"}
+  }
+}
+db tables
+db run "pragma foreign_keys = on"
+db orders add {name: "a"}
+shop goes_on | else(e) e
+shop stops | else(e) e
+shop inside | else(e) e
+shop at_the_end | else(e) e
+shop many | else(e) e
+db orders each(o) { o name }
+db people size
+db transaction {
+  db orders add {name: "e"}
+  db orders add {name: "f"}
+  db orders size
+}
+--- ore .
+{id: 1, name: "a"}
+"the database has put back everything in db transaction { }: the database says: UNIQUE constraint failed: orders.name"
+"the database has put back everything in db transaction { }: the database says: UNIQUE constraint failed: orders.name"
+"the database has put back everything in db transaction { }: the database says: UNIQUE constraint failed: orders.name"
+"the database says: FOREIGN KEY constraint failed"
+"the database says: UNIQUE constraint failed: orders.name"
+["a"]
+0
+3
+
 === changes that belong together are written together
 --- file index.ore
 Order {
@@ -476,3 +535,27 @@ db orders size
 [0, 2]
 [true, true]
 4
+
+=== a new table and a query about it are added to an app that already has a database
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text);
+--- file index.ore
+db tables
+db orders size
+--- ore .
+0
+--- file tables.sql
+create table if not exists orders (id integer primary key, name text);
+create table if not exists books (id integer primary key, title text);
+--- file find_books.sql
+select title from books
+--- file index.ore
+db tables
+db find_books
+--- ore .
+[]
+--- file find_books.sql
+select title from bookz
+--- ore .
+find_books.sql line 1: the database says: no such table: bookz
+(exit 2)

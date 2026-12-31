@@ -1,0 +1,43 @@
+-- Changes that belong together: either both tables change, or none.
+-- bin/ore examples/shop
+--
+-- stocks holds how many of each thing are left, and orders holds what was sold.
+
+Stock {
+  id Number
+  name String
+  count Number
+}
+
+Order {
+  item String
+  amount Number
+}
+
+shop {
+  @use(db)
+  -- the stock goes down and the order is written, together.
+  -- When fail is reached, both are put back. There is no commit and no rollback to write
+  place(item String, amount Number): db transaction {
+    stock: db stocks where name = item | first
+    db stocks update (stock id) {count: stock count - amount}
+    db orders add Order(item: item, amount: amount)
+    stock count < amount then { fail "only $(stock count) of $item left" } else "sold"
+  }
+  -- one that fails is put back alone, and the others stay
+  place_all(items List): db transaction {
+    items each(i) { shop place(i, 1) | else(reason) { reason } }
+  }
+}
+
+db tables
+db orders delete
+db stocks delete
+db stocks add {name: "apple", count: 3} | name
+db stocks add {name: "banana", count: 1} | name
+
+shop place("apple", 2)
+shop place("apple", 2) | else(reason) reason
+shop place_all ["apple", "apple", "banana"]
+db stocks each(s) { "$(s name): $(s count)" }
+db orders each item

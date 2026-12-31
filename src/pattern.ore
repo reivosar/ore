@@ -21,13 +21,18 @@ patterns {
     }
   }
   of(x Any): core type_of(x) = "Pattern" then x else read(x)
-  flags_end(s String, i Number): i >= s _size then 0 else s _byte i = 41 then i else "ims" has s _cut(i, i + 1) then flags_end(s, i + 1) else 0
+  flags_end(s String, i Number): when {
+    i >= s _size: 0
+    s _byte i = 41: i
+    "ims" has s _cut(i, i + 1): flags_end(s, i + 1)
+    else: 0
+  }
 
   -- every place in s that a text or a pattern has: from, to, from, to ...
-  spans(s String, what Any, most Number): {
-    core type_of(what) = "Pattern" then core pattern_spans(s, what _source, most)
-    else what = "" then core failure("unexpected", "nothing cannot be looked for in a text")
-    else core text_spans(s, what)
+  spans(s String, what Any, most Number): when {
+    core type_of(what) = "Pattern": core pattern_spans(s, what _source, most)
+    what = "": core failure("unexpected", "nothing cannot be looked for in a text")
+    else: core text_spans(s, what)
   }
 
   -- A step, with places counted from itself: [what, next, other, the 256 bits as 32 bytes]
@@ -51,9 +56,11 @@ patterns {
   fork(lazy Bool, on Number, over Number): lazy then step(2, over, on, no_set) else step(2, on, over, no_set)
   repeated(a List, min Number, max Number, lazy Bool): {
     first: (lists numbers(0, min, [])) fold(out: [], i) { out + a }
-    max < 0 and min > 0 then first add fork(lazy, 0 - a size, 1)
-    else max < 0 then ([fork(lazy, 1, a size + 2)] + a) add step(3, 0 - a size - 1, 0, no_set)
-    else first + maybe(a, max - min, lazy)
+    when {
+      max < 0 and min > 0: first add fork(lazy, 0 - a size, 1)
+      max < 0: ([fork(lazy, 1, a size + 2)] + a) add step(3, 0 - a size - 1, 0, no_set)
+      else: first + maybe(a, max - min, lazy)
+    }
   }
   maybe(a List, n Number, lazy Bool): n <= 0 then [] else {
     rest: a + maybe(a, n - 1, lazy)
@@ -72,23 +79,25 @@ patterns {
   in_ranges(ranges List, c Number): ranges any(r) { c >= r _at 0 and c <= r _at 1 }
   sequences(lo Number, hi Number): {
     top: [127, 2047, 65535] where(m) { lo <= m and m < hi }
-    lo > hi then []
-    else top size > 0 then sequences(lo, top _at 0) + sequences(top _at 0 + 1, hi)
-    else {
-      cut: uneven(lo, hi, 64)
-      cut = done then {
-        a: texts bytes(texts encoded(lo))
-        b: texts bytes(texts encoded(hi))
-        [(lists numbers(0, a size, [])) each(i) { [a _at i, b _at i] }]
-      } else sequences(lo, cut) + sequences(cut + 1, hi)
+    when {
+      lo > hi: []
+      top size > 0: sequences(lo, top _at 0) + sequences(top _at 0 + 1, hi)
+      else: {
+        cut: uneven(lo, hi, 64)
+        cut = done then {
+          a: texts bytes(texts encoded(lo))
+          b: texts bytes(texts encoded(hi))
+          [(lists numbers(0, a size, [])) each(i) { [a _at i, b _at i] }]
+        } else sequences(lo, cut) + sequences(cut + 1, hi)
+      }
     }
   }
   -- where a range has to be cut, so that all bytes but the first differ freely
-  uneven(lo Number, hi Number, m Number): {
-    m > 262144 or core div(lo, m) = core div(hi, m) then done
-    else core mod(lo, m) != 0 then lo - core mod(lo, m) + m - 1
-    else core mod(hi, m) != m - 1 then hi - core mod(hi, m) - 1
-    else uneven(lo, hi, m * 64)
+  uneven(lo Number, hi Number, m Number): when {
+    m > 262144 or core div(lo, m) = core div(hi, m): done
+    core mod(lo, m) != 0: lo - core mod(lo, m) + m - 1
+    core mod(hi, m) != m - 1: hi - core mod(hi, m) - 1
+    else: uneven(lo, hi, m * 64)
   }
 }
 
@@ -119,7 +128,11 @@ PatternReader {
   either(i Number, groups Number): ways(i, groups, [])
   ways(i Number, groups Number, out List): {
     r: row(i, groups, [])
-    peek(r _to) = 124 then ways(r _to + 1, r _groups, out add r) else out size = 0 then r else tree("one", out add r, 0, r _to, r _groups)
+    when {
+      peek(r _to) = 124: ways(r _to + 1, r _groups, out add r)
+      out size = 0: r
+      else: tree("one", out add r, 0, r _to, r _groups)
+    }
   }
   row(i Number, groups Number, out List): {
     c: peek i
@@ -138,10 +151,18 @@ PatternReader {
         c = 123 and numbers digit(peek(x _to + 1)) then {
           a: digits_end(x _to + 1)
           min: numbers read(_all _cut(x _to + 1, a))
-          peek a = 125 then more(x, min, min, a + 1) else peek a != 44 then wrong("a } is missing") else {
-            b: digits_end(a + 1)
-            max: b = a + 1 then 0 - 1 else numbers read(_all _cut(a + 1, b))
-            peek b != 125 then wrong("a } is missing") else max >= 0 and max < min or min > 1000 or max > 1000 then wrong("{ } holds a number that cannot be") else more(x, min, max, b + 1)
+          when {
+            peek a = 125: more(x, min, min, a + 1)
+            peek a != 44: wrong("a } is missing")
+            else: {
+              b: digits_end(a + 1)
+              max: b = a + 1 then 0 - 1 else numbers read(_all _cut(a + 1, b))
+              when {
+                peek b != 125: wrong("a } is missing")
+                max >= 0 and max < min or min > 1000 or max > 1000: wrong("{ } holds a number that cannot be")
+                else: more(x, min, max, b + 1)
+              }
+            }
           }
         }
         else x
@@ -163,7 +184,11 @@ PatternReader {
         plain: peek(i + 1) = 63
         plain and peek(i + 2) != 58 then wrong("(? is known only in (?: ), and in (?i), (?m) and (?s) at the start") else {
           r: either(plain then i + 3 else i + 1, plain then groups else groups + 1)
-          peek(r _to) != 41 then wrong("a ( is never closed") else plain then r with {_to: r _to + 1} else tree("group", [r], groups + 1, r _to + 1, r _groups)
+          when {
+            peek(r _to) != 41: wrong("a ( is never closed")
+            plain: r with {_to: r _to + 1}
+            else: tree("group", [r], groups + 1, r _to + 1, r _groups)
+          }
         }
       }
       91: bracket(i + 1, groups)
@@ -173,9 +198,13 @@ PatternReader {
       42, 43, 63: wrong("nothing is there to repeat")
       92: {
         e: peek(i + 1)
-        e = 98 then tree("place", [], 5, i + 2, groups) else e = 66 then tree("place", [], 6, i + 2, groups) else {
-          x: escaped i
-          set(both(x _at 0), x _at 1, groups)
+        e when {
+          98: tree("place", [], 5, i + 2, groups)
+          66: tree("place", [], 6, i + 2, groups)
+          else: {
+            x: escaped i
+            set(both(x _at 0), x _at 1, groups)
+          }
         }
       }
       else: {
@@ -205,10 +234,10 @@ PatternReader {
       110: [[[10, 10]], i + 2]
       116: [[[9, 9]], i + 2]
       114: [[[13, 13]], i + 2]
-      else: {
-        i + 1 >= _all _size then wrong("it ends with \\")
-        else e >= 97 and e <= 122 or e >= 65 and e <= 90 or e >= 48 and e <= 57 then wrong("\\" + core text_of([e]) + " is not known")
-        else {
+      else: when {
+        i + 1 >= _all _size: wrong("it ends with \\")
+        e >= 97 and e <= 122 or e >= 65 and e <= 90 or e >= 48 and e <= 57: wrong("\\" + core text_of([e]) + " is not known")
+        else: {
           x: letter(i + 1)
           [[[x _at 0, x _at 0]], x _at 1]
         }
@@ -236,24 +265,26 @@ PatternReader {
   }
   members(i Number, start Number, out List): {
     c: peek i
-    i >= _all _size then wrong("a [ is never closed")
-    else c = 93 and i > start then [out, i + 1]
-    else {
-      a: c = 92 then escaped i else {
-        x: letter i
-        [[[x _at 0, x _at 0]], x _at 1]
-      }
-      j: a _at 1
-      single: a _at 0 size = 1 and a _at 0 _at 0 _at 0 = a _at 0 _at 0 _at 1
-      single and peek j = 45 and peek(j + 1) != 93 and j + 1 < _all _size then {
-        b: peek(j + 1) = 92 then escaped(j + 1) else {
-          x: letter(j + 1)
+    when {
+      i >= _all _size: wrong("a [ is never closed")
+      c = 93 and i > start: [out, i + 1]
+      else: {
+        a: c = 92 then escaped i else {
+          x: letter i
           [[[x _at 0, x _at 0]], x _at 1]
         }
-        from: a _at 0 _at 0 _at 0
-        to: b _at 0 _at 0 _at 0
-        to < from then wrong("a range in [ ] goes backwards") else members(b _at 1, start, out add [from, to])
-      } else members(j, start, out + a _at 0)
+        j: a _at 1
+        single: a _at 0 size = 1 and a _at 0 _at 0 _at 0 = a _at 0 _at 0 _at 1
+        single and peek j = 45 and peek(j + 1) != 93 and j + 1 < _all _size then {
+          b: peek(j + 1) = 92 then escaped(j + 1) else {
+            x: letter(j + 1)
+            [[[x _at 0, x _at 0]], x _at 1]
+          }
+          from: a _at 0 _at 0 _at 0
+          to: b _at 0 _at 0 _at 0
+          to < from then wrong("a range in [ ] goes backwards") else members(b _at 1, start, out add [from, to])
+        } else members(j, start, out + a _at 0)
+      }
     }
   }
 }
