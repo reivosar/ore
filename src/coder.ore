@@ -15,7 +15,7 @@ coders {
     core mod(all size, 4) = 1 then wrong s else core text_of(threes(all, 0, []))
   }
   wrong(s String): core failure("input", texts quoted(s) + " is not base64")
-  value(c Number, s String): c >= 65 and c <= 90 then c - 65 else c >= 97 and c <= 122 then c - 71 else c >= 48 and c <= 57 then c + 4 else c = 43 then 62 else c = 47 then 63 else wrong s
+  value(c Number, s String): c >= 65 and c <= 90 then c - 65 else c >= 97 and c <= 122 then c - 71 else c >= 48 and c <= 57 then c + 4 else c when { 43: 62, 47: 63, else: wrong s }
   threes(l List, i Number, out List): i >= l size then out else {
     left: l size - i
     n: l _at i * 262144 + l _at (i + 1) * 4096 + (left > 2 then l _at (i + 2) * 64 else 0) + (left > 3 then l _at (i + 3) else 0)

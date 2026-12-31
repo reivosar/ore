@@ -51,7 +51,7 @@ sales {
 }
 "this line does not run"
 --- ore . sales double nine
-"nine" is not a number
+n should be a Number, not "nine"
 (exit 1)
 --- ore . sales between 2026-12-01
 between takes 2 values (a, b), not 1
@@ -182,7 +182,7 @@ shop {
 --- ore . shop say {name}
 "{name}"
 --- ore . shop place {name:"apple"}
-count is missing
+count is required
 (exit 1)
 --- ore . shop place {name:"apple",count:1,size:2}
 Line has no size

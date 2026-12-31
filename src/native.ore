@@ -293,7 +293,7 @@ natives {
       x: load(q, load(p, c, d, slow, twice(q)), d + 1, slow, twice(p))
       w: r s
       w = "/" then ending(x, d + 1, slow) to(arm cbz(9), "c", slow) put(arm fdiv(d, d, d + 1))
-      else x put(w = "+" then arm fadd(d, d, d + 1) else w = "-" then arm fsub(d, d, d + 1) else arm fmul(d, d, d + 1))
+      else x put(w when { "+": arm fadd(d, d, d + 1), "-": arm fsub(d, d, d + 1), else: arm fmul(d, d, d + 1) })
     }
   }
   twice(r IR): r k = "send"

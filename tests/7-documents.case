@@ -285,7 +285,7 @@ Ranks {
 
 @share
 ranks {
-  of(amount Number): amount >= 1000 then { "gold" } else amount >= 300 then { "silver" } else { "bronze" }
+  of(amount Number): amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
 }
 
 [1200, 500, 20] each(n) { ranks of n }
@@ -295,6 +295,9 @@ ranks {
 === example: things to do
 --- file index.ore
 -- ore todo, then send requests to http://localhost:8000/todos
+@check {
+  text: not empty
+}
 Todo {
   text String
   finished Bool
@@ -312,7 +315,7 @@ todos {
   @use(db)
   every_one: db todos sort created
   open_ones: db todos where not finished
-  plan(text String): text trim = "" then { fail "there is nothing to do in it" } else { db todos add Todo(text: text, finished: false) }
+  plan(text String): db todos add Todo(text: text, finished: false)
   finish(id ID): db todos update id {finished: true}
 }
 
@@ -322,8 +325,8 @@ api open todos
 create table if not exists todos (id text primary key, text text, finished integer, created text);
 --- serve .
 --- ask POST /todos/plan {"text": " "}
-422 {"error":"there is nothing to do in it"}
+400 {"error":"text must not be empty","errors":[{"fields":["text"],"message":"text must not be empty"}]}
 --- ask GET /todos/open_ones
 200 []
 --- ask POST /todos/finish {"id": "nobody"}
-400 {"error":"\"nobody\" is not an ID"}
+400 {"error":"id should be an ID, not \"nobody\"","errors":[{"fields":["id"],"message":"id should be an ID, not \"nobody\""}]}

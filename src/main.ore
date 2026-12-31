@@ -45,6 +45,7 @@ main {
       promises: maps values(d ops) where(s) { s promise } | each(s) { s word }
       promises size > 0 then core share("promises " + d id, promises) else core share("words " + d id, d attrs + core map_keys(d ops))
     }
+    core share("messages", core map_has(p world types, "/messages") then core global("/messages") else done)
     p shares each(s) { s name = "log" or s name = "network" then core share(s name, core global(s id)) else done }
   }
 
@@ -101,21 +102,26 @@ main {
     -- an object is known by itself in its own folder, and by its interface everywhere else
     to id = "" or not (core map_has(p world types, to kind)) or core map_has(own, name) and to kind != to id then core failure("input", "there is no object named " + name) else {
       ops: core map_get(p world types, to kind) ops
-      understands: "It understands: " + (core map_keys(ops) join ", ")
+      understands: "It understands: " + (core map_keys(ops) where(w) { not (w starts "_") } | join ", ")
       typed size = 1 then core failure("input", name + " needs to be told what to do. " + understands)
       else not (core map_has(ops, typed _at 1)) then core failure("input", name + " does not understand " + typed _at 1 + ". " + understands)
       else {
         s: core map_get(ops, typed _at 1)
         given: lists part(typed, 2, typed size)
-        given size != s params size then {
+        least: needed(s kinds, s kinds size)
+        given size > s params size or given size < least then {
           names: s params size = 0 then "" else " (" + (s params join ", ") + ")"
-          core failure("input", s word + " takes " + projects values_text(s params size) + names + ", not " + given size text)
+          core failure("input", s word + " takes " + (least < s params size then "$least to " else "") + projects values_text(s params size) + names + ", not " + given size text)
         } else {
-          core send(core global(to id), s word, lists numbers(0, given size, []) each(i) { doors from_terminal(given _at i, s kinds _at i, s params _at i) })
+          core send(core global(to id), s word, doors ready(to id, s word, s params, lists numbers(0, s params size, []) each(i) {
+            i < given size then checks tried(s params _at i, () { doors from_terminal(given _at i, s kinds _at i, s params _at i) }) else { {value: done, errors: []} }
+          }))
         }
       }
     }
   }
+  -- how many values there have to be: the last ones can be Optional
+  needed(kinds List, i Number): i > 0 and maybe is(kinds _at (i - 1)) then needed(kinds, i - 1) else i
   asleep: {
     core wait(3600000)
     asleep
@@ -191,7 +197,7 @@ prompt {
       else: talk(turn(s, text), person)
     }
   }
-  -- one line, or more of them while a bracket is open
+  -- one line, or more of them while a bracket is open, or while only marks are there
   entry(before String, person Bool): {
     person then core out(before = "" then "> " else "  ") else done
     line: core line() | else(e) { done }
@@ -201,8 +207,9 @@ prompt {
     }
   }
   open(text String): {
-    Lexer(file: "", src: text) tokens
-    false
+    t: Lexer(file: "", src: text) tokens
+    -- a mark alone waits for what it is about
+    t _at 0 kind = "@" and t _at(Reader(file: "", t: t, words: {}, own: {}, near: {}, lib: false) marked_thing(0)) kind = "end"
   } | else(e) { e ends "is never closed" }
 
   file: {path: "", folder: "", name: "index.ore"}

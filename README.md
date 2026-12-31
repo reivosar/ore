@@ -141,6 +141,22 @@ A line without `:` is something an order has. A line with `:` is something it ca
 db orders where price > 1000 | sort price
 ```
 
+A type by itself means that something has to be there, and `Optional[String]` that it may be left out. Which values are allowed is written above it, with `@check`:
+
+```
+@check {
+  name: not empty, max 50
+  price: min 1
+}
+Order {
+  name String
+  price Number
+  memo Optional[String]
+}
+```
+
+An order that breaks a rule is never made, wherever it comes from. The same mark above an operation checks the values it is given. The API answers 400 with all the mistakes at once, so the code inside has nothing left to check.
+
 When one line is not enough, write SQL in a file such as `sales.sql`. Whatever depends on the caller goes in comments, and what is in the comments is ordinary ore:
 
 ```sql
@@ -158,7 +174,7 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 `area` was not given here, so its condition is left out.
 
-What is not the work itself, but an instruction about how to treat it, is written with `@`. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
+What is not the work itself, but an instruction about how to treat it, is written with `@`. `@check` is one of these. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
 
 **What this costs.** A convention is not written in the code, so you have to know it. It also stops where a wrong guess would hurt: ore never creates or changes a table by itself, and never opens anything to the outside unless you write `api open`.
 

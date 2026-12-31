@@ -99,7 +99,7 @@ ID {
   !=(other Any): shower text_of(other) != _hex
   <(other Any): _hex < shower text_of(other)
   >(other Any): _hex > shower text_of(other)
-  _reverse(word String, other Any): word = "=" then other = _hex else word = "!=" then other != _hex else core failure("unexpected", "an ID cannot be used with " + word)
+  _reverse(word String, other Any): word when { "=": other = _hex, "!=": other != _hex, else: core failure("unexpected", "an ID cannot be used with " + word) }
   text: _hex
 }
 

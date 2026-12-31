@@ -62,7 +62,7 @@ Lexer {
     else "+-*/<>=" has one then walk(i + 1, line, open, out add Token(kind: "op", text: one, n: 0, d: 1, line: line, space: space))
     else "([{" has one then walk(i + 1, line, open + one, out add plain(one, line, space))
     else ")]}" has one then {
-      want: one = ")" then "(" else one = "]" then "[" else "{"
+      want: one when { ")": "(", "]": "[", else: "{" }
       open ends want then walk(i + 1, line, open _cut(0, open _size - 1), out add plain(one, line, space)) else wrong(line, "this " + one + " closes nothing")
     }
     else ",:|@" has one then walk(i + 1, line, open, out add plain(one, line, space))
@@ -189,6 +189,20 @@ Lexer {
       }
     }
   }
+  -- >= 1000: "gold" is a line of its own too. In {a: b > 1, c: 2} the : belongs to c
+  answered(t List, j Number, depth Number): {
+    j + 1 >= t _count then false else {
+      k: t _at j kind
+      k when {
+        "(", "[", "{": answered(t, j + 1, depth + 1)
+        ")", "]", "}": depth > 0 and answered(t, j + 1, depth - 1)
+        "nl": depth > 0 and answered(t, j + 1, depth)
+        ":": depth = 0 or answered(t, j + 1, depth)
+        ",": not (depth = 0 and (t _at (j + 1) kind = "word" or t _at (j + 1) kind = "str") and other(t, j + 1)) and answered(t, j + 1, depth)
+        else: answered(t, j + 1, depth)
+      }
+    }
+  }
   -- else: is a line of its own, inside when { }
   other(t List, j Number): j + 1 < t _count and t _at (j + 1) kind = ":"
   -- a line may begin with a sign that belongs to the line before: + total, and paid
@@ -196,11 +210,15 @@ Lexer {
     j + 1 >= t _count then false else {
       x: t _at j
       sign: x kind = "op" and x text != "-" and x text != "->" or x kind = "word" and (x text = "and" or x text = "or")
-      sign and t _at (j + 1) space
+      sign and t _at (j + 1) space and not (signs compares(x text) and answered(t, j + 1, 0))
     }
   }
   past(t List, i Number): i < t _count and t _at i kind = "nl" then past(t, i + 1) else i
   ends_open(p Token): p kind = "nl" or p kind = "," or p kind = "|" or p kind = "op" and p text != "->"
+}
+
+signs {
+  compares(w String): w = ">" or w = "<" or w = ">=" or w = "<=" or w = "!="
 }
 
 units {

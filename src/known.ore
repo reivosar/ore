@@ -27,7 +27,7 @@ known {
       characters: "[String]", pieces: "[String]", slices: "[String]", words: "[String]", captures: "[[String]]", count_of: "Number", place_of: "Number", pattern: "Pattern"
       swap: "String", reverse: "String", repeat: "String", pad_left: "String", pad_right: "String", skip: "String", cut: "String", code: "Number", bytes: "[Number]"
       sha256: "String", base64: "String", from_base64: "String", json: "?", to_json: "String", matches: "[String]"
-      size: "Number", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", fetch: "?~", post: "?~!^", text: "String"
+      size: "Number", empty: "Bool", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", fetch: "?~", post: "?~!^", text: "String"
     }
     Pattern: {text: "String"}
     Number: {
@@ -43,9 +43,9 @@ known {
     Period: {start: "Date", end: "Date", has: "Bool", overlaps: "Bool", length: "Duration", text: "String"}
     List: {
       skip: "L", cut: "L", pieces: "[L]", slices: "[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Map", numbered: "[Map]", pair_with: "[[?]]", flat: "[?]", average: "T"
-      bytes: "String", to_json: "String", size: "Number", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
+      bytes: "String", to_json: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
     }
-    Map: {where: "Map", to_json: "String", size: "Number", keys: "[String]", values: "[?]", pairs: "[[?]]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
+    Map: {where: "Map", to_json: "String", size: "Number", empty: "Bool", keys: "[String]", values: "[?]", pairs: "[[?]]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
     ID: {created: "Date", text: "String"}
     URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", fetch: "?~", post: "?~!^", text: "String"}
     Money: {amount: "Number", currency: "String", shares: "[Money]", text: "String"}
@@ -66,11 +66,13 @@ known {
   }
 
   objects: ["files", "clock", "chance", "settings", "screen", "log", "api", "db"]
+  -- what messages { } can say in another way
+  messages: ["missing", "type", "unknown", "empty", "min", "max", "between", "min_size", "max_size", "between_size", "like", "email"]
   signs: ["+", "-", "*", "/", "**", "<", ">", "<=", ">=", "=", "!="]
 
   shapes: core map_keys(words) fold(out: {}, w) {
     s: core map_get(words, w)
-    core map_put(out, w, Shape(takes: s _at 0, optional: s _at 1, block: s _at 2, public: true, others: []))
+    core map_put(out, w, Shape(takes: s _at 0, least: s _at 1 then s _at 0 - 1 else s _at 0, optional: s _at 1, block: s _at 2, public: true, others: []))
   }
 
   -- the answer of a sign between two kinds, or "" when they do not go together
@@ -83,7 +85,7 @@ known {
     else a = "Date" and b = "Duration" and (w = "+" or w = "-") then "Date"
     else a = "Duration" and b = "Date" and w = "+" then "Date"
     else a = "Date" and b = "Date" and w = "-" then "Duration"
-    else a = "Duration" and b = "Duration" then { w = "/" then "Number" else w = "*" then "" else "Duration" }
+    else a = "Duration" and b = "Duration" then { w when { "/": "Number", "*": "", else: "Duration" } }
     else a = "Duration" and b = "Number" and (w = "*" or w = "/") then "Duration"
     else a = "Money" and b = "Money" and (w = "+" or w = "-") then "Money"
     else a = "Money" and b = "Number" and w = "*" then "Money"

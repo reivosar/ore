@@ -182,7 +182,7 @@ prims {
   }
   pack(p, n, to, size): n = 0 then 0 else {
     x: whole(core load(p, 0))
-    size = 1 then core set_byte(to, 0, x) else size = 4 then core set_word(to, 0, x) else core store(to, 0, x)
+    size when { 1: core set_byte(to, 0, x), 4: core set_word(to, 0, x), else: core store(to, 0, x) }
     pack(p + 8, n - 1, to + size, size)
   }
   -- the text with numbers added to the 32 bits at some places: [place, number, place, number ...]

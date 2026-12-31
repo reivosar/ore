@@ -106,17 +106,22 @@ shop place ""
 
 ### Choosing
 
-`then` asks whether something is true. More questions follow one after the other, and nothing has to be put inside anything:
+`then` asks one question:
 
 ```
-stock > 5 then "many" else stock > 0 then "few" else "none"
+stock > 0 then "in stock" else "sold out"
 ```
 
 - One value needs no `{ }`. More than one step goes in `{ }`, and so does a value with a `|` in it.
 - A `|` after the last value belongs to the whole: `big then a else b | size` is the size of the one that was chosen.
 - Without `else`, and when the question is not true, the answer is `done`.
+- Another question can follow `else`, about something else: `sold then "gone" else price = 0 then "free" else "for sale"`. Several questions about one thing are written with `when`.
 
-`when` compares one thing with several values:
+`when` compares one thing with several values, or with limits:
+
+```
+amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
+```
 
 ```
 status when {
@@ -131,11 +136,12 @@ status when {
 ```
 
 - The first line that fits is the answer. The others do not run.
-- Several values for one answer are separated by commas. More than one step goes in `{ }`.
+- A value alone means equal. `>` `>=` `<` `<=` `!=` go before the value.
+- Several values for one answer are separated by commas, as in `< 0, > 100: "out of range"`. More than one step goes in `{ }`.
 - What stands before `when` is asked once.
 - `else:` comes last. Without it, and when nothing fits, the answer is `done`, as with `then`.
 - A value that is written twice is reported before running.
-- `when` is for comparing with values. For anything else, such as `price > 1000`, use `then`.
+- Limits are tried from the top, so the narrower one comes first: `>= 1000` before `>= 300`.
 
 ## Types
 
@@ -157,7 +163,7 @@ A built-in type exists only if it has operations of its own. If all it does is c
 | `Secret` | a password or a key | compare without showing it |
 
 - A file is not a value. It lives somewhere and changes, so it is an object: read it, write it, move it, delete it.
-- A format is a rule on a `String`, not a type: `email String: only email`.
+- A format is a rule on a `String`, not a type. It is written in `@check { }`: `mail_to: email`. See [Checks](#checks).
 - A unit is a way to write a `Number`, not a type: `1 MB` is `1000000`, and `10%` is `0.1`.
 - A capital letter means a type: `String`, `Money`. A small letter means a thing: `price`, `mail`, `order`.
 - A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
@@ -167,6 +173,45 @@ A built-in type exists only if it has operations of its own. If all it does is c
 - See [Numbers](#numbers) for the few that cannot be exact.
 - Types that exist for the machine are gone: no `char`, `byte`, `short`, `int`, `long`, `float`, or `double`.
 - No arrays, sets, or tuples to choose between. No `null`, no `void`.
+
+### Brackets
+
+Each kind of bracket means one thing:
+
+| | Means | Used in |
+|---|---|---|
+| `( )` | what is handed over, or what is worked out first | `place(order)`, `Order(name: "apple")`, `(1 + 2) * 3` |
+| `[ ]` | what is inside | `[1, 2]`, `[String]`, `Optional[String]` |
+| `{ }` | what a thing is made of | a type, an object, steps, `when`, `@check`, `{name: "apple"}` |
+
+`<` and `>` only compare.
+
+### What may be left out
+
+| Written | How many there are |
+|---|---|
+| `String` | exactly one |
+| `Optional[String]` | one or none |
+| `[String]` | any number, or none: `[]` |
+
+```
+Order {
+  item String
+  memo Optional[String]
+
+  shown: memo | else "no memo"
+}
+
+Order(item: "apple") shown
+```
+
+- A type by itself has to be there. If it is missing, or `null` in JSON, it is stopped at the door, so nothing inside has to look for that.
+- `Optional[ ]` can be written on an attribute, on a value of an operation, and on an answer.
+- What is `Optional` can be left out: `Order(item: "apple")`. In an operation, the last values can be: `find(text String, limit Optional[Number])` takes one or two.
+- It cannot be used as it is. `memo | else "no memo"` says what to use when it is not there. A place that forgets this is reported before running.
+- `memo empty`, `memo = "x"`, and `memo != "x"` can be asked without `else`.
+- A list can be empty already, so `Optional[[String]]` is reported. So is one `Optional` in another.
+- In the database it is an empty column. In JSON it is left out.
 
 ### Numbers
 
@@ -196,9 +241,9 @@ A built-in type exists only if it has operations of its own. If all it does is c
 | | |
 |---|---|
 | `Number` | `round` `floor` `ceiling` `absolute` `quotient` `remainder` `root` `near` `decimals` `to` `sine` `cosine` `tangent` `arctangent` `exponential` `logarithm` `character` `text` `to_json` |
-| `String` | `size` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `to_json` `base64` `from_base64` `sha256` `pattern` |
-| `List` | `size` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` |
-| `Map` | `size` `keys` `values` `pairs` `has` `find` `put` `with` `without` `each` `where` `to_json` |
+| `String` | `size` `empty` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `to_json` `base64` `from_base64` `sha256` `pattern` |
+| `List` | `size` `empty` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` |
+| `Map` | `size` `empty` `keys` `values` `pairs` `has` `find` `put` `with` `without` `each` `where` `to_json` |
 
 - `pieces 3` cuts into threes, one after the other. `slices 3` takes three from every place.
 - `counts` tells how often each one is there: `text words | counts`.
@@ -229,6 +274,115 @@ apple discount 10%
 - `Order { }` makes the type. `Order( )` makes one of them.
 - Attributes do not change. An operation that needs a different value answers with a new one.
 - `items` needs no type, because the name says it: a list of `Item`. See [Conventions instead of settings](#conventions-instead-of-settings).
+
+### Checks
+
+The type says what a value is. `@check { }` above it says which values are allowed:
+
+```
+@check {
+  item: not empty, max 50
+  amount: 1 to 100
+}
+Order {
+  item String
+  amount Number
+  memo Optional[String]
+}
+```
+
+| Rule | Allows | Can be asked of |
+|---|---|---|
+| `not empty` | anything but nothing. Only spaces count as nothing | `String`, a list |
+| `min 1`, `max 50` | no less, no more | `Number`, `Date`, `Duration`, `Money`, and the size of a `String` or a list |
+| `1 to 100` | both ends and what is between them | the same |
+| `like "[A-Z]+"` | a text that fits the pattern from start to end | `String` |
+| `email` | a mail address | `String` |
+
+- The rules of a type are asked whenever one is made: by `Order( )`, by `with`, from the outside, and by `db orders add` and `update`. What is already in the database is not asked again when it is read.
+- What is `Optional` and not there breaks no rule.
+- A rule that does not suit the type is reported before running.
+
+The values of an operation are checked in the same way, with the same mark above it. The operation does not start unless they are fine:
+
+```
+shop {
+  @check {
+    item: not empty, max 50
+    amount: 1 to 100
+  }
+  place(item String, amount Number): db orders add Order(item: item, amount: amount)
+}
+```
+
+- `@check` can stand together with other marks, such as `@log`, in any order.
+- When a value is a type of your own, as in `place(order)`, nothing has to be written. The rules of `Order` are asked.
+
+Rules that are used in many places are written once in the folder, in `rules { }`:
+
+```
+@check {
+  item: not empty, max 50
+  amount: 1 to 100
+}
+rules {
+  item String
+  amount Number
+}
+
+shop {
+  place(item, amount): db orders add Order(item: item, amount: amount)
+}
+```
+
+- A name without a type takes its type and its rules from there, in an operation and in a type.
+- A name with a type of its own, as in `amount Number`, takes nothing from there.
+
+What depends on several values goes in `fail when { }`, inside `@check`, with what to say:
+
+```
+@check {
+  people: 1 to 10
+  fail when {
+    end <= start: "the end must be after $start"
+    pay = "card" and card empty: "a card number is needed"
+    people: "from 1 to 10 people, not $people"
+  }
+}
+Booking {
+  start Date
+  end Date
+  people Number
+  pay String
+  card Optional[String]
+}
+```
+
+- Every case that is true is a mistake. A name alone, such as `people`, changes what is said when a rule of that name is broken.
+- A case is tried only when the values it speaks of are fine by themselves.
+- `@check` looks only at the values. What needs the database is asked in the operation: `db members any(m) { m name = name } then fail "that name is taken"`.
+
+All mistakes are told together. An API answers with 400, and says which value each one is about:
+
+```
+{"error": "item must not be empty, amount must be from 1 to 100",
+ "errors": [
+   {"fields": ["order.item"], "message": "item must not be empty"},
+   {"fields": ["order.amount"], "message": "amount must be from 1 to 100"}]}
+```
+
+What ore says is written in one place, `src/messages.ore`. An app says it in its own way with `messages { }`, in its own folder:
+
+```
+messages {
+  empty: "please write $name"
+  between: "$name: $min to $max"
+}
+```
+
+- Only what is written there changes. The rest stays as it is.
+- The messages are `missing`, `type`, `unknown`, `empty`, `min`, `max`, `between`, `min_size`, `max_size`, `between_size`, `like`, and `email`.
+- They can use `$name`, `$min`, `$max`, `$value`, `$type`, and `$unit`, which is `characters` or `items`.
 
 ### Interfaces
 
@@ -486,7 +640,7 @@ sales {
 ore myapp sales close 2026-12-31
 ```
 
-- Each value is turned into the type the operation asks for. One that does not fit, one too many, or one too few is told, and nothing runs.
+- Each value is turned into the type the operation asks for, and its rules are asked. One that does not fit, one too many, or one too few is told, and nothing runs.
 - The values are separated by spaces. One with a space in it goes in quotes, and a list is written `1,2,3`.
 - A length of time, a `Map`, and a type of your own are written as they are in ore, in quotes: `"30 days"`, `'{name: "apple", price: 120}'`. JSON can be read too.
 - Only values can be written there. Nothing in them is run.
@@ -618,6 +772,7 @@ A name decides what would otherwise be written down. If there is a type `Order`,
 | `items` as an attribute | a list of `Item` |
 | `date`, `number`, `text`, `url` | a `Date`, a `Number`, a `String`, a `URL`: the same rule for the types of ore |
 | `numbers`, `dates` | a list of `Number`, a list of `Date` |
+| a name in `rules { }` | has the type and the rules that are written there |
 | `i` `j` `k` `m` `n` `x` `y` `z` | a `Number`, as in arithmetic |
 | `place(order)` | takes one `Order` |
 | `sales.sql` | answers with a list of `Sale`, if there is such a type |
@@ -684,7 +839,6 @@ Running on other platforms is for later. For now it runs on a Mac with Apple sil
 These are written above as ore should be. Today they are missing:
 
 - Pages, login, mail that is really sent, and the AI object. Mail can be given as an object of your own.
-- Rules on a `String`, such as `only email`.
 - Asking ore questions: what a thing is tied to, what is in the container, which operations can fail, and which parts ore is made of.
 - Rehearsing a message, and waiting for a person's approval.
 - Running tests by itself when something changes, and keeping a real failure as a test.

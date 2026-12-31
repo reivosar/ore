@@ -48,7 +48,7 @@ own_source {
     named: nodes where(x) { x node kind = "named" }
     globals: defs fold(m: {}, d) { d object then core map_put(m, d id, {how: "global", id: d id, kind: "?", does: 0}) else m }
     all: named fold(m: globals, x) { core map_put(m, x node text, {how: "global", id: x node text, kind: "?", does: 0}) }
-    world: World(types: types, names: core map_put({}, "", all), kinds: core map_put({}, "", defs fold(m: {}, d) { core map_put(m, d id, d id) }), queries: {}, lib: true)
+    world: World(types: types, names: core map_put({}, "", all), kinds: core map_put({}, "", defs fold(m: {}, d) { core map_put(m, d id, d id) }), queries: {}, rules: {}, lib: true)
     made: defs each(d) {
       l: Lowerer(world: world, file: d file, folder: "", cur: d id, within: "")
       Made(id: d id, attrs: d attrs, kinds: d kinds, object: d object, ops: maps values(d ops) each(s) { operation(l, s) })

@@ -313,7 +313,7 @@ finding {
     else {
       o: types answers(v, w)
       o != 0 and core load(o, 8) = n then {
-        k = 9 and n = 1 or v = 2 or v = 6 or v = 10 then 0 else keep(k = 17 then core load(v, 8) else k = 0 then 1 else k, core load(o, 0))
+        k = 9 and n = 1 or v = 2 or v = 6 or v = 10 then 0 else keep(k when { 17: core load(v, 8), 0: 1, else: k }, core load(o, 0))
         core load(o, 0)
       } else otherwise(w, n, a, v)
     }

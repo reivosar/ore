@@ -21,7 +21,7 @@ json {
             else {
               names: core attributes(kind)
               values: core fields(x)
-              seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") }
+              seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") and not (values _at i = done and maybe is(names _at i _at 1)) }
               own: seen each(i) { quoted(names _at i _at 0) + ":" + write(values _at i) }
               known_id: records kept(x) and not (names any(a) { a _at 0 = "id" }) and core map_has(records notes(x), "id")
               "{" + ((known_id then ["\"id\":" + write(records saved(x, "id"))] else []) + own | join ",") + "}"
@@ -130,12 +130,12 @@ json {
   }
   encoded(n Number): {
     low: (x) { 128 + core mod(x, 64) }
-    core text_of(
-      n < 128 then [n]
-      else n < 2048 then [192 + core div(n, 64), core run(low, n)]
-      else n < 65536 then [224 + core div(n, 4096), core run(low, core div(n, 64)), core run(low, n)]
-      else [240 + core div(n, 262144), core run(low, core div(n, 4096)), core run(low, core div(n, 64)), core run(low, n)]
-    )
+    core text_of(n when {
+      < 128: [n]
+      < 2048: [192 + core div(n, 64), core run(low, n)]
+      < 65536: [224 + core div(n, 4096), core run(low, core div(n, 64)), core run(low, n)]
+      else: [240 + core div(n, 262144), core run(low, core div(n, 4096)), core run(low, core div(n, 64)), core run(low, n)]
+    })
   }
   number(s String, from Number, i Number): {
     c: peek(s, i)

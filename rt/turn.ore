@@ -162,8 +162,8 @@ turn {
     n: watched(core g("threads"), 0)
     n > 0 then asked(core g("threads"), 0) else 0
     until < 0 and n = 0 then boot stop("everything waits for something else") else 0
-    left: until < 0 then 0 - 1 else until = 0 then 0 else until - prims clock
-    ms: left < 0 then { until < 0 then 0 - 1 else 0 } else left > 1000000 then 1000000 else left
+    left: until when { < 0: 0 - 1, 0: 0, else: until - prims clock }
+    ms: left when { < 0: { until < 0 then 0 - 1 else 0 }, > 1000000: 1000000, else: left }
     ms = 0 then 0 else prims flush
     core c_poll(core g("fds"), n, ms)
     core s("outside", 0)

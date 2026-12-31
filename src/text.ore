@@ -2,6 +2,8 @@
 
 String {
   size: core text_length(self)
+  -- nothing, or only spaces
+  empty: trim = ""
   characters: core text_pieces(self, 1, false)
   -- pieces of n characters: one after the other, or one from every place
   pieces(n Number): core text_pieces(self, texts at_least_one(n), false)
@@ -110,7 +112,7 @@ texts {
   code(s String): {
     a: s _byte 0
     more: (n) { s _byte n - 128 }
-    a < 128 then a else a < 224 then (a - 192) * 64 + core run(more, 1) else a < 240 then (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2) else (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3)
+    a when { < 128: a, < 224: (a - 192) * 64 + core run(more, 1), < 240: (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2), else: (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3) }
   }
   from_json(s String): json read(s)
   to_json(s String): json write(s)
@@ -134,11 +136,12 @@ texts {
   cut(s String, from Number, to Number): to <= from then "" else s _cut(core text_place(s, from < 0 then 0 else from), core text_place(s, to))
   -- the character with this number in Unicode
   encoded(n Number): {
-    not core is_whole_number(n) or n < 0 or n > 1114111 then core failure("unexpected", n text + " is not the number of a character")
-    else n < 128 then core text_of([n])
-    else n < 2048 then core text_of([192 + core div(n, 64), 128 + core mod(n, 64)])
-    else n < 65536 then core text_of([224 + core div(n, 4096), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)])
-    else core text_of([240 + core div(n, 262144), 128 + core mod(core div(n, 4096), 64), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)])
+    not core is_whole_number(n) or n < 0 or n > 1114111 then core failure("unexpected", n text + " is not the number of a character") else n when {
+      < 128: core text_of([n])
+      < 2048: core text_of([192 + core div(n, 64), 128 + core mod(n, 64)])
+      < 65536: core text_of([224 + core div(n, 4096), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)])
+      else: core text_of([240 + core div(n, 262144), 128 + core mod(core div(n, 4096), 64), 128 + core mod(core div(n, 64), 64), 128 + core mod(n, 64)])
+    }
   }
   repeat(s String, n Number): n <= 0 then "" else core text_repeat(s, n)
   pad(s String, n Number): s + repeat(" ", n - wide(s))
@@ -147,7 +150,7 @@ texts {
   wider(s String, i Number, n Number): {
     i >= s _size then n else {
       c: s _byte i
-      wider(s, i + 1, n + (c < 128 then 1 else c < 192 then 0 else c < 227 then 1 else 2))
+      wider(s, i + 1, n + (c when { < 128: 1, < 192: 0, < 227: 1, else: 2 }))
     }
   }
   quoted(s String): "\"" + core text_join(escaped(s, 0, 0, [])) + "\""
@@ -231,7 +234,7 @@ numbers {
     }
   }
   logarithm(n Number, base Number): {
-    n <= 0 then core failure("unexpected", "only a number above 0 has a logarithm") else base = done then core number_function(6, n) else base = 10 then core number_function(8, n) else core number_function(6, n) / core number_function(6, base)
+    n <= 0 then core failure("unexpected", "only a number above 0 has a logarithm") else base when { done: core number_function(6, n), 10: core number_function(8, n), else: core number_function(6, n) / core number_function(6, base) }
   }
   digits(n Number, places Number): {
     core is_near(n) then core number_digits(n, places) else {

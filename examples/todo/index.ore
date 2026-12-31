@@ -1,4 +1,7 @@
 -- bin/ore examples/todo, then open http://localhost:8000/todos/open_ones
+@check {
+  text: not empty
+}
 Todo {
   text String
   finished Bool
@@ -16,7 +19,7 @@ todos {
   @use(db)
   every_one: db todos sort created
   open_ones: db todos where not finished
-  plan(text String): text trim = "" then fail "there is nothing to do in it" else db todos add Todo(text: text, finished: false)
+  plan(text String): db todos add Todo(text: text, finished: false)
   finish(id ID): db todos update id {finished: true}
 }
 

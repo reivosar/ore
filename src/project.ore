@@ -47,7 +47,7 @@ projects {
       r: tried(() { Lexer(file: f path, src: core file_read(f path)) tokens }, [])
       {file: f, tokens: r value, wrong: r wrong + private(r value, f path)}
     }
-    asked: files sql fold(m: known shapes, q) { core map_put(m, q name, Shape(takes: 1, optional: true, block: false, public: true, others: [])) }
+    asked: files sql fold(m: known shapes, q) { core map_put(m, q name, Shape(takes: 1, least: 0, optional: true, block: false, public: true, others: [])) }
     words: cut fold(s: {words: asked, wrong: []}, c) { user_words(c tokens, 0, c file path, s) }
     read: cut each(c) {
       r: c wrong size > 0 then { {value: [], wrong: []} } else tried(() { Reader(file: c file path, t: c tokens, words: words words, own: {}, near: {}, lib: false) program }, [])
@@ -59,7 +59,7 @@ projects {
     words wrong size > 0 then failed(words wrong) else early size > 0 then failed(early) else joined(read, queries, words words, testing, entrance)
   }
   private(t List, file String): t where(x) { x kind = "word" and x text starts "_" } each(x) { mistake(file, x line, x text + ": names that begin with _ belong to ore") }
-  empty_world: World(types: {}, names: {}, kinds: {}, queries: {}, lib: false)
+  empty_world: World(types: {}, names: {}, kinds: {}, queries: {}, rules: {}, lib: false)
   failed(wrong List): Program(world: empty_world, outer: {}, words: {}, unit: Unit(types: [], names: []), lines: [], tests: [], wrong: wrong, again: [], shares: [], read: [], queries: [])
 
   -- how many values each word of the app takes. A word means the same everywhere.
@@ -82,7 +82,7 @@ projects {
     else shape takes > 0 and built_in(w) then core run(clash, 0)
     else { {words: core map_put(s words, w, shape), wrong: s wrong} }
   }
-  values_text(n Number): n = 0 then "no value" else n = 1 then "one value" else n text + " values"
+  values_text(n Number): n when { 0: "no value", 1: "one value", else: n text + " values" }
   built_in(w String): core map_keys(known kinds) any(k) { core map_has(core map_get(known kinds, k), w) }
 
   unmarked(n Node, marks List): n kind = "mark" and n kids size > 1 and n text != "async" and n text != "every" then unmarked(n kids _at 1, marks add n) else { {node: n, marks: marks} }
@@ -96,7 +96,8 @@ projects {
   joined(read List, queries List, words Map, testing Bool, entrance String): {
     app: read where(r) { not (r file name ends ".test.ore") }
     items: app fold(out: [], r) { out + (r nodes where(x) { x node kind != "gap" } each(x) { {file: r file, node: x node, marks: x marks} }) }
-    things: items where(x) { x node kind = "typedef" or x node kind = "object" }
+    rule_things: items where(x) { x node kind = "object" and x node text = "rules" }
+    things: items where(x) { (x node kind = "typedef" or x node kind = "object") and not (x node kind = "object" and x node text = "rules") }
     named: items where(x) { x node kind = "named" }
     others: items where(x) { x node kind != "typedef" and x node kind != "object" and x node kind != "named" }
 
@@ -115,9 +116,11 @@ projects {
       }
       core map_put(m, f, all)
     }
-    world0: World(types: {}, names: {}, kinds: kinds, queries: {}, lib: false)
+    world0: World(types: {}, names: {}, kinds: kinds, queries: {}, rules: {}, lib: false)
     shared: shares(things, testing)
-    made: things each(x) { def(x, world0, shared) }
+    ruled: rule_things each(x) { {folder: x file folder, rules: checking shared_rules(x, world0)} }
+    world1: world0 with {rules: ruled fold(m: {}, r) { core map_put(m, r folder, r rules) }}
+    made: things each(x) { def(x, world1, shared) }
     types: made fold(m: {}, d) { core map_put(m, d def id, d def) }
     query_map: queries fold(m: {}, q) { core map_put(m, (q folder = "" then "" else q folder + "/") + q name, q) }
 
@@ -128,9 +131,9 @@ projects {
     outside: known objects fold(m: {}, o) { core map_put(m, o, {how: o = "db" then "db" else "global", id: o, kind: o, does: 0}) }
     everyone: shared list where(s) { not (shared list any(o) { o name = s name and o id != s id }) } fold(m: outside, s) { core map_put(m, s name, target(s)) }
 
-    late: twice(items) + shared wrong + made fold(out: [], d) { out + d wrong } + stray(others, entrance) + stray_shares(things, entrance) + folder_twice(things, queries)
+    late: twice(items) + shared wrong + ruled fold(out: [], r) { out + r rules wrong } + checking misplaced(things) + checking lost(items) + made fold(out: [], d) { out + d wrong } + stray(others, entrance) + stray_shares(things, entrance) + folder_twice(things, queries)
     late size > 0 then failed(late) else {
-      start: World(types: types, names: own_names, kinds: kinds, queries: query_map, lib: false)
+      start: World(types: types, names: own_names, kinds: kinds, queries: query_map, rules: world1 rules, lib: false)
       again: settled(start, everyone, made, named, 0, "")
       finished(again, everyone, made, named, others, queries, read, words, shared, testing)
     }
@@ -205,16 +208,20 @@ projects {
     l: Lowerer(world: world, file: x file path, folder: folder, cur: "", within: "")
     members: n kids each(k) { unmarked(k, []) }
     attrs: members where(m) { m node kind = "attribute" }
-    ops: members where(m) { m node kind = "operation" or m node kind = "promise" }
+    written: members where(m) { m node kind = "operation" or m node kind = "promise" }
     use: members where(m) { m node kind = "mark" and m node text = "use" }
     kinds: attrs each(a) { kind_of(l, a node, a node kids size > 1 then a node kids _at 1 else done) }
     logged: mark(x marks, "log")
-    sigs: ops each(o) { sig(l, o node, logged + mark(o marks, "log")) }
+    guarded: written each(o) { checking guarded(l, o) }
+    itself: object or is_interface(n) then checking no_rules else checking of_type(l, n, attrs, kinds each(k) { k kind }, checking written(x marks))
+    hidden: guarded fold(out: [], g) { out + g hidden } + itself ops
+    ops: guarded each(g) { g op }
+    sigs: ops each(o) { sig(l, o node, logged + mark(o marks, "log")) } + (hidden each(h) { {sig: sig(l, h, []) sig, wrong: []} })
     used: use fold(s: {uses: {}, wrong: []}, u) { one_use(s, u node, x, shared) }
     names: attrs each(a) { a node text }
     again: (names + (ops each(o) { o node text })) fold(s: {seen: {}, wrong: []}, w) { core map_has(s seen, w) then { {seen: s seen, wrong: s wrong add mistake(x file path, n line, w + " is written twice in " + n text)} } else { {seen: core map_put(s seen, w, true), wrong: s wrong} } }
     mixed: ops any(o) { o node kind = "promise" } and (ops any(o) { o node kind = "operation" } or attrs size > 0)
-    wrong: kinds fold(out: used wrong + again wrong, k) { out + k wrong } + sigs fold(out: [], s) { out + s wrong }
+    wrong: kinds fold(out: used wrong + again wrong + itself wrong + guarded fold(all: [], g) { all + g wrong }, k) { out + k wrong } + sigs fold(out: [], s) { out + s wrong }
       + (mixed then [mistake(x file path, n line, n text + " mixes an interface with other things: an interface holds only operations without a body" + (attrs size > 0 then ". An operation that takes no value is written " + attrs _at 0 node text + "()" else ""))] else [])
       + (object and attrs size > 0 then [mistake(x file path, attrs _at 0 node line, attrs _at 0 node text + " has no value. An object holds nothing that changes: write a type to have attributes")] else [])
     saves: not object and not is_interface(n)
@@ -230,7 +237,9 @@ projects {
     }
   }
   kind_of(l Lowerer, n Node, typed Any): {
-    typed != done then {
+    known_here: checking rule_kinds(l)
+    typed = done and core map_has(known_here, n text) then { {kind: core map_get(known_here, n text), wrong: []} }
+    else typed != done then {
       k: l written(typed)
       k = "" then { {kind: "?", wrong: [l problem(n, typed text + " is not known here")]} } else { {kind: k, wrong: []} }
     } else {
@@ -349,7 +358,7 @@ projects {
     }
     tests: testing then groups(world, everyone, read) else []
 
-    wrong: bodies fold(out: [], b) { b ops fold(o: out, x) { o + x piece wrong } }
+    wrong: bodies fold(out: [], b) { b ops fold(o: out, x) { x sig word starts "_check_" then o else o + x piece wrong } }
       + values fold(out: [], v) { out + v piece wrong }
       + lines fold(out: [], v) { out + v piece wrong }
       + asked fold(out: [], v) { out + v piece wrong }

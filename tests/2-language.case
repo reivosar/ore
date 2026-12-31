@@ -461,3 +461,58 @@ the line should end before then
 the line should end before a number
 something is missing before the end of the line
 the line should end before a number
+
+=== when with limits
+--- file index.ore
+t {
+  rank(amount Number): amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
+  long(amount Number): amount when {
+    >= 1000: "gold"
+    >= 300: "silver"
+    0: "nothing"
+    < 0, > 5000: "strange"
+    else: "bronze"
+  }
+  first(n): n when {
+    < 0, > 100: "out"
+    != 5: { n * 2 }
+    else: "five"
+  }
+  steps(n): n when {
+    > n / 2 + 1: "a"
+    else: "b"
+  }
+  old(n, b Number): {a: n
+    > 3, b: b}
+  gone(n): n + 1 when { > 10: "big" }
+}
+[1200, 1000, 999, 300, 20] each(n) { t rank n }
+[1200, 300, 20, 0, 0 - 3] each(n) { t long n }
+[0 - 1, 101, 5, 7] each(n) { t first n }
+[1, 9] each(n) { t steps n }
+t old(4, 2)
+t gone 12
+t gone 1
+"b" when { > "a": 1, else: 2 }
+2026-12-31 when { >= 2027-01-01: "new", else: "old" }
+--- ore .
+["gold", "gold", "silver", "silver", "bronze"]
+["gold", "silver", "bronze", "nothing", "strange"]
+["out", "out", "five", 14]
+["b", "a"]
+{a: true, b: 2}
+"big"
+1
+"old"
+
+=== mistakes in when with limits
+--- type
+5 when { > 1: 1, > 1: 2 }
+5 when { >: 1 }
+5 when { > "a": 1 }
+5 when { >= 1 "a" }
+--- ore
+> is written twice
+something is missing before :
+a Number does not take > with a String
+: is expected here, not "a"

@@ -94,17 +94,17 @@ shop {
 --- ask GET /shop/price_of?name=a&times=3
 200 300
 --- ask GET /shop/price_of?name=a&times=x
-400 {"error":"\"x\" is not a number"}
+400 {"error":"times should be a Number, not \"x\"","errors":[{"fields":["times"],"message":"times should be a Number, not \"x\""}]}
 --- ask GET /shop/price_of?name=a
-400 {"error":"times is missing"}
+400 {"error":"times is required","errors":[{"fields":["times"],"message":"times is required"}]}
 --- ask GET /shop/price_of?name=a&times=1&more=2
 400 {"error":"price_of does not take more"}
 --- ask POST /shop/place {"order": {"name": "apple"}}
-400 {"error":"price is missing"}
+400 {"error":"price is required","errors":[{"fields":["order.price"],"message":"price is required"}]}
 --- ask POST /shop/place {"order": {"name": "apple", "price": "1"}}
-400 {"error":"price should be a Number, not \"1\""}
+400 {"error":"price should be a Number, not \"1\"","errors":[{"fields":["order.price"],"message":"price should be a Number, not \"1\""}]}
 --- ask POST /shop/place {"order": {"name": "apple", "price": 1, "x": 1}}
-400 {"error":"Order has no x"}
+400 {"error":"Order has no x","errors":[{"fields":["order.x"],"message":"Order has no x"}]}
 --- ask POST /shop/place {"order"
 400 {"error":"this is not JSON: something is wrong at character 9"}
 --- ask GET /shop/place

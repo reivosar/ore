@@ -1,0 +1,16 @@
+-- What ore says when a value is refused. An app can say any of these in its own way, in messages { }.
+-- $name $min $max $value $type and $unit stand for what is told.
+messages {
+  missing: "$name is required"
+  type: "$name should be $type, not $value"
+  unknown: "$type has no $name"
+  empty: "$name must not be empty"
+  min: "$name must be $min or more"
+  max: "$name must be $max or less"
+  between: "$name must be from $min to $max"
+  min_size: "$name must have at least $min $unit"
+  max_size: "$name must have at most $max $unit"
+  between_size: "$name must have from $min to $max $unit"
+  like: "$name does not have the right form"
+  email: "$name must be an email address"
+}

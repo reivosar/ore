@@ -12,7 +12,7 @@ many {
   -- how many work beside each other. They are called the first time that they are needed
   crew: core g("crew") > 0 then core g("crew") else {
     n: core int(core c_sysconf(58))
-    k: n > 64 then 64 else n < 1 then 1 else n
+    k: n when { > 64: 64, < 1: 1, else: n }
     core s("job", core c_calloc(1, 128))
     core s("over", core c_dispatch_semaphore_create(0))
     core s("workers", core c_calloc(k, 8))

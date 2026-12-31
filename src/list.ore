@@ -2,6 +2,7 @@
 
 List {
   size: core list_size(self)
+  empty: size = 0
   _at(i Number): core list_at(self, i)
   _count: core list_size(self)
   at(place Number): place >= 1 and place <= size then core list_at(self, place - 1) else core failure("notfound", "there is no place " + place text + " in a list of " + size text)
@@ -155,6 +156,7 @@ lists {
 
 Map {
   size: core map_size(self)
+  empty: size = 0
   keys: core map_keys(self)
   values: core map_keys(self) each(k) { core map_get(self, k) }
   -- [name, value] for each, as a list that can be sorted and cut

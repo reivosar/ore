@@ -19,7 +19,7 @@ texts {
   size(t): core shr(core load(t, 0), 8)
   bytes(t): t + 8
   hash(t): core limb_hash(t + 8, size(t))
-  hashed(p, n, h): n > 7 then hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29)) else n > 0 then hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211) else core xor(h, core shr(h, 32))
+  hashed(p, n, h): n when { > 7: hashed(p + 8, n - 8, core xor(h, core load(p, 0)) * 1099511628211 + core shr(h, 29)), > 0: hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211), else: core xor(h, core shr(h, 32)) }
   same(a, b): a = b or core load(a, 0) = core load(b, 0) and core int(core c_memcmp(a + 8, b + 8, size(a))) = 0
   -- below 0, 0, or above 0
   order(a, b): {
@@ -108,10 +108,10 @@ numbers {
       43: sum(an, ad, bn, bd)
       45: sum(an, ad, 0 - bn, bd)
       42: product(an, ad, bn, bd)
-      else: {
-        bn = 0 then no_zero
-        else bn < 0 then product(an, ad, 0 - bd, 0 - bn)
-        else product(an, ad, bd, bn)
+      else: bn when {
+        0: no_zero
+        < 0: product(an, ad, 0 - bd, 0 - bn)
+        else: product(an, ad, bd, bn)
       }
     }
   }
@@ -180,7 +180,7 @@ numbers {
       else: 0
     }
   }
-  scaled(n, e): e = 0 then make number(n) else e > 0 then { fits(n, 10) then scaled(n * 10, e - 1) else 0 } else e < 0 - 18 then { n = 0 then 1 else 0 } else ratio(n, power(0 - e, 1))
+  scaled(n, e): e when { 0: make number(n), > 0: { fits(n, 10) then scaled(n * 10, e - 1) else 0 }, < 0 - 18: { n = 0 then 1 else 0 }, else: ratio(n, power(0 - e, 1)) }
   power(e, x): e = 0 then x else power(e - 1, x * 10)
 }
 
@@ -231,7 +231,7 @@ maps {
     n: core load(m, 8)
     core load(b, 24) = 0 then within(b, back(b, n - 1, k), n) else within(b, last(b, k, texts hash(k)), n)
   }
-  within(b, i, n): i < 0 then 0 else i < n then entry(b, i) else within(b, core sar(core load(entry(b, i), 16), 1), n)
+  within(b, i, n): i when { < 0: 0, < n: entry(b, i), else: within(b, core sar(core load(entry(b, i), 16), 1), n) }
   get(m, k): {
     e: find(m, k)
     e = 0 then 0 else core load(e, 8)

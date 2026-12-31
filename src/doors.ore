@@ -7,6 +7,7 @@ doors {
   right(x Any, want String): {
     kind: core type_of(x)
     want = "?" or kind = want then true
+    else maybe is(want) then kind = "Done" or right(x, maybe inner(want))
     else want starts "[" then (kind = "List" and (x all(y) { right(y, want _cut(1, want _size - 1)) })) or kind = "Table"
     else core text_find(want, "/", 0) >= 0 and core text_find(kind, "/", 0) >= 0 then answers(kind, want)
     else false
@@ -24,24 +25,32 @@ doors {
   turned(x Any, want String, name String, loose Bool): {
     kind: core type_of(x)
     right(x, want) then x
+    else maybe is(want) then { loose and x = "" and want != "?String" then done else turned(x, maybe inner(want), name, loose) }
+    else kind = "Done" then core failure("input", checks wording("missing", {name: name}))
     else want starts "[" then {
       item: want _cut(1, want _size - 1)
-      kind = "List" then x each(y) { turned(y, item, name, loose) } else loose and kind = "String" then { x split "," | each(y) { turned(y trim, item, name, loose) } } else wrong(x, want, name)
+      kind = "List" then listed(x, item, name, loose) else loose and kind = "String" then { x split "," | each(y) { turned(y trim, item, name, loose) } } else wrong(x, want, name)
     }
-    else kind = "String" and want = "Date" then dates read(x)
-    else kind = "String" and want = "ID" then ids read(x)
-    else kind = "String" and want = "URL" then urls read(x)
-    else kind = "String" and want = "Money" then moneys read(x)
     else kind = "String" and want = "Secret" then Secret(_hidden: x)
     else kind = "Number" and want = "Duration" then Duration(_ms: x)
-    else loose and kind = "String" and want = "Number" then numbers read(x)
+    else kind = "String" and (["Date", "ID", "URL", "Money"] has want or loose and want = "Number") then from_text(x, want, name)
     else loose and kind = "String" and want = "Bool" and (x = "true" or x = "false") then x = "true"
     else kind = "Map" and want = "Money" and core map_has(x, "amount") and core map_has(x, "currency") then Money(amount: check(core map_get(x, "amount"), "Number", "amount"), currency: check(core map_get(x, "currency"), "String", "currency"))
     else kind = "Map" and core text_find(want, "/", 0) >= 0 and core attributes(want) size > 0 then record(x, want)
     else wrong(x, want, name)
   }
+  from_text(x String, want String, name String): {
+    want when { "Date": dates read(x), "ID": ids read(x), "URL": urls read(x), "Money": moneys read(x), else: numbers read(x) }
+  } | else(e) { wrong(x, want, name) }
+  -- when one of a list is wrong, each is looked at again to say which
+  listed(x List, item String, name String, loose Bool): { x each(y) { turned(y, item, name, loose) } } | else(e) {
+    core cell("kind") != "input" then core failure(core cell("kind"), e) else {
+      all: (lists numbers(0, x size, [])) fold(out: [], i) { out + checks tried((i + 1) text, () { turned(x _at i, item, name, loose) }) errors }
+      checks stop(all)
+    }
+  }
   -- what is typed in a terminal is text. A length, a list, a Map, and a type are written there the way they are written in ore
-  from_terminal(x String, want String, name String): {
+  from_terminal(x String, want String, name String): maybe is(want) then from_terminal(x, maybe inner(want), name) else {
     bracket: (x starts "{" or x starts "[") and not (["String", "Secret", "?"] has want)
     bracket then turned(written_value(x, name), want, name, false)
     else want = "Duration" then {
@@ -71,7 +80,7 @@ doors {
       }
     }
   }
-  wrong(x Any, want String, name String): core failure("input", name + " should be " + a_kind(want) + ", not " + shown(x))
+  wrong(x Any, want String, name String): core failure("input", checks wording("type", {name: name, type: a_kind(want), value: shown(x)}))
   shown(x Any): {
     t: shower literal(x)
     t _size > 60 then a_kind(core type_of(x)) else t
@@ -85,17 +94,32 @@ doors {
   record(m Map, want String): {
     names: core attributes(want)
     strange: core map_keys(m) where(k) { k != "id" and k != "created" and k != "updated" and not (names any(a) { a _at 0 = k }) }
-    strange size > 0 then core failure("input", shower plain_name(want) + " has no " + strange _at 0) else {
-      core make(want, names each(a) {
-        n: a _at 0
+    got: names each(a) {
+      n: a _at 0
+      checks tried(n, () {
         core map_has(m, n) then turned(core map_get(m, n), a _at 1, n, false)
         else n when {
           "_saved": core map_has(m, "id") then { {id: turned(core map_get(m, "id"), "ID", "id", false)} } else done
           "id", "created", "updated": done
-          else: core failure("input", n + " is missing")
+          else: absent(n, a _at 1)
         }
       })
     }
+    wrong_ones: got fold(out: strange each(k) { {fields: [k], message: checks wording("unknown", {name: k, type: shower plain_name(want)})} }, g) { out + g errors }
+    one: core make(want, got each(g) { g value })
+    -- the rules are asked about everything that has the right type, so that all mistakes are told at once
+    checks stop(wrong_ones + (core has_operation(one, "_check") then core send(one, "_check", [spoiled(names each(a) { a _at 0 }, got)]) else []))
+    one
+  }
+  absent(n String, want String): maybe is(want) then done else core failure("input", checks wording("missing", {name: n}))
+  spoiled(names List, got List): lists numbers(0, names size, []) where(i) { got _at i errors size > 0 } each(i) { names _at i }
+  -- the values for an operation, once their types and its rules are looked at
+  ready(id String, word String, names List, got List): {
+    wrong_ones: got fold(out: [], g) { out + g errors }
+    given: got each(g) { g value }
+    to: core global(id)
+    checks stop(wrong_ones + (core has_operation(to, "_check_" + word) then core send(to, "_check_" + word, given add spoiled(names, got)) else []))
+    given
   }
 
   -- api open. ops holds [word, names, kinds, whether it changes something]; a line that was opened has none.
@@ -188,20 +212,25 @@ http {
       d: doors_here _at 0
       wanted: d changes then "POST" else "GET"
       method != wanted and not (wanted = "GET" and method = "HEAD") then [405, json write({error: "use " + wanted}), "Allow: " + wanted + "\r\n"] else {
-        { [200, json write(core renew(core shared("again"), () { ask_door(d, ask < 0 then "" else address _cut(ask + 1, address _size), body) })), ""] } | else(e) {
-          kind: core cell("kind")
-          status: kind when {
-            "input": 400
-            "notfound": 404
-            "fail": 422
-            else: 500
-          }
-          logs failed(method + " " + path, e)
-          -- what nobody expected is written down here, and not told to the outside
-          [status, json write({error: status = 500 then "something went wrong" else e}), ""]
-        }
+        {
+          -- what was wrong is known only where the request ran
+          r: core renew(core shared("again"), () { { ["", ask_door(d, ask < 0 then "" else address _cut(ask + 1, address _size), body)] } | else(e) { [core cell("kind"), e, checks told(e)] } })
+          r _at 0 = "" then [200, json write(r _at 1), ""] else refused(method + " " + path, r _at 0, r _at 1, r _at 2)
+        } | else(e) { refused(method + " " + path, core cell("kind"), e, []) }
       }
     }
+  }
+  refused(what String, kind String, e String, all List): {
+    status: kind when {
+      "input": 400
+      "notfound": 404
+      "fail": 422
+      else: 500
+    }
+    logs failed(what, e)
+    -- what nobody expected is written down here, and not told to the outside
+    told: {error: status = 500 then "something went wrong" else e replace("\n", ", ")}
+    [status, json write(all size = 0 then told else core map_put(told, "errors", all)), ""]
   }
   ask_door(d Map, query String, body String): {
     core set_cell("written", "")
@@ -215,10 +244,10 @@ http {
   values(d Map, given Map, loose Bool): {
     strange: core map_keys(given) where(k) { not (d names has k) }
     strange size > 0 then core failure("input", d word + " does not take " + strange _at 0) else {
-      (lists numbers(0, d names size, [])) each(i) {
+      doors ready(d id, d word, d names, (lists numbers(0, d names size, [])) each(i) {
         n: d names _at i
-        core map_has(given, n) then doors turned(core map_get(given, n), d kinds _at i, n, loose) else core failure("input", n + " is missing")
-      }
+        checks tried(n, () { core map_has(given, n) then doors turned(core map_get(given, n), d kinds _at i, n, loose) else doors absent(n, d kinds _at i) })
+      })
     }
   }
   pairs(query String): {
@@ -253,10 +282,11 @@ http {
   }
   read(address String, r List): {
     status: r _at 0
-    status = 404 then core failure("notfound", address + " is not found")
-    else status < 200 or status > 299 then core failure("unexpected", address + " answered " + status text)
-    else r _at 1 has "json" then json read(r _at 2)
-    else r _at 2
+    status when {
+      404: core failure("notfound", address + " is not found")
+      < 200, > 299: core failure("unexpected", address + " answered " + status text)
+      else: r _at 1 has "json" then json read(r _at 2) else r _at 2
+    }
   }
 }
 

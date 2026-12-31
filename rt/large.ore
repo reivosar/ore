@@ -13,7 +13,7 @@ nears {
   -- the bits of any number
   of(v): {
     k: is kind(v)
-    k = 23 then core load(v, 8) else k = 25 then large bits(v) else ratio(numbers n(v), numbers d(v))
+    k when { 23: core load(v, 8), 25: large bits(v), else: ratio(numbers n(v), numbers d(v)) }
   }
   limit: core shl(1, 53)
   ratio(n, d): {
@@ -336,7 +336,7 @@ large {
 count {
   whole_floor(v): {
     k: is kind(v)
-    k = 23 then nears floor(core load(v, 8)) else k = 1 then make number(down(numbers n(v), numbers d(v))) else v
+    k when { 23: nears floor(core load(v, 8)), 1: make number(down(numbers n(v), numbers d(v))), else: v }
   }
   down(n, d): {
     q: n / d
