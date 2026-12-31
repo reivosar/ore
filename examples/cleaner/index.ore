@@ -7,7 +7,7 @@
 cleaner {
   @use(files)
   -- only files that end with .log are taken away
-  old(age Duration): files where(f) { f name ends ".log" and f age > age }
+  old(age Duration): files where(f) { f name ends ".log" && f age > age }
   clean(age Duration): {
     found: self old age
     found each(f) { f delete }

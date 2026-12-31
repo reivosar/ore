@@ -25,11 +25,11 @@ Lexer {
     }
     else c when {
       32, 9, 13: walk(i + 1, line, open, out)
-      10: walk(i + 1, line + 1, open, open = "" or open ends "{" then out add plain("nl", line, false) else out)
+      10: walk(i + 1, line + 1, open, open = "" || open ends "{" then out add plain("nl", line, false) else out)
       else: {
-        c = 45 and peek(i + 1) = 45 then walk(line_end i, line, open, out)
+        c = 45 && peek(i + 1) = 45 then walk(line_end i, line, open, out)
         else {
-          space: i = 0 or texts blank(src _byte (i - 1))
+          space: i = 0 || texts blank(src _byte (i - 1))
           when {
             c = 34: {
               r: string(i + 1, i + 1, line, [])
@@ -45,7 +45,7 @@ Lexer {
             }
             letter c: {
               j: word_end i
-              walk(j, line, open, out add Token(kind: c >= 65 and c <= 90 then "type" else "word", text: src _cut(i, j), n: 0, d: 1, line: line, space: space))
+              walk(j, line, open, out add Token(kind: c >= 65 && c <= 90 then "type" else "word", text: src _cut(i, j), n: 0, d: 1, line: line, space: space))
             }
             else: sign(i, line, open, out, space, src _cut(i, i + 1), i + 2 <= src _size then src _cut(i, i + 2) else "")
           }
@@ -55,12 +55,12 @@ Lexer {
   }
 
   plain(kind String, line Number, space Bool): Token(kind: kind, text: "", n: 0, d: 1, line: line, space: space)
-  letter(c Number): c >= 97 and c <= 122 or c >= 65 and c <= 90 or c = 95
-  line_end(i Number): i < src _size and src _byte i != 10 then line_end(i + 1) else i
-  word_end(i Number): letter(peek i) or numbers digit(peek i) then word_end(i + 1) else i
+  letter(c Number): ascii letter(c) || c = 95
+  line_end(i Number): i < src _size && src _byte i != 10 then line_end(i + 1) else i
+  word_end(i Number): letter(peek i) || numbers digit(peek i) then word_end(i + 1) else i
 
   sign(i Number, line Number, open String, out List, space Bool, one String, two String): when {
-    two = "->" or two = "**" or two = "!=" or two = "<=" or two = ">=": walk(i + 2, line, open, out add Token(kind: "op", text: two, n: 0, d: 1, line: line, space: space))
+    ["**", "!=", "<=", ">=", "&&", "||"] has two: walk(i + 2, line, open, out add Token(kind: "op", text: two, n: 0, d: 1, line: line, space: space))
     "+-*/<>=" has one: walk(i + 1, line, open, out add Token(kind: "op", text: one, n: 0, d: 1, line: line, space: space))
     "([{" has one: walk(i + 1, line, open + one, out add plain(one, line, space))
     ")]}" has one: {
@@ -109,7 +109,7 @@ Lexer {
     when {
       c = 10: wrong(line, "this text has no closing \"")
       c = 34: {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
-      c = 36 and (letter(peek(i + 1)) or peek(i + 1) = 40): {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
+      c = 36 && (letter(peek(i + 1)) || peek(i + 1) = 40): {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
       c = 92: {
         e: peek(i + 1)
         real: e when {
@@ -137,7 +137,7 @@ Lexer {
     shaped(i): wrong(line, src _cut(i, i + 10) + " is not a date")
     else: {
       long: number_end i
-      long - i > 18 or power(number_end i) > 0 then {
+      long - i > 18 || power(number_end i) > 0 then {
         t: src _cut(i, long + power long) split "_" | join
         {found: Token(kind: "num", text: t, n: 0, d: 1, line: line, space: space), to_place: long + power long}
       } else {
@@ -145,7 +145,7 @@ Lexer {
         j: r to_place
         when {
           peek j = 37: {found: made("num", r n, r d * 100, line, space), to_place: j + 1}
-          peek j = 32 and letter(peek(j + 1)): {
+          peek j = 32 && letter(peek(j + 1)): {
             w: src _cut(j + 1, word_end(j + 1))
             when {
               core map_has(units sizes, w): {found: made("num", r n * core map_get(units sizes, w), r d, line, space), to_place: j + 1 + w _size}
@@ -160,21 +160,24 @@ Lexer {
   }
   number_end(i Number): {
     a: digits_end i
-    peek a = 46 and numbers digit(peek(a + 1)) then digits_end(a + 1) else a
+    peek a = 46 && numbers digit(peek(a + 1)) then digits_end(a + 1) else a
   }
-  digits_end(i Number): numbers digit(peek i) or peek i = 95 then digits_end(i + 1) else i
+  digits_end(i Number): numbers digit(peek i) || peek i = 95 then digits_end(i + 1) else i
   -- how long e10 or e-3 is, when that is what comes next
   power(i Number): {
-    sign: peek(i + 1) = 45 or peek(i + 1) = 43 then 1 else 0
-    (peek i = 101 or peek i = 69) and numbers digit(peek(i + 1 + sign)) then digits_end(i + 1 + sign) - i else 0
+    sign: peek(i + 1) = 45 || peek(i + 1) = 43 then 1 else 0
+    (peek i = 101 || peek i = 69) && numbers digit(peek(i + 1 + sign)) then digits_end(i + 1 + sign) - i else 0
   }
   made(kind String, n Number, d Number, line Number, space Bool): {
     p: core number_parts(n / d)
     Token(kind: kind, text: "", n: p _at 0, d: p _at 1, line: line, space: space)
   }
   digits(i Number, end Number, n Number): i = end then n else digits(i + 1, end, n * 10 + src _byte i - 48)
-  shaped(i Number): i + 10 <= src _size and src _byte(i + 4) = 45 and src _byte(i + 7) = 45 and ([0, 1, 2, 3, 5, 6, 8, 9] all(k) { numbers digit(src _byte(i + k)) }) and not numbers digit(peek(i + 10))
-  dated(i Number): shaped(i) and dates civil(dates days(digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0))) = [digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0)]
+  -- 2026-12-31, and no digit after it
+  shaped(i Number): i + 10 <= src _size && ([4, 7] all(k) { src _byte(i + k) = 45 }) then {
+    ([0, 1, 2, 3, 5, 6, 8, 9] all(k) { numbers digit(src _byte(i + k)) }) && not numbers digit(peek(i + 10))
+  } else false
+  dated(i Number): shaped(i) && dates civil(dates days(digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0))) = [digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0)]
   amount(i Number, n Number, d Number, seen Number, point Bool, line Number): {
     c: peek i
     when {
@@ -182,7 +185,7 @@ Lexer {
         seen = 18 then wrong(line, "this number is too long") else amount(i + 1, n * 10 + c - 48, point then d * 10 else d, seen + 1, point, line)
       }
       c = 95: amount(i + 1, n, d, seen, point, line)
-      c = 46 and not point and numbers digit(peek(i + 1)): amount(i + 1, n, d, seen, true, line)
+      c = 46 && not point && numbers digit(peek(i + 1)): amount(i + 1, n, d, seen, true, line)
       else: {n: n, d: d, to_place: i}
     }
   }
@@ -194,8 +197,12 @@ Lexer {
       x kind != "nl" then joined(t, i + 1, out add x) else {
         j: past(t, i)
         next: j < t _count then t _at j else x
-        goes_on: next kind = "|" or next kind = "word" and (next text = "then" or next text = "else" and not other(t, j)) or continues(t, j)
-        drop: goes_on or out _count = 0 then true else ends_open(out _at (out _count - 1))
+        goes_on: next kind when {
+          "|": true
+          "word": next text when { "then": true, "else": not other(t, j), else: continues(t, j) }
+          else: continues(t, j)
+        }
+        drop: goes_on || out _count = 0 then true else ends_open(out _at (out _count - 1))
         -- an empty line between two lines is kept in n, because it parts one test from the next
         joined(t, j, drop then out else out add Token(kind: "nl", text: "", n: next line - x line - 1, d: 1, line: x line, space: false))
       }
@@ -207,30 +214,31 @@ Lexer {
       k: t _at j kind
       k when {
         "(", "[", "{": answered(t, j + 1, depth + 1)
-        ")", "]", "}": depth > 0 and answered(t, j + 1, depth - 1)
-        "nl": depth > 0 and answered(t, j + 1, depth)
-        ":": depth = 0 or answered(t, j + 1, depth)
-        ",": not (depth = 0 and (t _at (j + 1) kind = "word" or t _at (j + 1) kind = "str") and other(t, j + 1)) and answered(t, j + 1, depth)
+        ")", "]", "}": depth > 0 && answered(t, j + 1, depth - 1)
+        "nl": depth > 0 && answered(t, j + 1, depth)
+        ":": depth = 0 || answered(t, j + 1, depth)
+        ",": depth = 0 && named(t, j + 1) then false else answered(t, j + 1, depth)
         else: answered(t, j + 1, depth)
       }
     }
   }
   -- else: is a line of its own, inside when { }
-  other(t List, j Number): j + 1 < t _count and t _at (j + 1) kind = ":"
+  other(t List, j Number): j + 1 < t _count && t _at (j + 1) kind = ":"
+  named(t List, j Number): ["word", "str"] has t _at j kind && other(t, j)
   -- a line may begin with a sign that belongs to the line before: + total, and paid
   continues(t List, j Number): {
     j + 1 >= t _count then false else {
       x: t _at j
-      sign: x kind = "op" and x text != "-" and x text != "->" or x kind = "word" and (x text = "and" or x text = "or")
-      sign and t _at (j + 1) space and not (signs compares(x text) and answered(t, j + 1, 0))
+      sign: x kind = "op" && x text != "-"
+      sign && t _at (j + 1) space then not (signs compares(x text) && answered(t, j + 1, 0)) else false
     }
   }
-  past(t List, i Number): i < t _count and t _at i kind = "nl" then past(t, i + 1) else i
-  ends_open(p Token): p kind = "nl" or p kind = "," or p kind = "|" or p kind = "op" and p text != "->"
+  past(t List, i Number): i < t _count && t _at i kind = "nl" then past(t, i + 1) else i
+  ends_open(p Token): ["nl", ",", "|", "op"] has p kind
 }
 
 signs {
-  compares(w String): w = ">" or w = "<" or w = ">=" or w = "<=" or w = "!="
+  compares(w String): [">", "<", ">=", "<=", "!="] has w
 }
 
 units {

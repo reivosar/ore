@@ -8,7 +8,7 @@ prims {
   v(a, i): core load(a, 8 * i)
   -- a whole number, whichever way it is kept
   whole(x): numbers n(x)
-  is_whole(x): core and(x, 1) or is kind(x) = 1 and numbers d(x) = 1
+  is_whole(x): core and(x, 1) then 1 else is kind(x) = 1 && numbers d(x) = 1
   wrong(p): {
     say begin
     say words("core ")
@@ -30,7 +30,7 @@ prims {
   }
 
   type_of(a): types kind(v(a, 0))
-  is_object(a): make truth(is record(v(a, 0)) and core load(core load(v(a, 0), 8), 32) != 0)
+  is_object(a): make truth(is record(v(a, 0)) && core load(core load(v(a, 0), 8), 32) != 0)
   fields(a): is record(v(a, 0)) then {
     n: core shr(core load(v(a, 0), 0), 8)
     heap room(8 * n + 48)
@@ -54,7 +54,7 @@ prims {
     hold put(l)
     pairs(t, i + 1, n)
   }
-  making(a): is text(v(a, 0)) and is list(v(a, 1)) then {
+  making(a): is text(v(a, 0)) && is list(v(a, 1)) then {
     n: core load(v(a, 1), 8)
     heap room(8 * n + 16)
     make raw_record(core load(v(a, 1), 16) + 16, n, types of(words of(v(a, 0))))
@@ -64,7 +64,7 @@ prims {
     k: is kind(v(a, 0))
     when {
       k = 9: make truth(maps find(v(a, 0), w) != 0)
-      k = 17 and types attribute(core load(v(a, 0), 8), w) > 0 - 1: 6
+      k = 17 && types attribute(core load(v(a, 0), 8), w) > 0 - 1: 6
       else: make truth(types answers(v(a, 0), w) != 0)
     }
   }
@@ -84,7 +84,7 @@ prims {
   }
   known(a): finding known(a)
   -- the message is given as a value
-  send(a): is text(v(a, 1)) and is list(v(a, 2)) then {
+  send(a): is text(v(a, 1)) && is list(v(a, 2)) then {
     w: words of(v(a, 1))
     n: core load(v(a, 2), 8)
     hold put(v(a, 0))
@@ -136,13 +136,13 @@ prims {
   text_size(a): is text(v(a, 0)) then texts size(v(a, 0)) * 2 + 1 else wrong("text_size")
   text_byte(a): {
     i: whole(v(a, 1))
-    is text(v(a, 0)) and i > 0 - 1 and i < texts size(v(a, 0)) then core byte(v(a, 0) + 8, i) * 2 + 1 else wrong("text_byte")
+    is text(v(a, 0)) && i > 0 - 1 && i < texts size(v(a, 0)) then core byte(v(a, 0) + 8, i) * 2 + 1 else wrong("text_byte")
   }
   text_cut(a): {
-    is text(v(a, 0)) and is_whole(v(a, 1)) and is_whole(v(a, 2)) then {
+    is text(v(a, 0)) && is_whole(v(a, 1)) && is_whole(v(a, 2)) then {
       i: whole(v(a, 1))
       j: whole(v(a, 2))
-      i < 0 or j < i or j > texts size(v(a, 0)) then wrong("text_cut") else {
+      i < 0 || j < i || j > texts size(v(a, 0)) then wrong("text_cut") else {
         heap room(j - i + 32)
         t: make blank(j - i)
         core c_memcpy(t + 8, v(a, 0) + 8 + i, j - i)
@@ -150,10 +150,10 @@ prims {
       }
     } else wrong("text_cut")
   }
-  text_find(a): is text(v(a, 0)) and is text(v(a, 1)) and is_whole(v(a, 2)) then {
+  text_find(a): is text(v(a, 0)) && is text(v(a, 1)) && is_whole(v(a, 2)) then {
     from: whole(v(a, 2))
     n: texts size(v(a, 0))
-    from < 0 or from > n then wrong("text_find") else {
+    from < 0 || from > n then wrong("text_find") else {
       p: core c_memmem(v(a, 0) + 8 + from, n - from, v(a, 1) + 8, texts size(v(a, 1)))
       when {
         texts size(v(a, 1)) = 0: from * 2 + 1
@@ -166,12 +166,12 @@ prims {
   text_sound(a): make truth(sound(v(a, 0) + 8, v(a, 0) + 8 + texts size(v(a, 0))))
   sound(p, end): when {
     p >= end: 1
-    p + 4 <= end and core and(core word(p, 0), 2155905152) = 0: sound(p + 4, end)
+    p + 4 <= end && core and(core word(p, 0), 2155905152) = 0: sound(p + 4, end)
     else: {
       c: core byte(p, 0)
       n: c when { < 128: 1, < 194: 0, < 224: 2, < 240: 3, < 245: 4, else: 0 }
       when {
-        n = 0 or p + n > end: 0
+        n = 0 || p + n > end: 0
         follows(p, n - 1): sound(p + n, end)
         else: 0
       }
@@ -242,8 +242,8 @@ prims {
   } else wrong("number_text")
   number_read(a): is text(v(a, 0)) then or_done(count read(v(a, 0) + 8, texts size(v(a, 0)))) else wrong("number_read")
   number_floor(a): is number(v(a, 0)) then count whole_floor(v(a, 0)) else not_number(v(a, 0))
-  number_remainder(a): is number(v(a, 0)) and is number(v(a, 1)) then count remainder(a) else not_number(is number(v(a, 0)) then v(a, 1) else v(a, 0))
-  number_quotient(a): is number(v(a, 0)) and is number(v(a, 1)) then count over(a) else not_number(is number(v(a, 0)) then v(a, 1) else v(a, 0))
+  number_remainder(a): is number(v(a, 0)) && is number(v(a, 1)) then count remainder(a) else not_number(is number(v(a, 0)) then v(a, 1) else v(a, 0))
+  number_quotient(a): is number(v(a, 0)) && is number(v(a, 1)) then count over(a) else not_number(is number(v(a, 0)) then v(a, 1) else v(a, 0))
   number_near(a): is number(v(a, 0)) then nears made(nears of(v(a, 0))) else not_number(v(a, 0))
   is_near(a): make truth(is kind(v(a, 0)) = 23)
   is_whole_number(a): make truth(large whole(v(a, 0)))
@@ -289,7 +289,7 @@ prims {
       core set_top(p)
       l
     }
-    is number(v(a, 0)) and is kind(v(a, 0)) != 23: {
+    is number(v(a, 0)) && is kind(v(a, 0)) != 23: {
       p: core top()
       n: numbers n(v(a, 0))
       d: numbers d(v(a, 0))
@@ -301,24 +301,24 @@ prims {
     }
     else: not_number(v(a, 0))
   }
-  two(a): is_whole(v(a, 0)) and is_whole(v(a, 1))
-  div(a): two(a) and v(a, 1) != 1 then make number(whole(v(a, 0)) / whole(v(a, 1))) else wrong("div")
-  mod(a): two(a) and v(a, 1) != 1 then make number(core mod(whole(v(a, 0)), whole(v(a, 1)))) else wrong("mod")
+  two(a): is_whole(v(a, 0)) && is_whole(v(a, 1))
+  div(a): two(a) && v(a, 1) != 1 then make number(whole(v(a, 0)) / whole(v(a, 1))) else wrong("div")
+  mod(a): two(a) && v(a, 1) != 1 then make number(core mod(whole(v(a, 0)), whole(v(a, 1)))) else wrong("mod")
   bit_and(a): two(a) then make number(core and(whole(v(a, 0)), whole(v(a, 1)))) else wrong("bit_and")
   bit_or(a): two(a) then make number(core or(whole(v(a, 0)), whole(v(a, 1)))) else wrong("bit_or")
   shift_left(a): two(a) then make number(core shl(whole(v(a, 0)), whole(v(a, 1)))) else wrong("shift_left")
   shift_right(a): two(a) then make number(core sar(whole(v(a, 0)), whole(v(a, 1)))) else wrong("shift_right")
 
   list_size(a): is list(v(a, 0)) then core load(v(a, 0), 8) * 2 + 1 else wrong("list_size")
-  list_at(a): is list(v(a, 0)) and is_whole(v(a, 1)) then {
+  list_at(a): is list(v(a, 0)) && is_whole(v(a, 1)) then {
     i: whole(v(a, 1))
-    i < 0 or i > core load(v(a, 0), 8) - 1 then wrong("list_at") else core load(core load(v(a, 0), 16) + 16, 8 * i)
+    i < 0 || i > core load(v(a, 0), 8) - 1 then wrong("list_at") else core load(core load(v(a, 0), 16) + 16, 8 * i)
   } else wrong("list_at")
   -- the buffer is shared when nobody has added to it from here before
   list_add(a): is list(v(a, 0)) then {
     n: core load(v(a, 0), 8)
     b: core load(v(a, 0), 16)
-    core load(b, 8) = n and n < core shr(core load(b, 0), 8) and heap mine(b) then {
+    core load(b, 8) = n && n < core shr(core load(b, 0), 8) && heap mine(b) then {
       heap room(24)
       grown(core load(v(a, 0), 16), n, v(a, 1))
     } else {
@@ -335,12 +335,12 @@ prims {
     make over(b, n + 1)
   }
   map_size(a): is map(v(a, 0)) then core load(v(a, 0), 16) * 2 + 1 else wrong("map_size")
-  map_get(a): is map(v(a, 0)) and is text(v(a, 1)) then {
+  map_get(a): is map(v(a, 0)) && is text(v(a, 1)) then {
     x: maps get(v(a, 0), v(a, 1))
     x = 0 then fails about("notfound", "", v(a, 1), " is not found") else x
   } else wrong("map_get")
-  map_has(a): is map(v(a, 0)) and is text(v(a, 1)) then make truth(maps find(v(a, 0), v(a, 1)) != 0) else wrong("map_has")
-  map_put(a): is map(v(a, 0)) and is text(v(a, 1)) then maps put(a) else wrong("map_put")
+  map_has(a): is map(v(a, 0)) && is text(v(a, 1)) then make truth(maps find(v(a, 0), v(a, 1)) != 0) else wrong("map_has")
+  map_put(a): is map(v(a, 0)) && is text(v(a, 1)) then maps put(a) else wrong("map_put")
   -- the same map, as a row that was read from this line of a CSV
   map_from(a): {
     heap room(32)
@@ -421,7 +421,7 @@ prims {
   }
   written(fd, p, n): n < 1 then 10 else {
     k: core c_write(fd, p, n)
-    k < 0 then { errno = 4 or errno = 35 then written(fd, p, n) else 10 } else written(fd, p + k, n - k)
+    k < 0 then { errno = 4 || errno = 35 then written(fd, p, n) else 10 } else written(fd, p + k, n - k)
   }
   exit(a): {
     flush
@@ -539,12 +539,18 @@ prims {
       l
     }
   }
+  -- . and .. are in every folder
+  only_dots(s, n): n when {
+    1: core byte(s, 0) = 46
+    2: core byte(s, 0) = 46 && core byte(s, 1) = 46
+    else: 0
+  }
   entries(d): {
     e: core c_readdir(d)
     e = 0 then 0 else {
       n: core half(e, 18)
       s: e + 21
-      n = 1 and core byte(s, 0) = 46 or n = 2 and core byte(s, 0) = 46 and core byte(s, 1) = 46 then 0 else hold put(make text(s, n))
+      only_dots(s, n) then 0 else hold put(make text(s, n))
       entries(d)
     }
   }
@@ -583,7 +589,7 @@ prims {
     before: core g("free")
     t: make blank(n)
     k: straight_on(f, t + 8, n)
-    k = n and core c_read(f, core world("one more"), 1) = 0 then t else {
+    k = n && core c_read(f, core world("one more"), 1) = 0 then t else {
       core s("free", before)
       core c_lseek(f, 0, 0)
       0
@@ -659,7 +665,7 @@ nets {
       f: core int(core c_socket(core sword(x, 4), core sword(x, 8), core sword(x, 12)))
       core s("one", 1)
       core c_setsockopt(f, 65535, 4, core world("one"), 4)
-      core int(core c_bind(f, core load(x, 32), core word(x, 16))) = 0 and core int(core c_listen(f, 128)) = 0 then quiet(f) * 2 + 1 else {
+      core int(core c_bind(f, core load(x, 32), core word(x, 16))) = 0 && core int(core c_listen(f, 128)) = 0 then quiet(f) * 2 + 1 else {
         core c_close(f)
         failed(a)
       }
@@ -669,14 +675,14 @@ nets {
     f: prims whole(prims v(a, 0))
     turn readable(f)
     c: core int(core c_accept(f, 0, 0))
-    c < 0 then { prims errno = 35 or prims errno = 53 then accept(a) else fails with("unexpected", "the connection failed") } else quiet(c) * 2 + 1
+    c < 0 then { prims errno = 35 || prims errno = 53 then accept(a) else fails with("unexpected", "the connection failed") } else quiet(c) * 2 + 1
   }
   receive(a): {
     f: prims whole(prims v(a, 0))
     turn readable(f)
     b: core c_malloc(65536)
     n: core c_read(f, b, 65536)
-    n < 0 and prims errno = 35 then {
+    n < 0 && prims errno = 35 then {
       core c_free(b)
       receive(a)
     } else {
@@ -866,7 +872,7 @@ sqls {
     p: hold put(x)
     back: numbers read(b)
     core c_free(b)
-    same: back != 0 and compare same(back, core load(p, 0))
+    same: back != 0 && compare same(back, core load(p, 0))
     core set_top(p)
     same then fine(core f_sqlite3_bind_double(bits, s, i)) else {
       core s("said", core g("said") - 1)
@@ -982,7 +988,7 @@ sqls {
     c: core byte(p, 0)
     when {
       c = 46: digits(m, p + 1, n, places, 1, minus)
-      c > 47 and c < 58: digits(m, p + 1, n * 10 + c - 48, places + point, point, minus)
+      c > 47 && c < 58: digits(m, p + 1, n * 10 + c - 48, places + point, point, minus)
       else: c when {
         101: plus(m, n * minus, places - core int(core c_atoi(p + 1)))
         0: plus(m, n * minus, places)
@@ -993,7 +999,7 @@ sqls {
   plus(m, n, places): {
     have: core load(m, 8)
     when {
-      places > 18 or places < 0 - 18: core store(m, 24, 2)
+      places > 18 || places < 0 - 18: core store(m, 24, 2)
       places < have: tenfold(n) then plus(m, n * 10, places + 1) else core store(m, 24, 2)
       have < places: {
         tenfold(core load(m, 0)) then {
@@ -1021,7 +1027,7 @@ sqls {
   }
   long(x): core c_sqlite3_result_error(x, "this sum is too long to be exact", 0 - 1)
   summed(x, n, places): when {
-    places > 0 and core mod(n, 10) = 0: summed(x, n / 10, places - 1)
+    places > 0 && core mod(n, 10) = 0: summed(x, n / 10, places - 1)
     places = 0: core c_sqlite3_result_int64(x, n)
     numbers plain(n) > 999999999999999: long(x)
     else: {

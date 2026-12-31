@@ -220,7 +220,7 @@ heavy {
   shown: { 1 to 40 | each(i) { screen show "$i $(spin(20000, i))" }
     done }
   -- the first one that fails is told
-  failing: 1 to 200 | each(i) { spin(20000, i) > 0 and i remainder 70 = 0 then { [i] at (i * 2) } else { i } }
+  failing: 1 to 200 | each(i) { spin(20000, i) > 0 && i remainder 70 = 0 then { [i] at (i * 2) } else { i } }
   caught: { screen show (failing | else(e) { "caught $e" })
     screen show (1 to 100 | each(i) { spin(30000, i) = 0 then { 0 } else { ([i] at 5 | else(e) { e }) } } | last) }
   nested: screen show (1 to 100 | each(i) { 1 to 100 | total(j) { spin(300, i * j) } } | total)
@@ -332,9 +332,9 @@ work {
     b: 1 to 300 | total(i) { spin(3000, i) }
     a = b
   }
-  failing: 1 to 300 | total(i) { spin(3000, i) > 0 and i = 250 then { fail "no 250" } else { 1 } }
+  failing: 1 to 300 | total(i) { spin(3000, i) > 0 && i = 250 then { fail "no 250" } else { 1 } }
   told: 1 to 60 | total(i) {
-    spin(20000, i) >= 0 and i > 57 then { screen show "at $i" } else { done }
+    spin(20000, i) >= 0 && i > 57 then { screen show "at $i" } else { done }
     i
   }
   long: {

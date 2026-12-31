@@ -86,7 +86,7 @@ many {
   -- the answers stay on the stack: the place, and what came out
   take(j): {
     i: core added_at(j, 1)
-    core load(j, 16) != 0 or i >= core load(j, 8) or core top() + 1048576 > core g("limit") then 0 else {
+    core load(j, 16) != 0 || i >= core load(j, 8) || core top() + 1048576 > core g("limit") then 0 else {
       hold put(i * 2 + 1)
       hold put(core load(j, 40))
       hold put(core load(core load(j, 32), 8 * i))
@@ -106,17 +106,17 @@ many {
   -- Is it worth it? start is when the first one began, and i of the things are done. With long texts nobody waits for the first one
   worth(a): {
     i: prims whole(prims v(a, 1))
-    free: core g("worker") = 0 and core g("count") = 1
-    i = 0 then make truth(free and long(prims v(a, 2), 0) and long(prims v(a, 2), 1)) else {
+    free: core g("worker") = 0 && core g("count") = 1
+    i = 0 then make truth(free && long(prims v(a, 2), 0) && long(prims v(a, 2), 1)) else {
       e: core ticks() - prims whole(prims v(a, 0))
       left: core load(prims v(a, 2), 8) - i
       least_of_it: core tick_rate() / 4000
-      make truth(free and e > least_of_it and e / i * left > least_of_it * 2)
+      make truth(free && e > least_of_it && e / i * left > least_of_it * 2)
     }
   }
   long(l, i): i < core load(l, 8) then {
     x: core load(core load(l, 16) + 16, 8 * i)
-    is kind(x) = 3 and texts size(x) > 262144
+    is kind(x) = 3 && texts size(x) > 262144
   } else false
   -- list, block, and the first place: a list of the answers from there on, as far as nothing stood in the way
   go(a): {
@@ -177,5 +177,5 @@ many {
     core store(r, 8 * core shr(core load(p, 0), 1), heap copy(core load(p, 8)))
     pairs(p + 16, q, r)
   } else 0
-  counted(r, i, n): i = n or core load(r, 8 * i) = 0 then i else counted(r, i + 1, n)
+  counted(r, i, n): i = n || core load(r, 8 * i) = 0 then i else counted(r, i + 1, n)
 }

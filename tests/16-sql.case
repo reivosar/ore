@@ -260,11 +260,11 @@ select id from orders where 1 = 1 /* p > 100 then { */ and price > /* p */ 1 /* 
 --- file q_then_value_no.sql
 select id from orders where 1 = 1 /* p > 100 then { */ and price > /* p */ 1 /* } */
 --- file q_then_and.sql
-select id from orders where 1 = 1 /* a given and b given then { */ and area = /* a */ and shop = /* b */ /* } */
+select id from orders where 1 = 1 /* a given && b given then { */ and area = /* a */ and shop = /* b */ /* } */
 --- file q_then_and_no.sql
-select id from orders where 1 = 1 /* a given and b given then { */ and area = /* a */ and shop = /* b */ /* } */
+select id from orders where 1 = 1 /* a given && b given then { */ and area = /* a */ and shop = /* b */ /* } */
 --- file q_then_or.sql
-select id from orders where 1 = 1 /* a given or b given then { */ and id = 1 /* } */
+select id from orders where 1 = 1 /* a given || b given then { */ and id = 1 /* } */
 --- file q_then_not.sql
 select id from orders where 1 = 1 /* not a given then { */ and area is null /* } */
 --- file q_then_not_no.sql

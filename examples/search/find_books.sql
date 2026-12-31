@@ -6,7 +6,7 @@ where price <= /* most */ 5000
   -- 1. a condition that is left out when nobody asks for it
   /* shelves given then { */ and shelf in /* shelves */ ('art', 'food') /* } */
   -- 2. one condition for each word, joined by "and" or "or"
-  /* words given and match given then { */
+  /* words given && match given then { */
   and ( /* words each(w) { */ title like /* "%$w%" */ '%tea%' /* } join match */ )
   /* } */
 order by

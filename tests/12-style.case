@@ -8,8 +8,8 @@ api   open shop
 
 myThing {
         b(myValue Number,other Number):    myValue+1*2-other
- c(x Number, sold Bool): when { sold: "a", x = 3 or x>4 : {"c"}, x > 2 and not sold and x < 1000 and x remainder 2 = 0: "even", else: "d" } -- short
-  d(items [Number], limit Number): items where(i) { i > limit } | each(i) { i * 2 + limit } | where(i) { i > 10 } | total
+ c(x Number, sold Bool): when { sold: "a", x = 3 || x>4 : {"c"}, x > 2 && not sold && x < 1000 && x remainder 2 = 0: "even", else: "d" } -- short
+  d(items List[Number], limit Number): items where(i) { i > limit } | each(i) { i * 2 + limit } | where(i) { i > 10 } | total
   told(status String): status when { "paid": "on its way to you", "new", "open": "waiting for the money to come", else: "ask the shop about it" }
 
   @check { x: 1 to 5 }
@@ -45,11 +45,11 @@ myThing {
   -- short
   c(x Number, sold Bool): when {
     sold: "a"
-    x = 3 or x > 4: { "c" }
-    x > 2 and not sold and x < 1000 and x remainder 2 = 0: "even"
+    x = 3 || x > 4: { "c" }
+    x > 2 && not sold && x < 1000 && x remainder 2 = 0: "even"
     else: "d"
   }
-  d(items [Number], limit Number): items where(i) { i > limit }
+  d(items List[Number], limit Number): items where(i) { i > limit }
     | each(i) { i * 2 + limit }
     | where(i) { i > 10 }
     | total
@@ -89,8 +89,8 @@ far {
   sums(first_number Number, second_number Number, third_number Number, fourth_number Number): first_number + second_number + third_number + fourth_number
   list: [1000001, 1000002, 1000003, 1000004, 1000005, 1000006, 1000007, 1000008, 1000009, 1000010, 1000011, 1000012]
   row: ["the first of the texts" upper, "the second of the texts" upper, "the third of the texts" upper, "the last" upper]
-  ask(x Number): x > 1000 and x < 2000 or x > 3000 and x < 4000 or x > 5000 and x < 6000 or x > 7000 and x < 8000 or x = 9000
-  many(items [Number]): { items each(i) { {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i} } | else(e) { [] } }
+  ask(x Number): x > 1000 && x < 2000 || x > 3000 && x < 4000 || x > 5000 && x < 6000 || x > 7000 && x < 8000 || x = 9000
+  many(items List[Number]): { items each(i) { {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i} } | else(e) { [] } }
   told: "a text that is much longer than a line may be, which cannot be cut in two, because then it would be another text"
 }
 far list size
@@ -116,12 +116,12 @@ far {
     "the third of the texts" upper,
     "the last" upper
   ]
-  ask(x Number): x > 1000 and x < 2000
-    or x > 3000 and x < 4000
-    or x > 5000 and x < 6000
-    or x > 7000 and x < 8000
-    or x = 9000
-  many(items [Number]): {
+  ask(x Number): x > 1000 && x < 2000
+    || x > 3000 && x < 4000
+    || x > 5000 && x < 6000
+    || x > 7000 && x < 8000
+    || x = 9000
+  many(items List[Number]): {
     items each(i) {
       {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i}
     } | else(e) {
@@ -158,22 +158,22 @@ a: 3
 a
 --- file index.test.ore
 a
-->   3
+3
 
 
 
 a +  1
--> 4
+4
 --- file see.ore
 screen show ((files find "index.test.ore") read)
 --- ore tidy
 index.test.ore is laid out
 --- ore see.ore
 a
--> 3
+3
 
 a + 1
--> 4
+4
 
 === what is not written the way ore is written is told, and runs
 --- file index.ore
@@ -186,7 +186,7 @@ shopThing {
   kind(x Number): x > 1 then "a" else x > 0 then "b" else x = 0 then "c" else "d"
   two(x Number): x > 1 then "a" else x > 0 then "b" else "c"
   mixed(x Number, y Number): x > 1 then "a" else y > 0 then "b" else x = 0 then "c" else "d"
-  third(items [String]): items size = 1 then "a" else items size = 2 then "b" else items size = 3 then "c" else items size = 4 then "d"
+  third(items List[String]): items size = 1 then "a" else items size = 2 then "b" else items size = 3 then "c" else items size = 4 then "d"
   fine(x Number): x when { 1: "a", 2: "b", 3: "c", else: "d" }
   long(x Number): {
     a0: x + 1
@@ -256,7 +256,7 @@ myName: 3
 { fail "x" } | else(theError) { theError }
 --- file index.test.ore
 1 + 1
--> 2
+2
 --- ore .
 note: index.ore line 1: write MyOrder, not My_Order
 note: index.ore line 2: write item_name, not itemName

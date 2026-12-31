@@ -14,33 +14,34 @@ Node {
 Shape {
   takes Number
   least Number   -- the last ones can be left out down to this many
-  optional Bool
   block Bool
   public Bool
   others List
 }
 
 shapes {
-  none: Shape(takes: 0, least: 0, optional: false, block: false, public: false, others: [])
+  none: Shape(takes: 0, least: 0, block: false, public: false, others: [])
   -- the words that a list of tokens makes, added to the ones known before
   collect(t List, words Map): gather(t, 0, words)
   gather(t List, i Number, words Map): {
     i + 1 >= t _count then words else {
       x: t _at i
-      opens: (x kind = "word" or x kind = "type") and t _at (i + 1) kind = "{" and (i = 0 or t _at(i - 1) kind = "nl")
-      opens then {
+      begins(t, i) then {
         end: brackets closing(t, i + 1)
-        gather(t, end + 1, heads(t, i + 2, end) fold(all: words, h) { merged(all, h _at 0, h _at 1 with {public: x kind = "type" and not (["Lexer", "Reader", "World", "Lowerer", "Code", "Raw", "PatternReader"] has x text)}) })
+        gather(t, end + 1, heads(t, i + 2, end) fold(all: words, h) { merged(all, h _at 0, h _at 1 with {public: x kind = "type" && not (["Lexer", "Reader", "World", "Lowerer", "Code", "Raw", "PatternReader"] has x text)}) })
       } else gather(t, i + 1, words)
     }
   }
+  -- whether a type or an object begins here
+  begins(t List, i Number): ["word", "type"] has t _at i kind && t _at (i + 1) kind = "{" && starts_line(t, i)
+  starts_line(t List, i Number): i = 0 || t _at (i - 1) kind = "nl"
   merged(words Map, word String, s Shape): {
     old: core map_has(words, word) then core map_get(words, word) else none
     -- the words of an object do not reach outside without ( )
     when {
       not s public: core map_put(words, word, s takes > 0 then old with {others: old others add s takes} else old)
       not old public: core map_put(words, word, s with {others: old others})
-      old takes = s takes: core map_put(words, word, old with {least: old least < s least then old least else s least, optional: old optional or s optional, block: old block or s block})
+      old takes = s takes: core map_put(words, word, old with {least: old least < s least then old least else s least, block: old block || s block})
       s takes < old takes: core map_put(words, word, s with {others: old others add old takes})
       else: core map_put(words, word, old with {others: old others add s takes})
     }
@@ -51,10 +52,10 @@ shapes {
       x: t _at i
       x kind when {
         "nl": head(t, i + 1, end, true, out)
-        "@": head(t, t _at(i + 2) kind = "(" or t _at(i + 2) kind = "{" then brackets closing(t, i + 2) + 1 else i + 2, end, start, out)
+        "@": head(t, t _at(i + 2) kind = "(" || t _at(i + 2) kind = "{" then brackets closing(t, i + 2) + 1 else i + 2, end, start, out)
         else: {
-          more: start and (x kind = "word" or x kind = "op") then out add [x text, shape(t, i + 1), x line] else out
-          after: x kind = "{" or x kind = "(" or x kind = "[" then brackets closing(t, i) + 1 else i + 1
+          more: start && (x kind = "word" || x kind = "op") then out add [x text, shape(t, i + 1), x line] else out
+          after: ["{", "(", "["] has x kind then brackets closing(t, i) + 1 else i + 1
           head(t, after, end, false, more)
         }
       }
@@ -63,37 +64,32 @@ shapes {
   shape(t List, i Number): {
     t _at i kind != "(" then none else {
       c: brackets closing(t, i)
-      last: t _at (c - 1)
-      optional: last kind = "word" and last text = "optional"
-      kind: optional then t _at (c - 2) else last
+      last: t _at (c - 1) kind = "]" then t _at (c - 2) else t _at (c - 1)
       takes: c = i + 1 then 0 else 1 + commas(t, i + 1, c, 0, 0)
-      Shape(takes: takes, least: when {
-        takes = 0: 0
-        optional: takes - 1
-        else: needed(t, i + 1, c, 0, 1, false, 0)
-      }, optional: optional, block: kind kind = "type" and kind text = "Block", public: false, others: [])
+      Shape(takes: takes, least: takes = 0 then 0 else needed(t, i + 1, c, 0, 1, false, 0), block: last kind = "type" && last text = "Block", public: false, others: [])
     }
   }
   -- how many values there have to be: the place of the last one that is not Optional[ ]
   needed(t List, i Number, end Number, depth Number, n Number, free Bool, out Number): {
     k: i >= end then "," else t _at i kind
     when {
-      k = "," and (depth = 0 or i >= end): {
+      k = "," && (depth = 0 || i >= end): {
         now: free then out else n
         i >= end then now else needed(t, i + 1, end, 0, n + 1, false, now)
       }
-      k = "(" or k = "[" or k = "{": needed(t, i + 1, end, depth + 1, n, free, out)
-      k = ")" or k = "]" or k = "}": needed(t, i + 1, end, depth - 1, n, free, out)
-      else: needed(t, i + 1, end, depth, n, free or depth = 0 and k = "type" and t _at i text = "Optional", out)
+      ["(", "[", "{"] has k: needed(t, i + 1, end, depth + 1, n, free, out)
+      [")", "]", "}"] has k: needed(t, i + 1, end, depth - 1, n, free, out)
+      else: needed(t, i + 1, end, depth, n, free || depth = 0 && optional(t _at i), out)
     }
   }
+  optional(x Token): x kind = "type" && x text = "Optional"
   commas(t List, i Number, end Number, depth Number, n Number): {
     i >= end then n else {
       k: t _at i kind
       k when {
         "(", "[", "{": commas(t, i + 1, end, depth + 1, n)
         ")", "]", "}": commas(t, i + 1, end, depth - 1, n)
-        else: commas(t, i + 1, end, depth, k = "," and depth = 0 then n + 1 else n)
+        else: commas(t, i + 1, end, depth, k = "," && depth = 0 then n + 1 else n)
       }
     }
   }
@@ -123,8 +119,8 @@ Reader {
 
   wrong(i Number, what String): core failure("input", file + " line " + t _at i line text + ": " + what)
   at(i Number, kind String): t _at i kind = kind
-  word(i Number, text String): t _at i kind = "word" and t _at i text = text
-  sign(i Number, text String): t _at i kind = "op" and t _at i text = text
+  word(i Number, text String): t _at i kind = "word" && t _at i text = text
+  sign(i Number, text String): t _at i kind = "op" && t _at i text = text
   need(i Number, kind String): t _at i kind = kind then t _at i else wrong(i, (kind = "word" then "a name" else kind) + " is expected here, not " + told(t _at i))
   told(x Token): {
     k: x kind
@@ -142,16 +138,16 @@ Reader {
   lines(i Number): t _at i kind = "nl" then lines(i + 1) else i
   knowing(names List): Reader(file: file, t: t, words: words, own: own, near: names fold(m: near, x) { core map_put(m, x, true) }, lib: lib)
   inside(ops Map): Reader(file: file, t: t, words: words, own: ops, near: near, lib: lib)
-  reserved(i Number): word(i, "then") or word(i, "else") or word(i, "and") or word(i, "or") or chooses(i)
-  chooses(i Number): word(i, "when") and at(i + 1, "{")
-  ended(i Number, close String): t _at i kind = "nl" or t _at i kind = close then i else wrong(i, "the line should end before " + told(t _at i))
+  reserved(i Number): chooses(i) || t _at i kind = "word" && (["then", "else", "and", "or"] has t _at i text)
+  chooses(i Number): word(i, "when") && at(i + 1, "{")
+  ended(i Number, close String): t _at i kind = "nl" || t _at i kind = close then i else wrong(i, "the line should end before " + told(t _at i))
 
   program: programs(lines 0, [])
   programs(i Number, out List): {
     t _at i kind = "end" then out else {
       s: statement(i, true)
       j: ended(s next, "end")
-      gap: t _at j kind = "nl" and t _at j n > 0
+      gap: t _at j kind = "nl" && t _at j n > 0
       programs(lines j, gap then (out add s) add node("gap", "", [], j) else out add s)
     }
   }
@@ -161,16 +157,12 @@ Reader {
     k: x kind
     when {
       k = "@": marked(i, top)
-      sign(i, "->"): {
-        e: expr(i + 1)
-        node("answer", "", [e], e next)
-      }
-      top and (k = "word" or k = "type") and t _at(i + 1) kind = "{" and not (chooses i): define i
-      k = "word" and t _at(i + 1) kind = ":": {
+      top && shapes begins(t, i) && not (chooses i): define i
+      k = "word" && t _at(i + 1) kind = ":": {
         e: expr(i + 2)
         node("named", x text, [e], e next) with {line: x line}
       }
-      k = "word" and type_end(i + 1) > 0 and at(type_end(i + 1), ":"): {
+      k = "word" && type_end(i + 1) > 0 && at(type_end(i + 1), ":"): {
         ty: typ(i + 1)
         e: expr(ty next + 1)
         node("named", x text, [e, ty], e next) with {line: x line}
@@ -181,7 +173,7 @@ Reader {
 
   marked(i Number, top Bool): {
     m: need(i + 1, "word")
-    args: at(i + 2, "(") and not (t _at(i + 2) space) then mark_args(i + 3, m text, []) else node("args", "", [], i + 2)
+    args: at(i + 2, "(") && not (t _at(i + 2) space) then mark_args(i + 3, m text, []) else node("args", "", [], i + 2)
     when {
       m text = "check": top then checked(i, true) else wrong(i, "@check is written above the operation, not in it")
       m text = "use": node("mark", m text, [args], args next)
@@ -210,30 +202,40 @@ Reader {
 
   -- where a written type ends, or 0 when there is none
   type_end(i Number): when {
-    maybe_type(i): type_end(i + 2) > 0 and at(type_end(i + 2), "]") then type_end(i + 2) + 1 else i + 2
-    at(i, "type"): i + 1
-    at(i, "[") and at(i + 1, "type") and at(i + 2, "]"): i + 3
+    at(i, "type"): {
+      end: at(i + 1, "[") then brackets closing(t, i + 1) else i
+      at(end, "]") || end = i then end + 1 else end
+    }
+    -- [Number] is not a type any more, and is told so
+    at(i, "[") && at(i + 1, "type") && at(i + 2, "]"): i + 3
+    at(i, "[") && at(i + 1, "[") && at(i + 2, "type") && at(i + 3, "]") && at(i + 4, "]"): i + 5
     else: 0
   }
-  maybe_type(i Number): at(i, "type") and t _at i text = "Optional" and at(i + 1, "[")
+  holds(i Number, name String): at(i, "type") && t _at i text = name && at(i + 1, "[")
   typ(i Number): when {
-    maybe_type(i): {
-      when {
-        maybe_type(i + 2): wrong(i, "one Optional is enough")
-        at(i + 2, "["): wrong(i, "a list can be empty, so it needs no Optional")
-        else: done
-      }
-      x: need(i + 2, "type")
-      need(i + 3, "]")
-      node("maybe", x text, [], i + 4)
+    holds(i, "Optional"): when {
+      holds(i + 2, "Optional"): wrong(i, "one Optional is enough")
+      holds(i + 2, "List") || at(i + 2, "["): wrong(i, "a list can be empty, so it needs no Optional")
+      else: holding("optional", i + 2)
     }
-    at(i, "type") and t _at i text = "Optional": wrong(i, "Optional needs the type in [ ], as in Optional[String]")
-    at(i, "["): {
-      x: need(i + 1, "type")
-      need(i + 2, "]")
-      node("listof", x text, [], i + 3)
+    holds(i, "List"): holding("listof", i + 2)
+    holds(i, "Map"): {
+      at(i + 2, "type") && t _at (i + 2) text = "String" && at(i + 3, ",") then holding("mapof", i + 4)
+      else wrong(i, "a Map is written with the type of its keys, which is String, and the type of its values, as in Map[String, Number]")
     }
+    at(i, "type") && at(i + 1, "["): wrong(i, t _at i text + " takes no type in [ ]. Only List, Map, and Optional do")
+    at(i, "type") && t _at i text = "Optional": wrong(i, "Optional needs the type in [ ], as in Optional[String]")
+    at(i, "[") && at(i + 1, "["): wrong(i, "a list of lists is written List[List[" + t _at (i + 2) text + "]]")
+    at(i, "["): wrong(i, "a list of " + t _at (i + 1) text + " is written List[" + t _at (i + 1) text + "]")
     else: node("typed", need(i, "type") text, [], i + 1)
+  }
+  -- what stands in [ ]. The innermost name is kept in text
+  holding(kind String, i Number): {
+    one: t _at (i - 2) text + " takes one type in [ ], as in " + t _at (i - 2) text + "[String]"
+    at(i, "]") then wrong(i, kind = "mapof" then "what the Map holds is missing, as in Map[String, Number]" else one) else done
+    x: typ i
+    at(x next, ",") && kind != "mapof" then wrong(i, one) else need(x next, "]")
+    node(kind, x text, [x], x next + 1)
   }
 
   define(i Number): {
@@ -245,8 +247,8 @@ Reader {
   }
   -- what a message can speak of
   message_names: ["name", "min", "max", "value", "type", "unit"]
-  with_names(m Node): m kind != "operation" or m kids _at 0 kids _count > 0 then m else {
-    m with {kids: [m kids _at 0 with {kids: message_names each(x) { node("param", x, [node("typed", "Any", [], 0)], 0) }}] + lists part(m kids, 1, m kids _count)}
+  with_names(m Node): m kind != "operation" || m kids _at 0 kids _count > 0 then m else {
+    m with {kids: [m kids _at 0 with {kids: message_names each(x) { node("param", x, [node("typed", "unknown", [], 0)], 0) }}] + lists part(m kids, 1, m kids _count)}
   }
   members(i Number, out List): {
     at(i, "}") then out else {
@@ -269,8 +271,8 @@ Reader {
           }
         }
       }
-      x kind != "word" and x kind != "op": wrong(i, "a name is expected here, not " + told x)
-      word(i, "check") and at(i + 1, "{"): wrong(i, "a check is written above what it is about, as @check { }")
+      x kind != "word" && x kind != "op": wrong(i, "a name is expected here, not " + told x)
+      word(i, "check") && at(i + 1, "{"): wrong(i, "a check is written above what it is about, as @check { }")
       else: {
         op: at(i + 1, "(")
         params: op then parameters(i + 2, []) else node("params", "", [], i + 1)
@@ -304,7 +306,7 @@ Reader {
   -- where the thing itself begins, behind all of its marks
   marked_thing(i Number): {
     j: lines i
-    at(j, "@") then marked_thing(at(j + 2, "(") or at(j + 2, "{") then brackets closing(t, j + 2) + 1 else j + 2) else j
+    at(j, "@") then marked_thing(at(j + 2, "(") || at(j + 2, "{") then brackets closing(t, j + 2) + 1 else j + 2) else j
   }
   -- the rules know the names of what they are about, though it comes after them
   seeing(i Number): when {
@@ -314,7 +316,7 @@ Reader {
   }
   rule_lines(i Number, out List, cases List): when {
     at(i, "}"): node("checks", "", [node("check", "", out, i), node("wrongs", "", cases, i)], i + 1)
-    word(i, "fail") and chooses(i + 1): {
+    word(i, "fail") && chooses(i + 1): {
       w: wrong_cases(lines(i + 3), [])
       rule_lines(lines(ended(w next, "}")), out, cases + w kids)
     }
@@ -330,22 +332,22 @@ Reader {
     all: out add r
     at(r next, ",") then {
       j: lines(r next + 1)
-      at(j, "word") and at(j + 1, ":") then node("rules", "", all, j) else rule_list(j, all)
+      at(j, "word") && at(j + 1, ":") then node("rules", "", all, j) else rule_list(j, all)
     } else node("rules", "", all, ended(r next, "}"))
   }
   one_rule(i Number): {
     x: t _at i
     when {
-      word(i, "not") and word(i + 1, "empty"): node("needs", "empty", [], i + 2) with {line: x line}
+      word(i, "not") && word(i + 1, "empty"): node("needs", "empty", [], i + 2) with {line: x line}
       word(i, "email"): node("needs", "email", [], i + 1) with {line: x line}
-      word(i, "min") or word(i, "max") or word(i, "like"): {
+      ["min", "max", "like"] any(rule) { word(i, rule) }: {
         v: sum(i + 1)
         node("needs", x text, [v], v next) with {line: x line}
       }
-      at(i, "nl") or at(i, "}") or at(i, "word"): no_rule i
+      ["nl", "}", "word"] has t _at i kind: no_rule i
       else: {
         v: sum i
-        v kind = "send" and v text = "to" and v kids _count = 2 then node("needs", "to", v kids, v next) with {line: x line} else no_rule i
+        v kind = "send" && v text = "to" && v kids _count = 2 then node("needs", "to", v kids, v next) with {line: x line} else no_rule i
       }
     }
   }
@@ -362,8 +364,7 @@ Reader {
       x: need(i, "word")
       typed: type_end(i + 1) > 0
       after: typed then type_end(i + 1) else i + 1
-      optional: lib and word(after, "optional")
-      q: node("param", x text, typed then [typ(i + 1)] else [], optional then after + 1 else after) with {n: optional then 1 else 0}
+      q: node("param", x text, typed then [typ(i + 1)] else [], after)
       parameters(at(q next, ")") then q next else {
         need(q next, ",")
         q next + 1
@@ -378,7 +379,7 @@ Reader {
   mapped(i Number): {
     end: brackets closing(t, i)
     last: last_line(i + 1, end, i + 1, 0)
-    last = end or (at(last, "word") or at(last, "str") or at(last, "type")) and at(last + 1, ":")
+    last = end || ["word", "str", "type"] has t _at last kind && at(last + 1, ":")
   }
   -- where the last line inside { } starts. When it is a name with a value, the { } holds a Map.
   last_line(i Number, end Number, last Number, depth Number): {
@@ -388,7 +389,7 @@ Reader {
         "(", "[", "{": last_line(i + 1, end, last, depth + 1)
         ")", "]", "}": last_line(i + 1, end, last, depth - 1)
         else: {
-          depth = 0 and (k = "nl" or k = ",") and i + 1 < end then last_line(i + 1, end, i + 1, depth)
+          depth = 0 && (["nl", ","] has k) && i + 1 < end then last_line(i + 1, end, i + 1, depth)
           else last_line(i + 1, end, last, depth)
         }
       }
@@ -398,7 +399,7 @@ Reader {
     at(i, "}") then node("steps", "", out, i + 1) else {
       s: statement(i, false)
       r: s kind = "named" then knowing([s text]) else self
-      j: t _at(s next) kind = "nl" or t _at(s next) kind = "}" then s next else wrong(s next, "the line should end before " + told(t _at(s next)))
+      j: t _at(s next) kind = "nl" || t _at(s next) kind = "}" then s next else wrong(s next, "the line should end before " + told(t _at(s next)))
       r step(lines j, out add s)
     }
   }
@@ -423,7 +424,7 @@ Reader {
       }
     }
   }
-  chained(e Node): at(e next, "word") and not reserved(e next) then chained(message(e next, e)) else e
+  chained(e Node): at(e next, "word") && not reserved(e next) then chained(message(e next, e)) else e
 
   choice(i Number): chooses i then questions(lines(i + 2)) else decided(either i)
   decided(c Node): when {
@@ -442,7 +443,7 @@ Reader {
   -- k when { "a": 1, "b", "c": 2, else: 3 } is read as k = "a" then { 1 } else k = "b" or k = "c" then { 2 } else { 3 }.
   -- What is not a name yet gets one, so that it is asked once
   compared(c Node): {
-    plain: c kind = "word" and core map_has(near, c text)
+    plain: c kind = "word" && core map_has(near, c text)
     name: plain then c text else "_when" + c next text
     b: cases(lines(c next + 2), node("word", name, [], c next), {})
     plain then b else node("steps", "", [node("named", name, [c], c next) with {line: c line}, b], b next) with {line: c line}
@@ -453,7 +454,7 @@ Reader {
     after_case(q test, a, (j) { cases(j, it, q seen) })
   }
   -- when { a > b: 1, c empty: 2, else: 3 } asks a question on each line. It is read as a > b then { 1 } else c empty then { 2 } else { 3 }
-  questions(i Number): at(i, "}") or word(i, "else") then wrong(i, "a question and its answer are expected here, such as price > 100: \"high\"") else {
+  questions(i Number): at(i, "}") || word(i, "else") then wrong(i, "a question and its answer are expected here, such as price > 100: \"high\"") else {
     q: either i
     need(q next, ":")
     a: answer_of(q next + 1)
@@ -463,23 +464,23 @@ Reader {
   after_case(test Node, a Node, more Block): {
     j: next_case(a next)
     at(j, "}") then node("then", "", [test, a], j + 1) else {
-      last: word(j, "else") and at(j + 1, ":")
+      last: word(j, "else") && at(j + 1, ":")
       b: last then answer_of(j + 2) else core run(more, j)
       end: last then next_case(b next) else b next - 1
       at(end, "}") then node("then", "", [test, a, b], end + 1) else wrong(end, "else is the last one, so } is expected here, not " + told(t _at end))
     }
   }
   -- "a", "b" or >= 10: the test for all of them, and the values that were written so far
-  values_of(i Number, it Node, seen Map, before Any): {
-    at(i, "}") or word(i, "else") then wrong(i, "a value and its answer are expected here, such as 1: \"one\"") else {
-      sign: at(i, "op") and signs compares(t _at i text) then t _at i text else "="
+  values_of(i Number, it Node, seen Map, before): {
+    at(i, "}") || word(i, "else") then wrong(i, "a value and its answer are expected here, such as 1: \"one\"") else {
+      sign: at(i, "op") && signs compares(t _at i text) then t _at i text else "="
       v: sum(sign = "=" then i else i + 1)
       key: sign + " " + v kind + " " + v text + " " + v n text + "/" + v d text
-      fixed: v kind = "str" or v kind = "num"
-      fixed and core map_has(seen, key) then wrong(i, told(t _at i) + " is written twice") else {
+      fixed: v kind = "str" || v kind = "num"
+      fixed && core map_has(seen, key) then wrong(i, told(t _at i) + " is written twice") else {
         now: fixed then core map_put(seen, key, true) else seen
         one: node("send", sign, [it, v], v next) with {line: t _at i line}
-        test: before = done then one else node("or", "", [before, one], v next)
+        test: before = done then one else node("||", "", [before, one], v next)
         at(v next, ",") then values_of(lines(v next + 1), it, now, test) else {
           need(v next, ":")
           {test: test, seen: now}
@@ -489,20 +490,25 @@ Reader {
   }
   answer_of(i Number): at(i, "{") then steps i else expr i
   next_case(i Number): when {
-    at(i, ",") or at(i, "nl"): lines(i + 1)
+    at(i, ",") || at(i, "nl"): lines(i + 1)
     at(i, "}"): i
     else: wrong(i, "the line should end before " + told(t _at i))
   }
   either(i Number): eithers(both i)
-  eithers(l Node): word(l next, "or") then {
+  eithers(l Node): sign(l next, "||") then {
     r: both(l next + 1)
-    eithers(node("or", "", [l, r], r next))
+    eithers(node("||", "", [l, r], r next))
   } else l
   both(i Number): boths(opposite i)
-  boths(l Node): word(l next, "and") then {
-    r: opposite(l next + 1)
-    boths(node("and", "", [l, r], r next))
-  } else l
+  boths(l Node): when {
+    sign(l next, "&&"): {
+      r: opposite(l next + 1)
+      boths(node("&&", "", [l, r], r next))
+    }
+    word(l next, "and"): wrong(l next, "and is written &&")
+    word(l next, "or"): wrong(l next, "or is written ||")
+    else: l
+  }
   opposite(i Number): word(i, "not") then {
     e: opposite(i + 1)
     node("not", "", [e], e next)
@@ -510,18 +516,18 @@ Reader {
   compare(i Number): {
     l: sum i
     x: t _at(l next)
-    x kind = "op" and x text != "->" and not ("+-*/" has x text) then {
+    x kind = "op" && not (["+", "-", "*", "/", "&&", "||"] has x text) then {
       r: sum(l next + 1)
       node("send", x text, [l, r], r next)
     } else l
   }
   sum(i Number): sums(product i)
-  sums(l Node): sign(l next, "+") or sign(l next, "-") then {
+  sums(l Node): sign(l next, "+") || sign(l next, "-") then {
     r: product(l next + 1)
     sums(node("send", t _at(l next) text, [l, r], r next))
   } else l
   product(i Number): products(unary i)
-  products(l Node): sign(l next, "*") or sign(l next, "/") then {
+  products(l Node): sign(l next, "*") || sign(l next, "/") then {
     r: unary(l next + 1)
     products(node("send", t _at(l next) text, [l, r], r next))
   } else l
@@ -532,7 +538,7 @@ Reader {
   } else l
   unary(i Number): when {
     not sign(i, "-"): raised(chained(primary i))
-    at(i + 1, "num") and not sign(i + 2, "**"): {
+    at(i + 1, "num") && not sign(i + 2, "**"): {
       p: primary(i + 1)
       chained(p with {n: 0 - p n, text: p text = "" then "" else "-" + p text})
     }
@@ -546,11 +552,12 @@ Reader {
     k: t _at i kind
     k when {
       "word": not reserved i
-      "op": needed and sign(i, "-")
+      "op": needed && sign(i, "-")
       else: ["num", "dur", "date", "str", "weave", "type", "(", "[", "{"] has k
     }
   }
-  message(i Number, to Node): to kind = "word" and to text = "db" and word(i, "transaction") and at(i + 1, "{") then {
+  whole(i Number): word(i, "transaction") && at(i + 1, "{")
+  message(i Number, to Node): to kind = "word" && to text = "db" && whole(i) then {
     b: steps(i + 1)
     node("transaction", "", [to, b], b next) with {line: t _at i line}
   } else {
@@ -560,16 +567,16 @@ Reader {
     node("send", x text, [to] + a kids, a next) with {line: x line}
   }
   arguments(i Number, w String, s Shape): {
-    tight: at(i, "(") and not (t _at i space)
+    tight: at(i, "(") && not (t _at i space)
     when {
-      tight and s block and t _at(brackets closing(t, i) + 1) kind = "{": blocks(i + 1, w, s, [], [])
-      tight and (s takes > 0 or s others _count > 0): {
+      tight && s block && t _at(brackets closing(t, i) + 1) kind = "{": blocks(i + 1, w, s, [], [])
+      tight && (s takes > 0 || s others _count > 0): {
         a: listed(i + 1, ")", [])
         n: a kids _count
         when {
-          n < s takes and n >= s least and not (s others has n): a with {kids: a kids + absent(s takes - n, i)}
-          n != s takes and not (s others has n): wrong(i, w + " takes " + values(s takes) + ", not " + n text)
-          s block and n = s takes: a with {kids: lists part(a kids, 0, n - 1) add about(a kids _at (n - 1))}
+          n < s takes && n >= s least && not (s others has n): a with {kids: a kids + absent(s takes - n, i)}
+          n != s takes && not (s others has n): wrong(i, w + " takes " + values(s takes) + ", not " + n text)
+          s block && n = s takes: a with {kids: lists part(a kids, 0, n - 1) add about(a kids _at (n - 1))}
           else: a
         }
       }
@@ -612,7 +619,7 @@ Reader {
     else: {
       e: when {
         k < s takes - 1: primary i
-        s block and at(i, "{"): about(steps i)
+        s block && at(i, "{"): about(steps i)
         s block: about(either i)
         w _byte 0 = 95: primary i
         else: sum i
@@ -621,19 +628,19 @@ Reader {
     }
   }
   -- price > 1000 becomes a block that is asked about each thing
-  about(e Node): e kind = "block" or e kind = "word" and e text = "done" then e else node("about", "", [e], e next) with {line: e line}
+  about(e Node): e kind = "block" || e kind = "word" && e text = "done" then e else node("about", "", [e], e next) with {line: e line}
 
   pairs(i0 Number, close String, out List): {
     i: lines i0
     at(i, close) then node("pairs", "", out, i + 1) else {
       k: t _at i
-      k kind != "word" and k kind != "str" and k kind != "type" then wrong(i, "a name is expected here, not " + told k) else {
+      not (["word", "str", "type"] has k kind) then wrong(i, "a name is expected here, not " + told k) else {
         need(i + 1, ":")
         e: expr(i + 2)
         p: node("pair", k text, [e], e next)
         j: when {
           at(e next, ","): e next + 1
-          at(e next, close) or at(e next, "nl"): e next
+          at(e next, close) || at(e next, "nl"): e next
           else: wrong(e next, ", is expected here, not " + told(t _at(e next)))
         }
         pairs(j, close, out add p)
@@ -641,6 +648,8 @@ Reader {
     }
   }
 
+  -- ( ), (a) or (a, b): what stands before { } when it is handed over by itself
+  names_in(i Number): at(i, ")") || at(i, "word") && ([",", ")"] has t _at (i + 1) kind)
   primary(i Number): {
     x: t _at i
     k: x kind
@@ -648,7 +657,7 @@ Reader {
       "num", "dur", "date", "str": Node(kind: k, text: x text, n: x n, d: x d, line: x line, kids: [], next: i + 1)
       "(": {
         c: brackets closing(t, i)
-        alone: at(c + 1, "{") and (at(i + 1, ")") or at(i + 1, "word") and (at(i + 2, ",") or at(i + 2, ")")))
+        alone: at(c + 1, "{") && names_in(i + 1)
         alone then alone_block(i + 1, []) else {
           e: expr(lines(i + 1))
           need(lines(e next), ")")
@@ -664,7 +673,7 @@ Reader {
         a with {kind: "list", line: x line}
       }
       else: when {
-        k = "{" and not mapped(i): steps(i)
+        k = "{" && not mapped(i): steps(i)
         k = "{": {
           a: pairs(i + 1, "}", [])
           a with {kind: "map", line: x line}
@@ -681,12 +690,12 @@ Reader {
           node("fail", "", [e], e next) with {line: x line}
         }
         reserved(i): wrong(i, "something is missing before " + x text)
-        lib and x text = "core": {
+        lib && x text = "core": {
           need(i + 2, "(")
           a: listed(i + 3, ")", [])
           a with {kind: "prim", text: t _at(i + 1) text, line: x line}
         }
-        core map_has(own, x text) and core map_get(own, x text) takes > 0 and not core map_has(near, x text): {
+        core map_has(own, x text) && core map_get(own, x text) takes > 0 && not core map_has(near, x text): {
           a: arguments(i + 1, x text, core map_get(own, x text))
           a with {kind: "own", text: x text, line: x line}
         }

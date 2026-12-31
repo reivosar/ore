@@ -62,8 +62,8 @@ nothing can be divided by 0
 {a: 1} = {a: 1}
 1 = "1"
 not (3 > 2)
-3 > 2 and 2 > 1
-3 > 2 or 1 > 2
+3 > 2 && 2 > 1
+3 > 2 || 1 > 2
 1 != 2
 --- ore
 true
@@ -227,7 +227,7 @@ true
 people: [{name: "Taro", age: 30}, {name: "Hanako", age: 25}, {name: "Jiro", age: 30}]
 people
 people where age > 26
-people where age > 26 and name = "Jiro"
+people where age > 26 && name = "Jiro"
 people sort age | each name
 people total age
 people largest age

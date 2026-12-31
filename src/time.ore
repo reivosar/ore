@@ -51,7 +51,7 @@ dates {
   time_text(p List): two(p _at 3) + ":" + two(p _at 4) + ":" + two(p _at 5)
   written(d Date): {
     p: d _parts
-    p _at 3 = 0 and p _at 4 = 0 and p _at 5 = 0 then day_text(p) else day_text(p) + " " + time_text(p)
+    p _at 3 = 0 && p _at 4 = 0 && p _at 5 = 0 then day_text(p) else day_text(p) + " " + time_text(p)
   }
   -- the same moment for everyone, for the database and for other programs
   universal(d Date): {
@@ -63,8 +63,8 @@ dates {
   read(s String): {
     n: s _size
     when {
-      n != 10 and n != 19 and n != 20 and n != 24: fail_date(s)
-      s _byte 4 != 45 or s _byte 7 != 45: fail_date(s)
+      not ([10, 19, 20, 24] has n): fail_date(s)
+      s _byte 4 != 45 || s _byte 7 != 45: fail_date(s)
       else: {
         piece: (a, b) { s _cut(a, b) number }
         y: core run(piece, 0, 4)
@@ -79,7 +79,7 @@ dates {
             minute: core run(piece, 14, 16)
             second: core run(piece, 17, 19)
             ms: day * 86400000 + h * 3600000 + minute * 60000 + second * 1000
-            h > 23 or minute > 59 or second > 59 then fail_date(s) else n when {
+            h > 23 || minute > 59 || second > 59 then fail_date(s) else n when {
               20: Date(_moment: ms)
               24: Date(_moment: ms + core run(piece, 20, 23))
               else: local(ms)
@@ -113,7 +113,7 @@ Duration {
 durations {
   written(ms Number): {
     units: [[86400000, "day"], [3600000, "hour"], [60000, "minute"], [1000, "second"]]
-    fits: units where(u) { ms != 0 and (ms / (u _at 0)) floor * u _at(0) = ms }
+    fits: units where(u) { ms != 0 && (ms / (u _at 0)) floor * u _at(0) = ms }
     fits size = 0 then ms text + " ms" else {
       n: ms / (fits _at 0 _at 0)
       n text + " " + fits _at 0 _at 1 + (n = 1 then "" else "s")
@@ -125,8 +125,8 @@ Period {
   start Date
   end Date
 
-  has(date Any): date >= start and date <= end
-  overlaps(other Period): start <= other end and other start <= end
+  has(day): day >= start && day <= end
+  overlaps(other Period): start <= other end && other start <= end
   length: end - start
   text: start text + " to " + end text
 }

@@ -8,15 +8,15 @@ styles {
   -- inside: whether this is a later question of a row that was told already
   of(n Node, file String, inside Bool): {
     asked: inside then 0 else questions n
-    mine: named(n, file) + (n kind = "operation" and n n > longest then [projects mistake(file, n line, n text + " has " + n n text + " lines. Up to " + longest text + " is easy to read: give a part of it a name of its own")] else [])
+    mine: named(n, file) + (n kind = "operation" && n n > longest then [projects mistake(file, n line, n text + " has " + n n text + " lines. Up to " + longest text + " is easy to read: give a part of it a name of its own")] else [])
       + (asked > 1 then [projects mistake(file, n kids _at 0 line, in_a_row(n, asked))] else [])
-    (lists numbers(0, n kids size, [])) fold(out: mine, i) { out + of(n kids _at i, file, i = 2 and (inside or asked > 1)) }
+    (lists numbers(0, n kids size, [])) fold(out: mine, i) { out + of(n kids _at i, file, i = 2 && (inside || asked > 1)) }
   }
   -- how many questions follow one another in a then b else c then d else e
-  questions(n Node): n kind != "then" or n n != 1 then 0 else 1 + (n kids size > 2 then questions(n kids _at 2) else 0)
+  questions(n Node): n kind != "then" || n n != 1 then 0 else 1 + (n kids size > 2 then questions(n kids _at 2) else 0)
   in_a_row(n Node, asked Number): {
     one: compared(n kids _at 0)
-    one != done and rows(n, one) = asked then {
+    one != done && rows(n, one) = asked then {
       shown(one) + " is compared " + asked text + " times in a row. Write it once, as in " + shown(one) + " when { 1: \"one\", else: \"many\" }"
     } else asked text + " questions are asked in a row. Write one on each line, as in when { price = 0: \"free\", sold: \"gone\", else: \"for sale\" }"
   }
@@ -28,7 +28,7 @@ styles {
 
   -- my_value for a thing, and MyType for a type
   named(n Node, file String): {
-    given: ["typedef", "object", "attribute", "operation", "promise", "param", "named", "catch"] has n kind and n text != "" and not (n text starts "_")
+    given: ["typedef", "object", "attribute", "operation", "promise", "param", "named", "catch"] has n kind && n text != "" && not (n text starts "_")
     want: when {
       not given: n text
       n kind = "typedef": joined(n text)
@@ -41,19 +41,19 @@ styles {
 
   -- what a test compares: x in x = 1, and in x = 1 or x = 2
   compared(t Node): t kind when {
-    "or": {
+    "||": {
       a: compared(t kids _at 0)
       b: compared(t kids _at 1)
-      a != done and b != done and tidying same(a, b) then a else done
+      a != done && b != done && tidying same(a, b) then a else done
     }
     "send": {
-      sign: t text = "=" or signs compares(t text)
-      sign and t kids size = 2 and not (["str", "num", "date", "dur"] has t kids _at 0 kind) then t kids _at 0 else done
+      sign: t text = "=" || signs compares(t text)
+      sign && t kids size = 2 && not (["str", "num", "date", "dur"] has t kids _at 0 kind) then t kids _at 0 else done
     }
     else: done
   }
-  rows(n Node, x Node): n kind != "then" or n n != 1 then 0 else {
+  rows(n Node, x Node): n kind != "then" || n n != 1 then 0 else {
     c: compared(n kids _at 0)
-    c = done or not tidying same(c, x) then 0 else 1 + (n kids size > 2 then rows(n kids _at 2, x) else 0)
+    c = done || not tidying same(c, x) then 0 else 1 + (n kids size > 2 then rows(n kids _at 2, x) else 0)
   }
 }

@@ -8,8 +8,8 @@ Todo {
 }
 
 Todos {
-  every_one() [Todo]
-  open_ones() [Todo]
+  every_one() List[Todo]
+  open_ones() List[Todo]
   plan(text String) Todo
   finish(id ID) Todo
 }

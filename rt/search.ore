@@ -72,12 +72,18 @@ search {
     }
   }
   hashed(l, n, h): n = 0 then core xor(h, core shr(h, 23)) else hashed(l + 8, n - 1, (core xor(h, core load(l, 0)) * 1099511628211) + core shr(h, 31))
+  -- whether s stands for the same list, after the same letter
+  stands_for(s, h, l, n, before): {
+    core load(s, 2072) = h && core load(s, 2056) = n
+      then core load(s, 2064) = before && core int(core c_memcmp(s + 2080, l, 8 * n)) = 0
+      else 0
+  }
   looked(t, h, l, n, before): {
     e: t + 8 * core and(h, 8191)
     s: core load(e, 0)
     when {
       s = 0: e
-      core load(s, 2072) = h and core load(s, 2056) = n and core load(s, 2064) = before and core int(core c_memcmp(s + 2080, l, 8 * n)) = 0: e
+      stands_for(s, h, l, n, before): e
       else: looked(t, h + 1, l, n, before)
     }
   }
@@ -110,13 +116,13 @@ search {
     k: core load(s, 0)
     k when {
       1: {
-        c < 256 and has(s, c) then add(p, core load(s, 8)) else 0
+        c < 256 && has(s, c) then add(p, core load(s, 8)) else 0
         0
       }
       2: follow(p, core load(s, 8), before, c) then 1 else follow(p, core load(s, 16), before, c)
       4: core store(p, 128, 1)
       else: {
-        k = 5 and not holds(core load(s, 16), before, c) then 0
+        k = 5 && not holds(core load(s, 16), before, c) then 0
         else follow(p, core load(s, 8), before, c)
       }
     }
@@ -127,7 +133,7 @@ search {
     core store(core load(p, 56), 8 * core load(p, 64), i)
     core store(p, 64, core load(p, 64) + 1)
   }
-  letter(c): c > 47 and c < 58 or c > 64 and c < 91 or c > 96 and c < 123 or c = 95
+  letter(c): is letter(c) || c = 95 then 1 else c > 47 && c < 58
   -- 0 nothing, 1 the end of a line, 2 a letter, 3 anything else
   before(c): when {
     c = 10: 1
@@ -138,7 +144,7 @@ search {
     1: before = 0
     2: c = 256
     3: before < 2
-    4: c = 256 or c = 10
+    4: c = 256 || c = 10
     5: (before = 2) != letter(c)
     else: (before = 2) = letter(c)
   }
@@ -154,7 +160,7 @@ search {
     core store(b, 40, t + i)
     when {
       go(p, b, t + n): 1
-      core load(p, 72) and i < n: found(p, b, t, n, after(t, n, i + 1))
+      core load(p, 72) && i < n: found(p, b, t, n, after(t, n, i + 1))
       else: 0
     }
   }
@@ -175,7 +181,7 @@ search {
           go(p, b, end)
         }
         core load(b, 32) != 0: 1
-        core load(b, 8) = 0 or core load(b, 40) = end: 0
+        core load(b, 8) = 0 || core load(b, 40) = end: 0
         else: {
           core store(b, 0, first(p, 3))
           core store(b, 16, core load(b, 0))
@@ -198,7 +204,7 @@ search {
     r
   }
   all(p, b, t, n, i, k, most): when {
-    i > n or k > most + most - 2: k
+    i > n || k > most + most - 2: k
     found(p, b, t, n, i) = 0: k
     else: {
       from: core load(b, 40) - t
@@ -207,7 +213,7 @@ search {
       all(p, b, t, n, to > from then to else after(t, n, to + 1), k + 2, most)
     }
   }
-  after(t, n, i): i < n and core and(core byte(t, i), 192) = 128 then after(t, n, i + 1) else i
+  after(t, n, i): i < n && core and(core byte(t, i), 192) = 128 then after(t, n, i + 1) else i
   put(b, k, from, to): {
     k + 2 > core load(b, 56) then {
       core store(b, 56, 2 * core load(b, 56))
@@ -261,7 +267,7 @@ search {
       k: core load(s, 0)
       c: at < core load(g, 16) then core byte(core load(g, 8), at) else 256
       k when {
-        1: at < core load(g, 32) and has(s, c) then way(g, core load(s, 8), at + 1) else 0
+        1: at < core load(g, 32) && has(s, c) then way(g, core load(s, 8), at + 1) else 0
         2: way(g, core load(s, 8), at) then 1 else way(g, core load(s, 16), at)
         3: way(g, core load(s, 8), at)
         4: at = core load(g, 32)
@@ -324,7 +330,7 @@ prims {
   }
   cuts(t, l, k, to, inside, i, from): {
     done_: i = k
-    done_ and inside then 0 else {
+    done_ && inside then 0 else {
       s: inside then span(l, i) else from
       e: when {
         inside: span(l, i + 1)
@@ -342,7 +348,7 @@ prims {
   text_changed(a): {
     n: texts size(val(a, 0))
     m: texts size(val(a, 1))
-    m = 0 or texts size(val(a, 2)) > m then 10 else {
+    m = 0 || texts size(val(a, 2)) > m then 10 else {
       heap room(n + 32)
       r: heap take(core and(n + 16, 0 - 8), 3)
       size: changed(val(a, 0) + 8, val(a, 0) + 8 + n, val(a, 1) + 8, m, val(a, 2) + 8, texts size(val(a, 2)), r + 8) - r - 8
@@ -389,7 +395,7 @@ prims {
   }
   text_place(a): 2 * place(val(a, 0) + 8, texts size(val(a, 0)), 0, num(a, 1)) + 1
   place(p, n, i, k): {
-    n - i > 64 and k > 64 then {
+    n - i > 64 && k > 64 then {
       s: core limb_text_starts(p + i, 64)
       place(p, n, i + 64, k - s)
     } else near(p, n, i, k)
@@ -449,7 +455,7 @@ prims {
     k: num(a, 1)
     heap room(n * k + 32)
     r: make blank(n * k)
-    n = 0 or k = 0 then r else {
+    n = 0 || k = 0 then r else {
       core c_memcpy(r + 8, val(a, 0) + 8, n)
       doubled(r + 8, n, n * k)
       r
@@ -479,7 +485,7 @@ prims {
     n: core load(val(a, 0), 8)
     m: core load(val(a, 1), 8)
     b: core load(val(a, 0), 16)
-    core load(b, 8) = n and n + m <= core shr(core load(b, 0), 8) and heap mine(b) then {
+    core load(b, 8) = n && n + m <= core shr(core load(b, 0), 8) && heap mine(b) then {
       heap room(24)
       list_joined(core load(val(a, 0), 16), n, val(a, 1), m)
     } else {
@@ -584,7 +590,7 @@ prims {
     v: core load(e, 0)
     when {
       v = 0: e
-      core xor(v, top) < 4294967296 and core xor(v, top) >= 0 and texts same(core load(p, 8 * core and(v, 4294967295) - 8), x): e
+      core below(core xor(v, top), 4294967296) && texts same(core load(p, 8 * core and(v, 4294967295) - 8), x): e
       else: spot(t, mask, h + 1, p, x, top)
     }
   }
@@ -660,7 +666,7 @@ prims {
   text_between(a): {
     many: core load(val(a, 0), 8)
     n: prims total(core load(val(a, 0), 16) + 16, many, 0)
-    n < 0 or is text(val(a, 1)) = 0 then 10 else {
+    n < 0 || is text(val(a, 1)) = 0 then 10 else {
       all: n + (many < 2 then 0 else (many - 1) * texts size(val(a, 1)))
       heap room(all + 32)
       t: make blank(all)
@@ -679,7 +685,7 @@ prims {
     n: texts size(val(a, 0))
     size: num(a, 1)
     m: texts size(val(a, 2))
-    length(val(a, 0) + 8, n, 0) != n or is text(val(a, 2)) = 0 then 10 else {
+    length(val(a, 0) + 8, n, 0) != n || is text(val(a, 2)) = 0 then 10 else {
       all: n + (n = 0 then 0 else (n - 1) / size * m)
       heap room(all + 32)
       t: make blank(all)

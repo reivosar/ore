@@ -61,7 +61,7 @@ shop {
 shop place "apple"
 --- file index.test.ore
 shop place "apple"
--> "sent apple"
+"sent apple"
 --- ore .
 "mailed apple"
 --- ore test .
@@ -225,9 +225,10 @@ greeting {
 }
 --- file index.test.ore
 greeting now
--> 2026-01-01
+2026-01-01
+
 greeting notes
--> "notes.txt is made up"
+"notes.txt is made up"
 --- file fake/index.ore
 @share(clock, test)
 fakeclock {
@@ -244,9 +245,10 @@ fakefiles {
 --- file index.ore
 --- file index.test.ore
 files write("a.txt", "x")
--> fail "a test cannot write a.txt. Put a stand-in in its place with @share(files, test)"
+fail "a test cannot write a.txt. Put a stand-in in its place with @share(files, test)"
+
 "http://127.0.0.1:1/" fetch
--> fail "a test cannot read http://127.0.0.1:1/. Put a stand-in in its place with @share(network, test)"
+fail "a test cannot read http://127.0.0.1:1/. Put a stand-in in its place with @share(network, test)"
 --- ore test .
 2 passed, 0 failed
 
@@ -254,13 +256,13 @@ files write("a.txt", "x")
 --- file index.ore
 --- file index.test.ore
 1 + 1
--> 3
+3
 
 1 / 0
--> 1
+1
 
 fail "a"
--> fail "a"
+fail "a"
 --- ore test .
 index.test.ore line 1
   wanted  3
@@ -269,4 +271,52 @@ index.test.ore line 4
   wanted  1
   got     fail "nothing can be divided by 0"
 1 passed, 2 failed
+(exit 1)
+
+=== the last line of a test is the answer
+--- file index.ore
+box {
+  twice(size Number): size * 2
+  small(size Number): size > 9 then fail "too big" else size
+}
+--- file index.test.ore
+box twice 4
+
+made: box twice 5
+made + 1
+11
+
+made: box twice 5
+10
+
+box small 10
+fail "too big"
+
+box small 10
+--- ore test .
+index.test.ore line 13
+  failed: too big
+3 passed, 1 failed
+(exit 1)
+
+=== an answer in the middle of a test
+--- file index.ore
+--- file index.test.ore
+1 + 1
+2
+2 + 2
+4
+--- ore test .
+index.test.ore line 2: an answer is the last line of a test, so an empty line is expected after it
+(exit 1)
+
+=== true in the middle of a test
+--- file index.ore
+--- file index.test.ore
+1 = 1
+true
+2 = 2
+true
+--- ore test .
+index.test.ore line 2: an answer is the last line of a test, so an empty line is expected after it
 (exit 1)

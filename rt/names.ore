@@ -10,7 +10,7 @@ tables {
   }
   spot(p, mask, i, key): {
     e: p + 16 * core and(i, mask)
-    core load(e, 0) = key or core load(e, 0) = 0 then e else spot(p, mask, i + 1, key)
+    core load(e, 0) = key || core load(e, 0) = 0 then e else spot(p, mask, i + 1, key)
   }
   mix(key): core shr(key * 11400714819323198 + 549755813, 20)
   get(t, key): core load(spot(core load(t, 16), core load(t, 0) - 1, mix(key), key), 8)
@@ -64,7 +64,7 @@ words {
     t: core load(e, 0)
     when {
       t = 0: e
-      core shr(core load(t, 0), 8) = n and core int(core c_memcmp(t + 8, p, n)) = 0: e
+      core shr(core load(t, 0), 8) = n && core int(core c_memcmp(t + 8, p, n)) = 0: e
       else: place(w, mask, h + 1, p, n)
     }
   }
@@ -145,7 +145,7 @@ types {
   answers(v, w): {
     t: type(v)
     o: op(t, w)
-    o != 0 or not is record(v) or core load(t, 32) != 0 then o else op(core type("Record"), w)
+    o != 0 || not is record(v) || core load(t, 32) != 0 then o else op(core type("Record"), w)
   }
 }
 
@@ -206,7 +206,7 @@ names {
   }
   object(id): {
     t: tables get(core g("types"), id)
-    t != 0 and core load(t, 32) != 0 then core load(t, 48) else fails about("unexpected", "", id, " is not there yet")
+    t != 0 && core load(t, 32) != 0 then core load(t, 48) else fails about("unexpected", "", id, " is not there yet")
   }
 }
 
@@ -297,8 +297,8 @@ finding {
     a: core top() - 8 * n
     core s("args", a)
     when {
-      n = 2 and sign(w): operate(w, a)
-      n = 2 and core load(a, 8) = 10: shorter(w, a)
+      n = 2 && sign(w): operate(w, a)
+      n = 2 && core load(a, 8) = 10: shorter(w, a)
       else: plain(w, n, a)
     }
   }
@@ -310,22 +310,26 @@ finding {
       core s("cell", 0)
     }
   }
-  -- the place c remembers that a value like this was right. What is in a list is looked at every time
+  -- the place c remembers that a value like this was right. What is in a list or a Map is looked at every time
   fits(v, c): {
     k: is kind(v)
     when {
       k = 17: core store(c, 0, core load(v, 8))
-      k = 5 or v < 16 and core and(v, 1) = 0: 0
+      k = 5 || k = 9: 0
+      v < 16 && core and(v, 1) = 0: 0
       else: core store(c, 0, k = 0 then 1 else k)
     }
   }
-  fits_list(v, c): is kind(v) = 5 then core store(c, 0, 5) else fits(v, c)
+  fits_any(v, c): {
+    k: is kind(v)
+    k = 5 || k = 9 then core store(c, 0, k) else fits(v, c)
+  }
   sign(w): not letter(core byte(w, 8))
-  letter(c): c > 96 and c < 123 or c > 64 and c < 91 or c = 95
+  letter(c): is letter(c) || c = 95
   -- a value that can be left out was left out
   shorter(w, a): {
     o: types answers(core load(a, 0), w)
-    o = 0 or core load(o, 8) = 1 then {
+    o = 0 || core load(o, 8) = 1 then {
       core set_top(a + 8)
       core s("cell", 0)
       plain(w, 1, a)
@@ -339,8 +343,8 @@ finding {
   plain(w, n, a): {
     v: core load(a, 0)
     k: is kind(v)
-    i: n = 1 and k = 17 then types attribute(core load(v, 8), w) else 0 - 1
-    e: n = 1 and k = 9 then maps find(v, w) else 0
+    i: n = 1 && k = 17 then types attribute(core load(v, 8), w) else 0 - 1
+    e: n = 1 && k = 9 then maps find(v, w) else 0
     when {
       i > 0 - 1: {
         keep(core load(v, 8), 17 + 8 * i)
@@ -349,8 +353,13 @@ finding {
       e != 0: answer(core load(e, 8), a)
       else: {
         o: types answers(v, w)
-        o != 0 and core load(o, 8) = n then {
-          k = 9 and n = 1 or v = 2 or v = 6 or v = 10 then 0 else keep(k when { 17: core load(v, 8), 0: 1, else: k }, core load(o, 0))
+        o != 0 && core load(o, 8) = n then {
+          k when {
+            0: v when { 2, 6, 10: 0, else: keep(1, core load(o, 0)) }
+            9: n = 1 then 0 else keep(9, core load(o, 0))
+            17: keep(core load(v, 8), core load(o, 0))
+            else: keep(k, core load(o, 0))
+          }
           core load(o, 0)
         } else otherwise(w, n, a, v)
       }
@@ -400,7 +409,7 @@ finding {
     core c_free(b)
     l
   }
-  entries(m, b, i, n): i = core load(m, 8) or n > 2000 then n else {
+  entries(m, b, i, n): i = core load(m, 8) || n > 2000 then n else {
     e: maps entry(core load(m, 24), i)
     core load(e, 16) = 0 - 1 then {
       core store(b, 8 * n, core load(e, 0))
@@ -413,7 +422,7 @@ finding {
   }
   ops(p, room, b, n): room = 0 then n else {
     w: core load(p, 0)
-    shown: w != 0 and letter(core byte(w, 8)) and core byte(w, 8) != 95
+    shown: w != 0 && letter(core byte(w, 8)) && core byte(w, 8) != 95
     shown then core store(b, 8 * n, w) else 0
     ops(p + 16, room - 1, b, n + shown)
   }
@@ -421,7 +430,7 @@ finding {
     sink(p, i)
     sorted(p, n, i + 1)
   } else 0
-  sink(p, i): i > 0 and texts order(core load(p, 8 * i), core load(p, 8 * i - 8)) < 0 then {
+  sink(p, i): i > 0 && texts order(core load(p, 8 * i), core load(p, 8 * i - 8)) < 0 then {
     x: core load(p, 8 * i)
     core store(p, 8 * i, core load(p, 8 * i - 8))
     core store(p, 8 * i - 8, x)
@@ -429,23 +438,26 @@ finding {
   } else 0
 
   -- + - * / and comparing
+  -- the signs that two numbers know, and the ones that two texts know. The others are asked in another way
+  of_numbers(c, wide): c when { 33, 61: 0, 42: wide = 0, else: 1 }
+  of_texts(c): c when { 43, 60, 62: 1, else: 0 }
   operate(w, a): {
     x: core load(a, 0)
     y: core load(a, 8)
     c: core byte(w, 8)
     wide: texts size(w) = 2
     when {
-      is number(x) and is number(y) and c != 61 and c != 33 and not (c = 42 and wide): {
-        c = 60 or c = 62 then answer(make truth(ordered(count order(x, y), c, wide)), a) else result(count arith(c, a), a)
+      is number(x) && is number(y) && of_numbers(c, wide): {
+        c = 60 || c = 62 then answer(make truth(ordered(count order(x, y), c, wide)), a) else result(count arith(c, a), a)
       }
-      is text(x) and is text(y) and (c = 43 or c = 60 or c = 62): {
+      is text(x) && is text(y) && of_texts(c): {
         c = 43 then result(texts join(a), a) else answer(make truth(ordered(texts order(x, y), c, wide)), a)
       }
       else: special(w, a, x, y, c)
     }
   }
   result(v, a): v = 0 then 0 else answer(v, a)
-  ordered(o, c, wide): c = 60 then o < 0 or wide and o = 0 else o > 0 or wide and o = 0
+  ordered(o, c, wide): c = 60 then o < 0 || wide && o = 0 else o > 0 || wide && o = 0
   wide(w): texts size(w) = 2
   special(w, a, x, y, c): {
     o: types answers(x, w)
@@ -467,10 +479,10 @@ finding {
         core set_top(a + 24)
         core load(r, 0)
       }
-      c = 61 or c = 33 and wide(w): {
+      c = 61 || c = 33 && wide(w): {
         -- a type without an = of its own is remembered, for the next time that it is compared with done, true or false
         e: core g("cell of =")
-        e != 0 and is record(x) then {
+        e != 0 && is record(x) then {
           core store_two(e, core load(x, 8), 1)
         } else 0
         core s("cell of =", 0)
@@ -491,10 +503,10 @@ finding {
   -- whether the thing a line is about has this name
   knows(v, w, place): {
     k: is kind(v)
-    k = 9 and maps find(v, w) != 0 then 1 else {
+    k = 9 && maps find(v, w) != 0 then 1 else {
       o: types answers(v, w)
       r: when {
-        k = 17 and types attribute(core load(v, 8), w) > 0 - 1: 1
+        k = 17 && types attribute(core load(v, 8), w) > 0 - 1: 1
         o != 0: core load(o, 8) = 1
         else: 0
       }
@@ -508,7 +520,7 @@ finding {
   block(n): {
     a: core top() - 8 * n - 8
     v: core load(a, 0)
-    is kind(v) = 19 and core load(v, 16) = n then {
+    is kind(v) = 19 && core load(v, 16) = n then {
       prims spread(v + 24, core shr(core load(v, 0), 8))
       core s("args", a + 8)
       core load(v, 8)

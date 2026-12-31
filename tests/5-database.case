@@ -13,9 +13,9 @@ db orders add Order(name: "pear", price: 300)
 db orders add {name: "apple", price: 900}
 db orders where price > 500 | sort price | each name
 db orders where taxed < 500 | each name
-db orders where price > 100 and name starts "p" | each name
+db orders where price > 100 && name starts "p" | each name
 db orders where not (price > 1000) | sort name | each name
-db orders where name = "pear" or name = "apple" | size
+db orders where name = "pear" || name = "apple" | size
 db orders where 500 < price | size
 db orders where name has "e" | sort price | first | name
 db orders sort name | first 2 | each name

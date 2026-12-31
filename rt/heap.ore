@@ -33,9 +33,9 @@ heap {
   -- asked before anything is taken, so that nothing moves in the middle of a piece of work
   room(n): core g("free") + n + 64 > core g("end") then more(n) else 0
   -- Moving something long costs more than leaving it where it is. So for long things there is more room before that
-  more(n): n > 1048576 and core g("free") + n - core g("begin") < 805306368 then core s("end", core g("free") + n + core g("young")) else collect(n)
+  more(n): n > 1048576 && core g("free") + n - core g("begin") < 805306368 then core s("end", core g("free") + n + core g("young")) else collect(n)
   -- whether this is a place in the heap of this thread
-  mine(p): p >= core g("begin") and p < core g("free")
+  mine(p): p >= core g("begin") && p < core g("free")
   take(n, head): {
     p: core g("free")
     core s("free", p + n)
@@ -49,8 +49,8 @@ heap {
     asked: core and(used * 4 + n + 67108864, 0 - 65536)
     -- what is not touched costs nothing
     want: asked < many least then many least else asked
-    kept: core g("other") != 0 and core g("other size") >= want
-    core g("other") = 0 or kept then 0 else core c_munmap(core g("other"), core g("other size"))
+    kept: core g("other") != 0 && core g("other size") >= want
+    core g("other") = 0 || kept then 0 else core c_munmap(core g("other"), core g("other size"))
     size: kept then core g("other size") else want
     p: kept then core g("other") else map(size)
     core s("old", old)
@@ -100,10 +100,11 @@ heap {
   -- every word from p up to q
   range(p, q): p < q then {
     v: core load(p, 0)
-    v > 15 and core and(v, 1) = 0 then core store(p, 0, copy(v)) else 0
+    v > 15 && core and(v, 1) = 0 then core store(p, 0, moved(v)) else 0
     range(p + 8, q)
   } else 0
-  copy(v): v < 16 or core and(v, 1) = 1 or v < core g("old") or v > core g("old end") - 1 then v else {
+  copy(v): v < 16 || core and(v, 1) = 1 then v else moved(v)
+  moved(v): v < core g("old") || v > core g("old end") - 1 then v else {
     head: core load(v, 0)
     core and(head, 1) = 0 then head else {
       n: size(head)

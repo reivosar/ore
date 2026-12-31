@@ -3,7 +3,7 @@
 -- What is changed inside db transaction { } is kept as a whole, or not at all.
 wholes {
   -- whether this runs inside one that is still open. Work that was sent off and outlives it is outside again
-  inside: core cell("whole") != done and core cell("whole") = core shared("whole")
+  inside: core cell("whole") != done && core cell("whole") = core shared("whole")
   run(do Block): inside then core run(do) else {
     core lock("database")
     turn: (core shared("turns") = done then 0 else core shared("turns")) + 1
@@ -61,7 +61,7 @@ wholes {
     going("savepoint part" + parts size text, [])
     done
   } else done
-  settle(v Any): {
+  settle(v): {
     inside then {
       parts: lists part(core cell("parts"), 0, core cell("parts") size - 1)
       going("release part" + parts size text, [])
@@ -130,21 +130,21 @@ later {
 }
 
 logs {
-  watch(object String, word String, names List, args List, shown Any, do Block): {
+  watch(object String, word String, names List, args List, shown, do Block): {
     start: core now()
     said: message(object, word, names, args, shown)
     r: { ["", core run(do)] } | else(e) { [core cell("kind"), e] }
     took: "  " + (core now() - start) text + "ms"
     r _at 0 = "" then {
-      write(said + "  ->  " + (shown = done then shower literal(r _at 1) else "...") + took)
+      write(said + ": " + (shown = done then shower literal(r _at 1) else "...") + took)
       r _at 1
     } else {
-      write(said + "  ->  failed: " + r _at 1 + took)
+      write(said + " failed: " + r _at 1 + took)
       core set_cell("written", r _at 1)
       core failure(r _at 0, r _at 1)
     }
   }
-  message(object String, word String, names List, args List, shown Any): {
+  message(object String, word String, names List, args List, shown): {
     parts: (lists numbers(0, names size, [])) each(i) {
       when {
         shown = done: " " + shower literal(args _at i)
@@ -154,7 +154,7 @@ logs {
     }
     object + " " + word + (parts join)
   }
-  failed(what String, e String): core cell("written") = e then done else write(what + "  ->  failed: " + e)
+  failed(what String, e String): core cell("written") = e then done else write(what + " failed: " + e)
   write(text String): {
     core shared("testing") = true then done else {
       line: dates day_text(clock now _parts) + " " + dates time_text(clock now _parts) + "  " + text
@@ -165,5 +165,5 @@ logs {
 }
 
 log {
-  note(content Any): logs write(shower text_of(content))
+  note(content): logs write(shower text_of(content))
 }

@@ -61,12 +61,12 @@ chance {
 }
 
 screen {
-  show(content Any): {
+  show(content): {
     core out_line(shower text_of(content))
     done
   }
   -- just this, without going to the next line
-  add(content Any): {
+  add(content): {
     core out(shower text_of(content))
     done
   }
@@ -96,11 +96,11 @@ ID {
   _hex String
 
   created: Date(_moment: ids time_of(_hex))
-  =(other Any): shower text_of(other) = _hex
-  !=(other Any): shower text_of(other) != _hex
-  <(other Any): _hex < shower text_of(other)
-  >(other Any): _hex > shower text_of(other)
-  _reverse(word String, other Any): word when {
+  =(other): shower text_of(other) = _hex
+  !=(other): shower text_of(other) != _hex
+  <(other): _hex < shower text_of(other)
+  >(other): _hex > shower text_of(other)
+  _reverse(word String, other): word when {
     "=": other = _hex
     "!=": other != _hex
     else: core failure("unexpected", "an ID cannot be used with " + word)
@@ -137,9 +137,9 @@ ids {
   value(c Number): c >= 97 then c - 87 else c - 48
   time_of(h String): texts bytes(h _cut(0, 8) + h _cut(9, 13)) fold(n: 0, c) { n * 16 + value(c) }
   read(s String): {
-    ok: s _size = 36 and (lists numbers(0, 36, []) all(i) {
+    ok: s _size = 36 && (lists numbers(0, 36, []) all(i) {
       c: s _byte i
-      i = 8 or i = 13 or i = 18 or i = 23 then c = 45 else numbers digit(c) or c >= 97 and c <= 102
+      i when { 8, 13, 18, 23: c = 45, else: numbers digit(c) || ascii hex(c) }
     })
     ok then ID(_hex: s) else core failure("input", texts quoted(s) + " is not an ID")
   }
@@ -154,7 +154,7 @@ URL {
   _headers Map
 
   fetch: http fetch(text, _headers)
-  post(content Any): http post(text, _headers, content)
+  post(content): http post(text, _headers, content)
   -- what goes along with the request
   with(headers Map): URL(scheme: scheme, host: host, port: port, path: path, query: query, _headers: envelope checked(core map_keys(headers) fold(out: _headers, k) { core map_put(out, k, core map_get(headers, k)) }))
   text: scheme + "://" + host + (port = urls usual(scheme) then "" else ":" + port text) + path + (query = "" then "" else "?" + query)
@@ -191,10 +191,10 @@ Money {
   +(other Money): moneys same(self, other, "added to") then Money(amount: amount + other amount, currency: currency) else done
   -(other Money): moneys same(self, other, "taken from") then Money(amount: amount - other amount, currency: currency) else done
   *(times Number): Money(amount: amount * times, currency: currency)
-  <(other Money): moneys same(self, other, "compared with") and amount < other amount
-  >(other Money): moneys same(self, other, "compared with") and amount > other amount
-  <=(other Money): moneys same(self, other, "compared with") and amount <= other amount
-  >=(other Money): moneys same(self, other, "compared with") and amount >= other amount
+  <(other Money): moneys same(self, other, "compared with") && amount < other amount
+  >(other Money): moneys same(self, other, "compared with") && amount > other amount
+  <=(other Money): moneys same(self, other, "compared with") && amount <= other amount
+  >=(other Money): moneys same(self, other, "compared with") && amount >= other amount
   shares(n Number): moneys shares(self, n)
   text: moneys written(self)
 }

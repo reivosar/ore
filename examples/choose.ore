@@ -11,7 +11,7 @@ sold: false
 when {
   sold: "gone"
   price = 0: "free"
-  price < 100 and stock > 1: "on sale"
+  price < 100 && stock > 1: "on sale"
   else: "$price yen"
 }
 

@@ -53,7 +53,7 @@ User {
 }
 home: "http://127.0.0.1:" + settings find "PORT"
 user User: (home + "/user") fetch
-orders [Order]: (home + "/orders") fetch
+orders List[Order]: (home + "/orders") fetch
 user age + orders size
 orders total price
 orders first | name
@@ -129,7 +129,7 @@ fakemail {
 }
 --- file shop/index.test.ore
 shop place Order(name: "pear")
--> "sent pear"
+"sent pear"
 --- ore test
 1 passed, 0 failed
 
@@ -190,7 +190,7 @@ shop {
 shop place "apple"
 --- file index.test.ore
 shop place "apple"
--> "sent apple"
+"sent apple"
 --- ore .
 "mailed apple"
 --- ore test
@@ -304,8 +304,8 @@ Todo {
 }
 
 Todos {
-  every_one() [Todo]
-  open_ones() [Todo]
+  every_one() List[Todo]
+  open_ones() List[Todo]
   plan(text String) Todo
   finish(id ID) Todo
 }

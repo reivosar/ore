@@ -49,10 +49,10 @@ images {
     code_of(f) fixes fold(w: w, x) {
       kind: x _at 1
       to: x _at 2
-      when {
-        kind = "table" and not core map_has(w table, to): Wanted(table: core map_put(w table, to, core map_size(w table)), world: w world, far: w far)
-        (kind = "world" or kind = "world_add" or kind = "world_near" or kind = "world_here") and not core map_has(w world, to): Wanted(table: w table, world: core map_put(w world, to, 16 * core map_size(w world)), far: w far)
-        kind = "b" and not core map_has(m, to) and not core map_has(marks, to): Wanted(table: w table, world: w world, far: core map_put(w far, to, true))
+      kind when {
+        "table": core map_has(w table, to) then w else Wanted(table: core map_put(w table, to, core map_size(w table)), world: w world, far: w far)
+        "world", "world_add", "world_near", "world_here": core map_has(w world, to) then w else Wanted(table: w table, world: core map_put(w world, to, 16 * core map_size(w world)), far: w far)
+        "b": core map_has(m, to) || core map_has(marks, to) then w else Wanted(table: w table, world: w world, far: core map_put(w far, to, true))
         else: w
       }
     }
@@ -64,7 +64,7 @@ images {
   build(given List, u Unit, start Number, apart Bool): {
     first: placed(given, start) _at 1
     far: core map_keys(wanted(given, first) far) each(to) { bridge(to) }
-    apart and core list_size(far) > 0 then core failure("input", "the runtime has no " + (far each(f) { core map_get(f, "name") } | join ", ")) else done
+    apart && core list_size(far) > 0 then core failure("input", "the runtime has no " + (far each(f) { core map_get(f, "name") } | join ", ")) else done
     fs: given + far
     spots: placed(fs, start)
     m: spots _at 1
@@ -108,7 +108,7 @@ images {
             "world_size": out add(place) add(16 * core map_size(w world) * 32)
             "world_near": out add(place) add(core div(target - world_at, 8) * 1024)
             else: {
-              next: kind = "table" or kind = "world" then core div(low, 8) * 1024 else low * 1024
+              next: kind = "table" || kind = "world" then core div(low, 8) * 1024 else low * 1024
               out add(place) add(core mod(pages, 4) * 536870912 + core div(pages, 4) * 32) add(place + 4) add(next)
             }
           }
@@ -119,7 +119,7 @@ images {
 
   -- the notes: ten numbers, then the lists they speak of, then numbers and texts
   noted(fs List, u Unit, table List, m Map, at Number, table_at Number): {
-    shown: fs where(f) { not (core map_get(f, "name") has "#") and not (core map_get(f, "name") starts "name:") } | each(f) { core map_get(f, "name") }
+    shown: fs where(f) { not (core map_get(f, "name") has "#") && not (core map_get(f, "name") starts "name:") } | each(f) { core map_get(f, "name") }
     entries: 2 * core list_size(table)
     functions: 2 * core list_size(shown)
     kinds: u types fold(n: 0, t) { n + 4 + 2 * core list_size(t attrs) + 3 * core list_size(t ops) }
@@ -127,7 +127,7 @@ images {
     bigs: table where(k) { k starts "n:" }
     bigs_at: at + 80 + 8 * (entries + functions + kinds + names)
     texts_at: bigs_at + 24 * core list_size(bigs)
-    p0: Pool(at: texts_at, pieces: [], known: {}) has_all(table where(k) { not (k starts "n:" or k starts "c:") } each(k) { k _cut(2, core text_size(k)) }) has_all(shown)
+    p0: Pool(at: texts_at, pieces: [], known: {}) has_all(table where(k) { not (k starts "n:" || k starts "c:") } each(k) { k _cut(2, core text_size(k)) }) has_all(shown)
     p: (u types fold(p: p0, t) { p with_text(t id) has_all(t attrs) has_all(t kinds) has_all(t ops each(o) { o word }) }) has_all(u names each(n) { n id })
     big: bigs fold(b: {}, k) { core map_put(b, k, bigs_at + 24 * core map_size(b)) }
     a: [at, table_at, core list_size(table), at + 80, at + 80 + 8 * entries, core list_size(shown), at + 80 + 8 * (entries + functions), core list_size(u types), at + 80 + 8 * (entries + functions + kinds), core list_size(u names)]

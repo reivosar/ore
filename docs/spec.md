@@ -69,14 +69,16 @@ A test is written in a file such as `index.test.ore`, and `ore test` runs all of
 
 ```
 shop place "apple"
--> "sent apple"
+"sent apple"
 
 shop place ""
--> fail "nothing to send"
+fail "nothing to send"
 ```
 
-- `->` is followed by the answer that is right, or by `fail` and its message.
 - Lines written together are one test. An empty line begins the next one.
+- The last line is the answer that is right for the line before it, written as the screen shows it, or `fail` and its message. The lines above prepare for it.
+- A line that stands alone only has to work.
+- An answer in the middle of a test is reported, because nothing would look at it.
 - A test that reaches for the outside is stopped. `@share(network, test)` puts a stand-in there. It answers `answer(request Map)`, with the `method`, the `address`, the `headers`, and the `content`.
 
 ## Everything is a message
@@ -92,7 +94,7 @@ shop place ""
 
 ### How a line is read
 
-- A word that takes a value takes the calculation to its right, and stops before a comparison, `and`, `or`, and `then`: `title has "a" and price > 3` asks two things.
+- A word that takes a value takes the calculation to its right, and stops before a comparison, `&&`, `||`, and `then`: `title has "a" && price > 3` asks two things.
 - A word that takes a condition, such as `where`, `any`, or `all`, takes everything up to `|` or a closing bracket: `where price > 1000` asks for `price > 1000`.
 - A word that takes no value takes nothing: in `order price * 2`, `order price` comes first.
 - With two or more values, the values go in parentheses right after the word: `sums between(1, 5)`.
@@ -100,7 +102,7 @@ shop place ""
 - `then`, `else`, and `when` are read last: `stock > 0 then { ... }` tests `stock > 0`.
 - `{ }` is a `Map` when its last line is `name: value`, or when it is empty. Otherwise it holds steps to run, and the last one is the answer.
 - In `where price > 1000`, `price` is the attribute of each item. If the items have none, it is the name from outside.
-- A line goes on when the next one begins with `|`, `then`, `else`, `and`, `or`, or a sign and a space.
+- A line goes on when the next one begins with `|`, `then`, `else`, or a sign and a space.
 - What follows `--` is a note for people.
 - Names that begin with `_` belong to ore.
 
@@ -123,7 +125,7 @@ stock > 0 then "in stock" else "sold out"
 when {
   sold: "gone"
   price = 0: "free"
-  price < 100 and stock > 10: "on sale"
+  price < 100 && stock > 10: "on sale"
   else: "$price yen"
 }
 ```
@@ -162,7 +164,7 @@ A built-in type exists only if it has operations of its own. If all it does is c
 |---|---|---|
 | `String` | text | join, split, search, replace, find by a pattern |
 | `Number` | any number, whole or not, of any length | calculate, round |
-| `Bool` | true or false | and, or, not |
+| `Bool` | true or false | `&&`, `\|\|`, `not` |
 | `Date` | a date and time | move forward or back, find the weekday |
 | `Duration` | a length of time | add to a `Date`, convert to hours or days |
 | `Period` | a start and an end | tell whether it includes a date or overlaps another |
@@ -192,10 +194,30 @@ Each kind of bracket means one thing:
 | | Means | Used in |
 |---|---|---|
 | `( )` | what is handed over, or what is worked out first | `place(order)`, `Order(name: "apple")`, `(1 + 2) * 3` |
-| `[ ]` | what is inside | `[1, 2]`, `[String]`, `Optional[String]` |
+| `[ ]` | what is inside | `[1, 2]`, `List[String]`, `Map[String, Number]` |
 | `{ }` | what a thing is made of | a type, an object, steps, `when`, `@check`, `{name: "apple"}` |
 
 `<` and `>` only compare.
+
+### What a type holds
+
+What is inside a type always stands in `[ ]` after its name. A `[ ]` with no name before it is always a value.
+
+| Type | Holds | A value |
+|---|---|---|
+| `List[Number]` | numbers | `[1, 2]` |
+| `Map[String, Number]` | a number for each name | `{apple: 120, pear: 80}` |
+| `Optional[Number]` | a number, or nothing | `1` |
+| `List[List[Number]]` | lists of numbers | `[[1, 2], [3]]` |
+| `Map[String, List[Number]]` | a list of numbers for each name | `{ann: [1, 2]}` |
+| `List[Optional[Number]]` | numbers, some of them missing | `[1, done, 3]` |
+
+- On the left in `Map[String, Number]` is the type of the keys, and on the right the type of the values. A key is always a `String`, as in JSON.
+- `List` and `Map` alone hold anything.
+- A value of another type is stopped: before running when it can be seen, and otherwise when it arrives, with its place, as in `prices.pear`.
+- In the database, a list of records has a table of its own. A `Map` and a list of lists are one column, written as JSON.
+- In a web address, a `Map` and a list of lists are written as JSON.
+- Only `List`, `Map`, and `Optional` hold other types. A type of your own cannot.
 
 ### What may be left out
 
@@ -203,7 +225,7 @@ Each kind of bracket means one thing:
 |---|---|
 | `String` | exactly one |
 | `Optional[String]` | one or none |
-| `[String]` | any number, or none: `[]` |
+| `List[String]` | any number, or none: `[]` |
 
 ```
 Order {
@@ -221,7 +243,7 @@ Order(item: "apple") shown
 - What is `Optional` can be left out: `Order(item: "apple")`. In an operation, the last values can be: `find(text String, limit Optional[Number])` takes one or two.
 - It cannot be used as it is. `memo | else "no memo"` says what to use when it is not there. A place that forgets this is reported before running.
 - `memo empty`, `memo = "x"`, and `memo != "x"` can be asked without `else`.
-- A list can be empty already, so `Optional[[String]]` is reported. So is one `Optional` in another.
+- A list can be empty already, so `Optional[List[String]]` is reported. So is one `Optional` in another.
 - In the database it is an empty column. In JSON it is left out.
 
 ### Numbers
@@ -356,7 +378,7 @@ What depends on several values goes in `fail when { }`, inside `@check`, with wh
   people: 1 to 10
   fail when {
     end <= start: "the end must be after $start"
-    pay = "card" and card empty: "a card number is needed"
+    pay = "card" && card empty: "a card number is needed"
     people: "from 1 to 10 people, not $people"
   }
 }
@@ -484,7 +506,7 @@ Named answers that only read are worked out at the same time. ore waits only whe
 
 ```
 user User: "https://example.com/user" fetch
-orders [Order]: "https://example.com/orders" fetch
+orders List[Order]: "https://example.com/orders" fetch
 page show [user, orders]
 ```
 
@@ -744,7 +766,7 @@ Sale {
   sold_on Optional[Date]
 }
 
-sales [Sale]: files find "sales.csv" | read | csv
+sales List[Sale]: files find "sales.csv" | read | csv
 sales total unit_price
 ```
 
@@ -788,7 +810,7 @@ shop {
 `shop place "apple"` leaves this line:
 
 ```
-2026-12-31 10:15:02  shop place "apple"  ->  "sent apple"  12ms
+2026-12-31 10:15:02  shop place "apple": "sent apple"  12ms
 ```
 
 - It records the time, the message, the answer, and how long it took. Nobody has to write the text.
@@ -923,7 +945,6 @@ A name decides what would otherwise be written down. If there is a type `Order`,
 | `date`, `number`, `text`, `url` | a `Date`, a `Number`, a `String`, a `URL`: the same rule for the types of ore |
 | `numbers`, `dates` | a list of `Number`, a list of `Date` |
 | a name in `rules { }` | has the type and the rules that are written there |
-| `i` `j` `k` `m` `n` `x` `y` `z` | a `Number`, as in arithmetic |
 | `place(order)` | takes one `Order` |
 | `sales.sql` | answers with a list of `Sale`, if there is such a type |
 | `member` as an attribute of `Order` | the column `member_id`, joined to the table `members` |
@@ -940,7 +961,7 @@ An API answers a failure with the matching status:
 | `fail` | 422 |
 | not expected | 500 |
 
-- A type is written only when the name does not say it, as in `price Number`, or says something else, as in `buyer Member` and `winners [Member]`. `[Member]` is a list of `Member`.
+- A type is written only when the name does not say it, as in `price Number`, or says something else, as in `buyer Member` and `winners List[Member]`. `List[Member]` is a list of `Member`.
 - A name that decides nothing and has no type is reported before running.
 - Common irregular plurals such as `people` are known. For others, write the type.
 - An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
@@ -964,7 +985,7 @@ ore tidy shop/index.ore
 
 - Two spaces for each line that is still open, one space around signs and after commas, two before a note.
 - A `{ }` that takes several lines has its `{` at the end of a line and its `}` at the beginning of one.
-- A line longer than 100 characters is cut: before `else` and `|`, inside `{ }`, before `then`, `or`, and `and`, or after commas. A long text stays in one piece.
+- A line longer than 100 characters is cut: before `else` and `|`, inside `{ }`, before `then`, `||`, and `&&`, or after commas. A long text stays in one piece.
 - Never two empty lines in a row, and one around whatever takes several lines at the top of a file.
 - Above one thing, `@share` comes first, then `@log`, then `@check`.
 - What a file means never changes. ore reads the new text before it writes it, and leaves the file as it is when the two do not say the same.

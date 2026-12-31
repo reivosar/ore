@@ -1,9 +1,9 @@
 trees {
   @use(screen)
-  grow(n): n = 0 then [] else [grow(n - 1), grow(n - 1)]
+  grow(n Number): n = 0 then [] else [grow(n - 1), grow(n - 1)]
   count(tree List): tree size = 0 then 1 else 1 + count(tree first) + count(tree last)
 
-  run(k): {
+  run(k Number): {
     n: [k, 6] largest
     screen show "stretch tree of depth $(n + 1)\t check: $(count(grow(n + 1)))"
     long: grow n

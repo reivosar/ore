@@ -111,7 +111,7 @@ image {
   }
   cell: {
     c: core g("cells")
-    full: c = 0 or core load(c, 8) = 256
+    full: c = 0 || core load(c, 8) = 256
     full then {
       p: core c_calloc(1, 4112)
       core store(p, 0, c)

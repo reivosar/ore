@@ -7,7 +7,7 @@
   tags: max 2
   fail when {
     end <= start: "the end must be after $start"
-    pay = "card" and card empty: "a card number is needed"
+    pay = "card" && card empty: "a card number is needed"
     people: "from 1 to 10 people, not $people"
   }
 }
@@ -19,7 +19,7 @@ Booking {
   pay String
   card Optional[String]
   memo Optional[String]
-  tags [String]
+  tags List[String]
 
   remark: memo | else "none"
 }
@@ -160,7 +160,7 @@ index.ore line 15: memo should be a String, not a Number
 
 === a list needs no Optional
 --- file index.ore
-a { b(x Optional[[String]]): x }
+a { b(x Optional[List[String]]): x }
 --- ore .
 index.ore line 1: a list can be empty, so it needs no Optional
 (exit 2)
@@ -338,7 +338,7 @@ a {
     name: not empty, 2 to 3
     n: min 5
   }
-  b(name String, n): name
+  b(name String, n Number): name
 }
 a b("", 5) | else(e) e
 a b("abcd", 4) | else(e) e
@@ -369,7 +369,7 @@ Member {
   item: not empty
   amount: 1 to 100
   fail when {
-    amount > 50 and memo empty: "a large order needs a memo"
+    amount > 50 && memo empty: "a large order needs a memo"
   }
 }
 Order {
@@ -381,7 +381,7 @@ Order {
 }
 Shop {
   place(order) Order
-  find_all() [Order]
+  find_all() List[Order]
   look(item String, amount Optional[Number]) String
 }
 shop {
@@ -448,14 +448,14 @@ db tables
   price: min Money(amount: 1, currency: "USD")
   fail when {
     start weekday = "Sunday"
-      and length > 2 days: "too long for a Sunday, $(seats size) seats"
+      && length > 2 days: "too long for a Sunday, $(seats size) seats"
   }
 }
 Trip {
   start Date
   length Duration
   price Money
-  seats [Number]
+  seats List[Number]
   code Optional[String]
 }
 t: Trip(start: 2026-05-01, length: 2 days, price: Money(amount: 12, currency: "USD"), seats: [1])

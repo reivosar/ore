@@ -1,12 +1,12 @@
 digits_of_pi {
   @use(screen)
-  run(n): next(n, 1, 1, 0, 1, 1)
+  run(n Number): next(n, 1, 1, 0, 1, 1)
   -- x / z is what is known of pi so far, and y / z is how much is still open. k is the next step, and i the next digit
-  next(n, i, k, x, y, z): {
+  next(n Number, i Number, k Number, x Number, y Number, z Number): {
     d: y * 3 + x | quotient z
     when {
       i > n: done
-      y > x or d != (y * 4 + x | quotient z): {
+      y > x || d != (y * 4 + x | quotient z): {
         odd: k * 2 + 1
         next(n, i, k + 1, (x + y * 2) * odd, y * k, z * odd)
       }

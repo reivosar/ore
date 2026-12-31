@@ -8,7 +8,7 @@ sales {
   double(n Number): n * 2
   between(a Date, b Date): (b - a) days
   greet(name String): "hello " + name
-  sum(numbers [Number]): numbers total
+  sum(numbers List[Number]): numbers total
   loud(yes Bool): yes then { "LOUD" } else { "quiet" }
   count: 3
   nothing(name String): done
@@ -106,12 +106,12 @@ closing {
 create table if not exists orders (id text primary key, day text, amount numeric);
 create table if not exists closings (id text primary key, day text, sum numeric);
 --- ore . closing prepare
-(time)  closing prepare  ->  done  (ms)
+(time)  closing prepare: done  (ms)
 --- ore . closing close 2026-12-31
-(time)  closing close 2026-12-31  ->  23  (ms)
+(time)  closing close 2026-12-31: 23  (ms)
 23
 --- ore . closing sums
-(time)  closing sums  ->  [23]  (ms)
+(time)  closing sums: [23]  (ms)
 [23]
 
 === what another folder shares can be asked from the terminal, and only what its interface lists
@@ -154,17 +154,17 @@ Line {
 }
 Order {
   day Date
-  lines [Line]
+  lines List[Line]
   gift Bool
 }
 shop {
   wait_for(d Duration): d hours
-  waits(all [Duration]): all each hours
+  waits(all List[Duration]): all each hours
   options(o Map): o
   place(line): line name + " " + line count text
   order(order): order day text + " " + order lines size text + " " + order gift text
-  sums(n [Number]): n total
-  names(n [String]): n
+  sums(n List[Number]): n total
+  names(n List[String]): n
   say(text String): text
 }
 --- ore . shop place {name:"apple",count:-1.5}

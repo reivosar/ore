@@ -21,7 +21,7 @@ Sale {
 report {
   @use(files)
   -- every row becomes a Sale. One that does not fit is told with its line in the file
-  sales [Sale]: files find "sales.csv" | read | csv
+  sales List[Sale]: files find "sales.csv" | read | csv
   by_shop: self sales group shop | each(g) { {shop: g key, total: g items total cost} }
   closed_on(date): self sales where(s) { s sold_on = date } | total cost
   save(name String): {

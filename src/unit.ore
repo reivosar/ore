@@ -43,11 +43,11 @@ own_source {
 
   lowered(trees List): {
     nodes: trees fold(out: [], t) { out + (t nodes each(n) { {file: t file, node: n} }) }
-    defs: nodes where(x) { x node kind = "object" or x node kind = "typedef" } | each(x) { def(x node, x file) }
+    defs: nodes where(x) { x node kind = "object" || x node kind = "typedef" } | each(x) { def(x node, x file) }
     types: defs fold(m: {}, d) { core map_put(m, d id, d) }
     named: nodes where(x) { x node kind = "named" }
-    globals: defs fold(m: {}, d) { d object then core map_put(m, d id, {how: "global", id: d id, kind: "?", does: 0}) else m }
-    all: named fold(m: globals, x) { core map_put(m, x node text, {how: "global", id: x node text, kind: "?", does: 0}) }
+    globals: defs fold(m: {}, d) { d object then core map_put(m, d id, {how: "global", id: d id, kind: "unknown", does: 0}) else m }
+    all: named fold(m: globals, x) { core map_put(m, x node text, {how: "global", id: x node text, kind: "unknown", does: 0}) }
     world: World(types: types, names: core map_put({}, "", all), kinds: core map_put({}, "", defs fold(m: {}, d) { core map_put(m, d id, d id) }), queries: {}, rules: {}, lib: true)
     made: defs each(d) {
       l: Lowerer(world: world, file: d file, folder: "", cur: d id, within: "")
@@ -62,7 +62,7 @@ own_source {
   }
   operation(l Lowerer, s Sig): {
     ps: s node kids _at 0 kids
-    e: ps fold(e: envs bind(envs empty, "self", l cur, false), q) { envs bind(e, q text, "?", q kids _count > 0 and q kids _at 0 text = "Block") }
+    e: ps fold(e: envs bind(envs empty, "self", l cur, false), q) { envs bind(e, q text, "unknown", q kids _count > 0 && q kids _at 0 text = "Block") }
     p: l expr(s node kids _at 1, e)
     stop_on(p wrong)
     MadeOp(word: s word, params: ps _count + 1, slots: irs room(p ir, ps _count + 1), body: p ir)
@@ -75,8 +75,8 @@ own_source {
     Def(
       id: n text, name: n text, folder: "", file: file, line: n line, object: n kind = "object",
       attrs: attrs each(a) { a text },
-      kinds: attrs each(a) { a kids _count > 1 then { a kids _at 1 kind = "listof" then "[" + a kids _at 1 text + "]" else a kids _at 1 text } else "" },
-      ops: ops fold(m: {}, o) { core map_put(m, o text, Sig(word: o text, params: o kids _at 0 kids each(q) { q text }, kinds: [], kind: "?", does: 0, promise: false, node: o, marks: [])) },
+      kinds: attrs each(a) { a kids _count > 1 then { a kids _at 1 kind = "listof" then "List[" + a kids _at 1 text + "]" else a kids _at 1 text } else "" },
+      ops: ops fold(m: {}, o) { core map_put(m, o text, Sig(word: o text, params: o kids _at 0 kids each(q) { q text }, kinds: [], kind: "unknown", does: 0, promise: false, node: o, marks: [])) },
       uses: {}
     )
   }

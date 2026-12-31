@@ -133,7 +133,7 @@ turn {
   after(t): core load(t, 80) = 0 then core g("threads") else core load(t, 80)
   -- the next one that can go on. The one that asks comes last. Now and then the outside is looked at first
   next(now): {
-    core g("outside") > 0 and core g("polled") > 0 then {
+    core g("outside") > 0 && core g("polled") > 0 then {
       core s("polled", 0)
       look(0)
     } else 0
@@ -149,7 +149,7 @@ turn {
   }
   able(t): {
     k: core load(t, 64)
-    k = 0 or k = 1 and core load(t, 72) != core g("event") then {
+    k = 0 || k = 1 && core load(t, 72) != core g("event") then {
       core store(t, 64, 0)
       1
     } else {
@@ -159,13 +159,13 @@ turn {
   }
   nearest(t, best): t = 0 then best else {
     x: core load(t, 64) = 2 then core load(t, 72) else 0 - 1
-    nearest(core load(t, 80), x >= 0 and (best < 0 or x < best) then x else best)
+    nearest(core load(t, 80), x >= 0 && (best < 0 || x < best) then x else best)
   }
   -- asks the operating system what has happened, and waits until the given time when there is nothing else to do
   look(until): {
     n: watched(core g("threads"), 0)
     n > 0 then asked(core g("threads"), 0) else 0
-    until < 0 and n = 0 then boot stop("everything waits for something else") else 0
+    until < 0 && n = 0 then boot stop("everything waits for something else") else 0
     left: until when { < 0: 0 - 1, 0: 0, else: until - prims clock }
     ms: left when { < 0: { until < 0 then 0 - 1 else 0 }, > 1000000: 1000000, else: left }
     ms = 0 then 0 else prims flush
@@ -190,8 +190,13 @@ turn {
   }
   wake(t, i, now): t = 0 then 0 else {
     k: core load(t, 64)
-    k = 2 and core load(t, 72) - 1 < now or k > 2 and core half(core g("fds") + 6, 8 * i) != 0 then core store(t, 64, 0) else 0
-    k > 2 or k = 2 and core load(t, 64) = 2 then core s("outside", 1) else 0
+    goes_on: k when {
+      2: core load(t, 72) - 1 < now
+      > 2: core half(core g("fds") + 6, 8 * i) != 0
+      else: 0
+    }
+    goes_on then core store(t, 64, 0) else 0
+    k > 2 || k = 2 && core load(t, 64) = 2 then core s("outside", 1) else 0
     wake(core load(t, 80), i + (k > 2), now)
   }
 
@@ -221,7 +226,7 @@ turn {
 ticks {
   go(x): {
     core c_usleep(10000)
-    core g("threads") != 0 and core load(core g("threads"), 80) != 0 then core s("limit", 0) else 0
+    core g("threads") != 0 && core load(core g("threads"), 80) != 0 then core s("limit", 0) else 0
     go(x)
   }
 }

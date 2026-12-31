@@ -3,13 +3,13 @@
 @check {
   workers: 1 to 8
   zones: max 2
-  fail when { workers = 7 and mail_from empty: "seven workers need a sender" }
+  fail when { workers = 7 && mail_from empty: "seven workers need a sender" }
 }
 settings {
   api_key Secret
   workers Number: 2
   mail_from Optional[String]
-  zones [String]: []
+  zones List[String]: []
   pause: 30 seconds
   loud: false
   greeting: "$workers at work"
@@ -119,10 +119,10 @@ sender {
 fake { send(text String): "fake " + text }
 --- file index.test.ore
 shop look "hi"
--> "fake hi bob"
+"fake hi bob"
 
 1 + 1
--> 2
+2
 --- ore .
 settings: A_NAME is required
 settings: MAIL_KEY is required

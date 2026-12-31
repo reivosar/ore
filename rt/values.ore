@@ -1,18 +1,17 @@
 -- Texts, numbers, maps, and whether two things are the same.
 
 is {
-  thing(v): v > 15 and core and(v, 1) = 0
+  thing(v): v > 15 && core and(v, 1) = 0
   kind(v): thing(v) then core and(core load(v, 0), 255) else 0
   text(v): kind(v) = 3
   list(v): kind(v) = 5
   map(v): kind(v) = 9
   record(v): kind(v) = 17
   small(v): core and(v, 1)
-  number(v): {
-    k: kind(v)
-    core and(v, 1) or k = 1 or k = 23 or k = 25
-  }
-  truth(v): v = 2 or v = 6
+  number(v): small(v) then 1 else kind(v) when { 1, 23, 25: 1, else: 0 }
+  -- 32 more makes a small letter of a large one
+  letter(c): core or(c, 32) > 96 && core or(c, 32) < 123
+  truth(v): v = 2 || v = 6
 }
 
 texts {
@@ -24,7 +23,7 @@ texts {
     > 0: hashed(p + 1, n - 1, core xor(h, core byte(p, 0)) * 1099511628211)
     else: core xor(h, core shr(h, 32))
   }
-  same(a, b): a = b or core load(a, 0) = core load(b, 0) and core int(core c_memcmp(a + 8, b + 8, size(a))) = 0
+  same(a, b): a = b || core load(a, 0) = core load(b, 0) && core int(core c_memcmp(a + 8, b + 8, size(a))) = 0
   -- below 0, 0, or above 0
   order(a, b): {
     n: size(a) < size(b) then size(a) else size(b)
@@ -88,7 +87,7 @@ numbers {
   -- n / d as a value
   ratio(n, d): when {
     d = 0: no_zero
-    n = lowest or d = lowest: too_large
+    n = lowest || d = lowest: too_large
     d < 0: reduced(0 - n, 0 - d)
     else: reduced(n, d)
   }
@@ -97,10 +96,11 @@ numbers {
     d = g then make number(n / g) else make big(n / g, d / g)
   }
   -- 1 when a * b fits
-  fits(a, b): core high(a, b) = core sar(a * b, 63) and a * b != lowest
+  fits(a, b): core high(a, b) = core sar(a * b, 63) && a * b != lowest
   adds_up(a, b): {
     c: a + b
-    not (a < 0 and b < 0 and not (c < 0)) and not (not (a < 0) and not (b < 0) and c < 0) and c != lowest
+    -- it went over when the sum has another sign than both of them
+    core and(core xor(a, c), core xor(b, c)) >= 0 && c != lowest
   }
 
   arith(w, x, y): {
@@ -120,11 +120,11 @@ numbers {
     }
   }
   sum(an, ad, bn, bd): {
-    ad = 1 and bd = 1 then { adds_up(an, bn) then make number(an + bn) else too_large } else {
+    ad = 1 && bd = 1 then { adds_up(an, bn) then make number(an + bn) else too_large } else {
       g: gcd(ad, bd)
       p: bd / g
       q: ad / g
-      fits(an, p) and fits(bn, q) and fits(ad, p) then {
+      fits(an, p) && fits(bn, q) && fits(ad, p) then {
         adds_up(an * p, bn * q) then ratio(an * p + bn * q, ad * p) else too_large
       } else too_large
     }
@@ -132,13 +132,13 @@ numbers {
   product(an, ad, bn, bd): {
     g: gcd(plain(an), bd)
     h: gcd(plain(bn), ad)
-    fits(an / g, bn / h) and fits(ad / h, bd / g) then ratio((an / g) * (bn / h), (ad / h) * (bd / g)) else too_large
+    fits(an / g, bn / h) && fits(ad / h, bd / g) then ratio((an / g) * (bn / h), (ad / h) * (bd / g)) else too_large
   }
   sign(a, b): a < b then 0 - 1 else a > b
   order(x, y): {
     an: n(x)
     bn: n(y)
-    d(x) = d(y) or an < 0 and not (bn < 0) or bn < 0 and not (an < 0) then sign(an, bn) else {
+    d(x) = d(y) || core xor(an, bn) < 0 then sign(an, bn) else {
       c: wide(plain(an), d(y), plain(bn), d(x))
       an < 0 then 0 - c else c
     }
@@ -175,7 +175,7 @@ numbers {
     }
   }
   decimals(r, q, left): when {
-    r = 0 or left = 0: r != 0
+    r = 0 || left = 0: r != 0
     core below(r, core udiv(0 - 1, 10)): {
       say letter(48 + core udiv(r * 10, q))
       decimals(core umod(r * 10, q), q, left - 1)
@@ -198,7 +198,7 @@ numbers {
     c: core byte(p, 0)
     when {
       c = 46: digit(p + 1, n, places, 1, minus)
-      c > 47 and c < 58: n > 922337203685477579 then 0 else digit(p + 1, n * 10 + c - 48, places + point, point, minus)
+      c > 47 && c < 58: n > 922337203685477579 then 0 else digit(p + 1, n * 10 + c - 48, places + point, point, minus)
       else: c when {
         101: scaled(n * minus, core int(core c_atoi(p + 1)) - places)
         0: scaled(n * minus, 0 - places)
@@ -292,7 +292,7 @@ maps {
   point(b, x, mask, at, k, i): {
     p: x + 8 + 8 * core and(at, mask)
     old: core load(p, 0)
-    old = 0 or texts same(core load(entry(b, old - 1), 0), k) then core store(p, 0, i) else point(b, x, mask, at + 1, k, i)
+    old = 0 || texts same(core load(entry(b, old - 1), 0), k) then core store(p, 0, i) else point(b, x, mask, at + 1, k, i)
   }
   names(m): counted(core load(m, 24), core load(m, 8), 0, 0)
   counted(b, n, i, c): i = n then c else counted(b, n, i + 1, c + (core load(entry(b, i), 16) = 0 - 1))
@@ -304,7 +304,7 @@ maps {
     b: core load(m, 24)
     cap: core shr(core load(core load(b, 16), 0), 8)
     used: core load(b, 8)
-    used = n and used < cap and heap mine(b) then {
+    used = n && used < cap && heap mine(b) then {
       heap room(64)
       added(a, core load(core load(a, 0), 24), n)
     } else {
@@ -356,15 +356,16 @@ compare {
     k: is kind(a)
     when {
       a = b: 1
-      (k = 23 or is kind(b) = 23) and is number(a) and is number(b): nears order(a, b) = 0
-      k = 0 or k != is kind(b): 0
+      k = 23: is number(b) && nears order(a, b) = 0
+      is kind(b) = 23: is number(a) && nears order(a, b) = 0
+      k = 0 || k != is kind(b): 0
       else: k when {
-        25: core load(a, 0) = core load(b, 0) and large compare(a, b) = 0
+        25: core load(a, 0) = core load(b, 0) && large compare(a, b) = 0
         3: texts same(a, b)
-        1: core load(a, 8) = core load(b, 8) and core load(a, 16) = core load(b, 16)
-        5: core load(a, 8) = core load(b, 8) and items(core load(a, 16) + 16, core load(b, 16) + 16, core load(a, 8))
-        9: core load(a, 16) = core load(b, 16) and entries(a, b, 0)
-        17: core load(a, 8) = core load(b, 8) and fields(a, b, 0, core shr(core load(a, 0), 8))
+        1: core load(a, 8) = core load(b, 8) && core load(a, 16) = core load(b, 16)
+        5: core load(a, 8) = core load(b, 8) && items(core load(a, 16) + 16, core load(b, 16) + 16, core load(a, 8))
+        9: core load(a, 16) = core load(b, 16) && entries(a, b, 0)
+        17: core load(a, 8) = core load(b, 8) && fields(a, b, 0, core shr(core load(a, 0), 8))
         else: 0
       }
     }
@@ -378,11 +379,11 @@ compare {
     k: core load(maps entry(core load(a, 24), i), 0)
     x: maps find(a, k)
     y: maps find(b, k)
-    y != 0 and same(core load(x, 8), core load(y, 8)) then entries(a, b, i + 1) else 0
+    y != 0 && same(core load(x, 8), core load(y, 8)) then entries(a, b, i + 1) else 0
   }
   -- the same order, saved or not
   fields(a, b, i, n): i = n then 1 else {
     saved: core load(core load(core load(a, 8), 16), 8 * i) = core text("_saved")
-    saved or same(core load(a, 16 + 8 * i), core load(b, 16 + 8 * i)) then fields(a, b, i + 1, n) else 0
+    saved || same(core load(a, 16 + 8 * i), core load(b, 16 + 8 * i)) then fields(a, b, i + 1, n) else 0
   }
 }

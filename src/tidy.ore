@@ -32,7 +32,7 @@ tidying {
             "str": text_end(l, i + 1)
             "num": l number(i, 1, false) to_place
             "word": l word_end(i)
-            "op": i + 2 <= l src _size and ["->", "**", "!=", "<=", ">="] has (l src _cut(i, i + 2)) then i + 2 else i + 1
+            "op": i + 2 <= l src _size && ["**", "!=", "<=", ">=", "&&", "||"] has (l src _cut(i, i + 2)) then i + 2 else i + 1
             else: i + 1
           }
           text: l src _cut(i, end)
@@ -42,11 +42,11 @@ tidying {
     }
   }
   kind(l Lexer, i Number, c Number): when {
-    c = 45 and l peek(i + 1) = 45: "note"
+    c = 45 && l peek(i + 1) = 45: "note"
     c = 34: "str"
     numbers digit(c): "num"
     l letter(c): "word"
-    "+-*/<>=!" has (l src _cut(i, i + 1)): "op"
+    "+-*/<>=!&" has (l src _cut(i, i + 1)) || i + 2 <= l src _size && l src _cut(i, i + 2) = "||": "op"
     else: l src _cut(i, i + 1)
   }
   text_end(l Lexer, i Number): l peek(i) when {
@@ -56,9 +56,9 @@ tidying {
     else: text_end(l, i + 1)
   }
 
-  opens(b Bit): b kind = "{" or b kind = "(" or b kind = "["
-  closes(b Bit): b kind = "}" or b kind = ")" or b kind = "]"
-  is_word(b Bit, w String): b kind = "word" and b text = w
+  opens(b Bit): ["{", "(", "["] has b kind
+  closes(b Bit): ["}", ")", "]"] has b kind
+  is_word(b Bit, w String): b kind = "word" && b text = w
   code(line List): line where(b) { b kind != "note" }
 
   -- the spaces in a line
@@ -76,14 +76,14 @@ tidying {
   between(line List, i Number, tight List): {
     p: line _at (i - 1)
     b: line _at i
-    inner: tight size > 0 and tight _at (tight size - 1) then "" else " "
+    inner: tight size > 0 && tight _at (tight size - 1) then "" else " "
     when {
       b kind = "note": "  "
-      p kind = "@" or p kind = "(" or p kind = "[": ""
+      ["@", "(", "["] has p kind: ""
       [")", "]", ",", ":"] has b kind: ""
-      p kind = "{" or b kind = "}": inner
+      p kind = "{" || b kind = "}": inner
       p kind = "op": after_sign(line, i - 1)
-      (b kind = "(" or b kind = "[") and not ([",", ":", "|"] has p kind): b space then " " else ""
+      ["(", "["] has b kind && not ([",", ":", "|"] has p kind): b space then " " else ""
       else: " "
     }
   }
@@ -93,24 +93,39 @@ tidying {
     when {
       x text = "-": alone(line, i) then "" else " "
       -- a sign that begins a line belongs to the line before only when a space follows it
-      i = 0 and (next kind = "(" or not signs compares(x text)): next space then " " else ""
+      i = 0 && (next kind = "(" || not signs compares(x text)): next space then " " else ""
       else: " "
     }
   }
   -- -1, and not 3 - 1
-  alone(line List, i Number): i = 0 or {
+  alone(line List, i Number): i = 0 || {
     p: line _at (i - 1)
-    p kind = "op" or opens(p) or [",", ":", "|"] has p kind or p kind = "word" and ["then", "else", "and", "or", "not"] has p text or line _at i space and not (line _at (i + 1) space)
+    before_value: p kind when {
+      "op", "{", "(", "[", ",", ":", "|": true
+      "word": ["then", "else", "not"] has p text
+      else: false
+    }
+    before_value || line _at i space && not (line _at (i + 1) space)
   }
   -- {name: "apple"} is written without spaces inside, and { steps } with them
   names_values(line List, i Number, top Bool): {
     i + 1 >= line size then false else {
-      p: i = 0 then done else line _at (i - 1)
-      a: line _at (i + 1)
-      steps: p != done and (p kind = ")" and handed(line, i - 1, 0) or is_word(p, "when") or i > 1 and line _at (i - 2) kind = "@" or top and i = 1)
-      not steps and (a kind = "}" or (a kind = "word" or a kind = "str") and i + 2 < line size and line _at (i + 2) kind = ":")
+      has_steps(line, i, top) then false else line _at (i + 1) kind = "}" || named(line, i + 1)
     }
   }
+  -- whether { is after when, after what is handed over, after a mark, or after the name of an object
+  has_steps(line List, i Number, top Bool): i > 0 && {
+    p: line _at (i - 1)
+    when {
+      p kind = ")": handed(line, i - 1, 0)
+      i = 1: top || is_word(p, "when")
+      else: is_word(p, "when") || line _at (i - 2) kind = "@"
+    }
+  }
+  -- name: or "name":
+  named(line List, i Number): ["word", "str"] has line _at i kind && before_colon(line, i)
+  before_colon(line List, i Number): i + 1 < line size && line _at (i + 1) kind = ":"
+  before_else(line List, i Number): i + 1 < line size && is_word(line _at (i + 1), "else")
 
   -- whether what ends here belongs to the word before it, as in each(x) { }, and not as in update (stock id) {count: 1}
   handed(line List, i Number, depth Number): {
@@ -120,7 +135,7 @@ tidying {
       opens(b): depth - 1
       else: depth
     }
-    now = 0 then not (b space) else i = 0 or handed(line, i - 1, now)
+    now = 0 then not (b space) else i = 0 || handed(line, i - 1, now)
   }
 
   -- how far each line goes in: two spaces for each line that is still open
@@ -129,7 +144,7 @@ tidying {
     n: leading(line, 0)
     left: lists part(s open, 0, s open size - n)
     base: left size = 0 then 0 else left _at (left size - 1) _at 1 + 2
-    more: line size > 0 and n = 0 and goes_on(line, s last, left)
+    more: line size > 0 && n = 0 && goes_on(line, s last, left)
     pad: when {
       n > 0: s open _at (s open size - n) _at 1
       more: base + 2
@@ -143,7 +158,7 @@ tidying {
           else: o
         }
       }
-      out: s out add {bits: line, pad: pad, top: s open size = 0 and not more, joins: more or n > 0 or line size > 0 and is_word(line _at 0, "else")}
+      out: s out add {bits: line, pad: pad, top: s open size = 0 && not more, joins: more || n > 0 || before_else(line, -1)}
       last: c size = 0 then s last else c _at (c size - 1)
     }
   } out
@@ -155,20 +170,20 @@ tidying {
       b: c _at i
       when {
         opens(b): q with {open: q open add [b kind, i, s n]}
-        not closes(b) or q open size = 0: q
+        not closes(b) || q open size = 0: q
         else: {
           o: q open _at (q open size - 1)
           -- what opened together may close together
-          alone: all_closing(c, i) and (i = 0 or o _at 2 = q from)
+          alone: all_closing(c, i) && (i = 0 || o _at 2 = q from)
           {
             open: lists part(q open, 0, q open size - 1)
-            places: o _at 1 < 0 and o _at 0 = "{" and not alone then q places add i else q places
+            places: o _at 1 < 0 && o _at 0 = "{" && not alone then q places add i else q places
             from: o _at 2
           }
         }
       }
     }
-    after: here open where(o) { o _at 0 = "{" and o _at 1 >= 0 and o _at 1 + 1 < c size } each(o) { o _at 1 + 1 }
+    after: here open where(o) { o _at 0 = "{" && o _at 1 >= 0 && o _at 1 + 1 < c size } each(o) { o _at 1 + 1 }
     places: (here places + after) unique sort
     {
       open: here open each(o) { [o _at 0, 0 - 1, o _at 2] }
@@ -176,25 +191,32 @@ tidying {
       n: s n + 1
     }
   } out
-  all_closing(line List, i Number): i = 0 or closes(line _at (i - 1)) and all_closing(line, i - 1)
-  leading(line List, i Number): i < line size and closes(line _at i) then leading(line, i + 1) else i
+  all_closing(line List, i Number): i = 0 || closes(line _at (i - 1)) && all_closing(line, i - 1)
+  leading(line List, i Number): i < line size && closes(line _at i) then leading(line, i + 1) else i
   -- whether a line belongs to the one before it
-  goes_on(line List, last Any, open List): {
+  goes_on(line List, last, open List): {
     a: line _at 0
     named: answers(line, 0, 0)
-    free: open size = 0 or open _at (open size - 1) _at 0 = "{"
-    ended: last != done and free and (last kind = "," and not named or last kind = "op" and last text != "->")
+    free: open size = 0 || open _at (open size - 1) _at 0 = "{"
+    ended: last != done && free then {
+      last kind = "op" || last kind = "," && not named
+    } else false
     a kind when {
       "|": true
-      "word": ["then", "and", "or"] has a text or ended
-      "op": ended or line size > 1 and line _at 1 space and a text != "-" and a text != "->" and not (signs compares(a text) and answers(line, 0, 0))
+      "word": a text = "then" || ended
+      "op": ended || continues(line)
       "note": false
       else: ended
     }
   }
-  answers(line List, i Number, depth Number): i < line size and {
+  -- + total, and not -1 or >= 10: "many"
+  continues(line List): line size > 1 && line _at 1 space then {
+    sign: line _at 0 text
+    not (sign = "-" || signs compares(sign) && answers(line, 0, 0))
+  } else false
+  answers(line List, i Number, depth Number): i < line size && {
     b: line _at i
-    b kind = ":" and depth = 0 or answers(line, i + 1, when {
+    b kind = ":" && depth = 0 || answers(line, i + 1, when {
       opens(b): depth + 1
       closes(b): depth - 1
       else: depth
@@ -205,12 +227,12 @@ tidying {
   narrowed(lines List, times Number): {
     all: laid(blocks(lines))
     shorter: all fold(s: {out: [], again: false}, l) {
-      l bits size = 0 or l pad + spelled(l bits, l top) size <= widest then s with {out: s out add l bits} else {
+      l bits size = 0 || l pad + spelled(l bits, l top) size <= widest then s with {out: s out add l bits} else {
         r: cut_up(l bits, l top, widest - l pad)
-        {out: s out + r, again: s again or r size > 1}
+        {out: s out + r, again: s again || r size > 1}
       }
     }
-    shorter again and times < 100 then narrowed(shorter out, times + 1) else all
+    shorter again && times < 100 then narrowed(shorter out, times + 1) else all
   }
   cut_up(line List, top Bool, room Number): {
     c: code(line)
@@ -234,8 +256,8 @@ tidying {
   without_commas(line List, depths List, all List): {
     first: all _at 0
     i: first size - 1
-    chosen: opens(first _at i) and first _at i kind = "{" and (items(line, depths, i) size > 0)
-    not chosen then all else all each(l) { l size > 1 and l _at (l size - 1) kind = "," then lists part(l, 0, l size - 1) else l }
+    chosen: opens(first _at i) && first _at i kind = "{" && (items(line, depths, i) size > 0)
+    not chosen then all else all each(l) { l size > 1 && l _at (l size - 1) kind = "," then lists part(l, 0, l size - 1) else l }
   }
   -- a bracket has the depth of what is outside it
   levels(line List): line fold(s: {now: 0, out: []}, b) {
@@ -250,35 +272,40 @@ tidying {
   ways(line List, depths List, d Number, top Bool, room Number): {
     here: lists numbers(1, line size, []) where(i) { depths _at i = d }
     words: (w) { here where(i) { is_word(line _at i, w) } }
-    elses: core run(words, "else") where(i) { line _at (i - 1) kind != "}" and line _at (i - 1) kind != "|" and not (i + 1 < line size and line _at (i + 1) kind = ":") }
-    pipes: here where(i) { line _at i kind = "|" and not (line _at (i - 1) kind = "}" and i + 1 < line size and is_word(line _at (i + 1), "else")) }
-    whole: lists numbers(0, line size, []) where(i) { depths _at i = d and opens(line _at i) and closer(depths, line, i, i + 1) > i + 1 }
-    steps: whole where(i) { line _at i kind = "{" and not names_values(line, i, top) }
-    groups: whole where(i) { not (steps has i) and commas(line, depths, i) size > 0 }
+    joins: (w) { here where(i) { line _at i kind = "op" && line _at i text = w } }
+    elses: core run(words, "else") where(i) { not (["}", "|"] has line _at (i - 1) kind || before_colon(line, i)) }
+    pipes: here where(i) { line _at i kind = "|" && not (line _at (i - 1) kind = "}" && before_else(line, i)) }
+    whole: lists numbers(0, line size, []) where(i) { depths _at i = d && opens(line _at i) && closer(depths, line, i, i + 1) > i + 1 }
+    steps: whole where(i) { line _at i kind = "{" && not names_values(line, i, top) }
+    groups: whole where(i) { not (steps has i || is_word(line _at (i - (i > 0 then 1 else 0)), "Map")) && commas(line, depths, i) size > 0 }
     first_of([
       elses,
       pipes,
       steps fold(out: [], i) { ((out add (i + 1)) + items(line, depths, i)) add closer(depths, line, i, i + 1) },
       in_group(line, depths, core run(words, "then")),
-      in_group(line, depths, core run(words, "or")),
-      in_group(line, depths, core run(words, "and")),
+      in_group(line, depths, core run(joins, "||")),
+      in_group(line, depths, core run(joins, "&&")),
       groups size = 0 then [] else {
         i: widest_of(line, depths, groups)
         (([i + 1]) + (plain(line, depths, i) then [] else commas(line, depths, i))) add closer(depths, line, i, i + 1)
       },
       separate(line, here where(i) { line _at (i - 1) kind = "," }, room),
-      in_group(line, depths, here where(i) { line _at i kind = "op" and line _at i text = "+" and line _at (i - 1) kind != "op" and i + 1 < line size and line _at (i + 1) kind != "(" })
+      in_group(line, depths, here where(i) { adds(line, i) })
     ], 0)
   }
+  -- a + between two values, and not before ( )
+  adds(line List, i Number): line _at i kind = "op" && line _at i text = "+" then {
+    line _at (i - 1) kind != "op" && i + 1 < line size && line _at (i + 1) kind != "("
+  } else false
   -- what is cut inside brackets has a line of its own for each bracket
   in_group(line List, depths List, places List): places size = 0 then [] else {
     i: opener(line, depths, places _at 0 - 1, depths _at (places _at 0) - 1)
     end: i < 0 then 0 - 1 else closer(depths, line, i, i + 1)
     end < 0 then places else ([i + 1] + places where(p) { p < end }) add end
   }
-  opener(line List, depths List, i Number, d Number): i < 0 or opens(line _at i) and depths _at i = d then i else opener(line, depths, i - 1, d)
+  opener(line List, depths List, i Number, d Number): i < 0 || opens(line _at i) && depths _at i = d then i else opener(line, depths, i - 1, d)
   -- a list of plain values: as many as fit go into one line
-  plain(line List, depths List, i Number): line _at i kind = "[" and (lists part(line, i + 1, closer(depths, line, i, i + 1)) all(b) { [",", "num", "str", "op"] has b kind })
+  plain(line List, depths List, i Number): line _at i kind = "[" && (lists part(line, i + 1, closer(depths, line, i, i + 1)) all(b) { [",", "num", "str", "op"] has b kind })
   separate(line List, places List, room Number): places size = 0 then [] else {
     simple: line all(b) { [",", "num", "str", "op"] has b kind }
     fitting: places where(p) { spelled(lists part(line, 0, p), false) size <= room }
@@ -295,12 +322,12 @@ tidying {
   }
   closer(depths List, line List, i Number, j Number): when {
     j >= line size: 0 - 1
-    depths _at j = depths _at i and closes(line _at j): j
+    depths _at j = depths _at i && closes(line _at j): j
     else: closer(depths, line, i, j + 1)
   }
   -- the places after the commas of a group
   commas(line List, depths List, i Number): {
-    lists numbers(i + 1, closer(depths, line, i, i + 1), []) where(j) { depths _at j = depths _at i + 1 and line _at j kind = "," } each(j) { j + 1 }
+    lists numbers(i + 1, closer(depths, line, i, i + 1), []) where(j) { depths _at j = depths _at i + 1 && line _at j kind = "," } each(j) { j + 1 }
   }
   widest_of(line List, depths List, groups List): {
     long: (i) { spelled(lists part(line, i, closer(depths, line, i, i + 1)), false) size }
@@ -309,11 +336,11 @@ tidying {
   -- the places in when { } and @check { } where something new begins
   items(line List, depths List, i Number): {
     p: i = 0 then done else line _at (i - 1)
-    rules: i > 1 and line _at (i - 2) kind = "@"
-    p = done or not (is_word(p, "when") or rules) then [] else {
+    rules: i > 1 && line _at (i - 2) kind = "@"
+    p = done || not (is_word(p, "when") || rules) then [] else {
       places: commas(line, depths, i)
       all: ([i + 1] + places) add closer(depths, line, i, i + 1)
-      named: (k) { lists numbers(all _at k, all _at (k + 1), []) any(j) { depths _at j = depths _at i + 1 and line _at j kind = ":" } }
+      named: (k) { lists numbers(all _at k, all _at (k + 1), []) any(j) { depths _at j = depths _at i + 1 && line _at j kind = ":" } }
       lists numbers(1, places size + 1, []) where(k) { rules then core run(named, k) else core run(named, k - 1) } each(k) { all _at k }
     }
   }
@@ -335,7 +362,7 @@ tidying {
   -- the line after a mark that has its lines for itself, or the same line when there is none
   marked_to(lines List, i Number): {
     l: i < lines size then lines _at i else []
-    l size < 2 or l _at 0 kind != "@" or not (["share", "log", "check"] has l _at 1 text) then i else mark_end(lines, i, 0, i)
+    l size < 2 || l _at 0 kind != "@" || not (["share", "log", "check"] has l _at 1 text) then i else mark_end(lines, i, 0, i)
   }
   mark_end(lines List, j Number, depth Number, from Number): j >= lines size then from else {
     l: lines _at j
@@ -348,43 +375,55 @@ tidying {
     }
     when {
       now > 0: mark_end(lines, j + 1, now, from)
-      (j = from then bare_mark(l) else closes(l _at 0) and l size = 1): j + 1
+      (j = from then bare_mark(l) else closes(l _at 0) && l size = 1): j + 1
       else: from
     }
   }
-  bare_mark(l List): l size = 2 or l _at 2 kind != "word" and closer(levels(l), l, 2, 3) = l size - 1
+  bare_mark(l List): l size = 2 || l _at 2 kind != "word" && closer(levels(l), l, 2, 3) = l size - 1
 
   -- no empty lines at the ends, and never two of them
-  parted(lines List): lines fold(out: [], l) { l size = 0 and (out size = 0 or out _at (out size - 1) size = 0) then out else out add l }
+  parted(lines List): lines fold(out: [], l) { l size = 0 && (out size = 0 || out _at (out size - 1) size = 0) then out else out add l }
   -- none after what opens, before what closes, or inside one line that was cut
   airy(lines List, i Number, out List): i = lines size then out else {
     l: lines _at i
     before: out size = 0 then [] else code(out _at (out size - 1) bits)
     after: i + 1 < lines size then lines _at (i + 1) else done
-    drop: l bits size = 0 and (after = done or after joins or before size > 0 and opens(before _at (before size - 1)))
+    opened: before size > 0 && opens(before _at (before size - 1))
+    closing: after = done || after joins
+    drop: l bits size = 0 && (opened || closing)
     airy(lines, i + 1, drop then out else out add l)
+  }
+  -- notes and marks
+  stays_above(u List): u _at 0 bits size > 0 && {
+    u _at 0 bits _at 0 kind when {
+      "note": true
+      "@": marked_to(u each(l) { l bits }, 0) > 0
+      else: false
+    }
   }
   -- one empty line around whatever takes several lines at the top of a file. In a test it would part what belongs together
   spread(lines List, parts Bool): parts then lines else {
     units: lines fold(out: [], l) {
       when {
-        l top and not l joins: out add [l]
+        l top && not l joins: out add [l]
         out size = 0: [[l]]
         else: lists part(out, 0, out size - 1) add (out _at (out size - 1) add l)
       }
     }
     -- notes and marks stay with what is below them
     whole: units fold(s: {out: [], held: []}, u) {
-      a: u _at 0 bits
-      a size > 0 and (a _at 0 kind = "note" or a _at 0 kind = "@" and marked_to(u each(l) { l bits }, 0) > 0) then s with {held: s held + u} else { {out: s out add (s held + u), held: []} }
+      stays_above(u) then s with {held: s held + u} else { {out: s out add (s held + u), held: []} }
     }
     all: whole held size = 0 then whole out else whole out add whole held
     bare: (l) { l bits size = 0 }
-    long: (u) { u where(l) { l bits size > 0 and l bits _at 0 kind != "note" } size > 1 }
+    long: (u) { u where(l) { l bits size > 0 && l bits _at 0 kind != "note" } size > 1 }
     (lists numbers(0, all size, [])) fold(out: [], k) {
       u: all _at k
       before: k = 0 then done else all _at (k - 1)
-      apart: before != done and not core run(bare, before _at (before size - 1)) and not core run(bare, u _at 0) and (core run(long, u) or core run(long, before))
+      apart: before != done && {
+        parted: core run(bare, before _at (before size - 1)) || core run(bare, u _at 0)
+        not parted && (core run(long, u) || core run(long, before))
+      }
       (apart then out add {bits: [], pad: 0, top: true, joins: false} else out) + u
     }
   }
@@ -395,13 +434,15 @@ tidying {
     y: projects unmarked(b, [])
     p: by_name(x marks)
     q: by_name(y marks)
-    p size = q size and (lists numbers(0, p size, [])) all(i) { p _at i text = q _at i text and same(p _at i kids _at 0, q _at i kids _at 0) } and alike(x node, y node)
+    p size = q size && (lists numbers(0, p size, [])) all(i) { p _at i text = q _at i text && same(p _at i kids _at 0, q _at i kids _at 0) } && alike(x node, y node)
   }
   by_name(marks List): ["share", "log", "check"] fold(out: [], w) { out + projects mark(marks, w) }
-  alike(a Node, b Node): {
-    a kind = b kind and (a text = b text or a text starts "_when" and b text starts "_when") and (a kind = "operation" or a n = b n and a d = b d)
-      and a kids size = b kids size and (lists numbers(0, a kids size, [])) all(i) { same(a kids _at i, b kids _at i) }
-  }
+  alike(a Node, b Node): a kind = b kind && same_text(a, b) && same_number(a, b) then {
+    a kids size = b kids size && (lists numbers(0, a kids size, [])) all(i) { same(a kids _at i, b kids _at i) }
+  } else false
+  -- _when is the name that ore gives to what has none
+  same_text(a Node, b Node): a text = b text || a text starts "_when" && b text starts "_when"
+  same_number(a Node, b Node): a kind = "operation" || a n = b n && a d = b d
   notes(src String): bits(Lexer(file: "", src: src), 0, true, [], []) fold(out: [], l) { out + (l where(b) { b kind = "note" } each(b) { b text }) }
 
   -- every file of an app. Nothing is written unless all of them can be read
@@ -415,10 +456,10 @@ tidying {
       new: old each(f) {
         parts: f file name ends ".test.ore"
         text: f src trim = "" then f src else tidy(f src, parts)
-        f with {text: text, safe: text = f src or kept(f, text, parts, c words words)}
+        f with {text: text, safe: text = f src || kept(f, text, parts, c words words)}
       }
       lost: new where(f) { not f safe }
-      changed: new where(f) { f safe and f text != f src }
+      changed: new where(f) { f safe && f text != f src }
       changed each(f) { core file_write(f file path, f text) }
       {wrong: lost each(f) { projects mistake(f file path, 1, "ore could not lay this file out without changing it, so it is left as it is") }, changed: changed each(f) { f file path }}
     }
@@ -430,6 +471,6 @@ tidying {
     seen: (all) { parts then all else all where(n) { n kind != "gap" } }
     a: core run(seen, f read value)
     b: core run(seen, again value)
-    again wrong size = 0 and a size = b size and (lists numbers(0, a size, [])) all(i) { same(a _at i, b _at i) } and notes(f src) sort = notes(text) sort
+    again wrong size = 0 && a size = b size && (lists numbers(0, a size, [])) all(i) { same(a _at i, b _at i) } && notes(f src) sort = notes(text) sort
   }
 }

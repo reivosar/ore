@@ -25,19 +25,19 @@ The Python programs above are written to be fast, and most of them are long beca
 
 | Program | Lines: ore | Short Python | Fast Python | Words and symbols: ore | Short Python | Fast Python |
 |---|---|---|---|---|---|---|
-| nbody | 45 | 55 | 89 | 674 | 721 | 907 |
-| fannkuchredux | 16 | 21 | 85 | 229 | 190 | 710 |
-| spectralnorm | 17 | 13 | 42 | 194 | 199 | 282 |
-| mandelbrot | 8 | 15 | 59 | 201 | 183 | 426 |
-| pidigits | 14 | 19 | 43 | 167 | 141 | 235 |
+| nbody | 45 | 55 | 89 | 679 | 721 | 907 |
+| fannkuchredux | 16 | 21 | 85 | 233 | 190 | 710 |
+| spectralnorm | 17 | 13 | 42 | 197 | 199 | 282 |
+| mandelbrot | 8 | 15 | 59 | 211 | 183 | 426 |
+| pidigits | 18 | 19 | 43 | 178 | 141 | 235 |
 | regexredux | 14 | 15 | 37 | 327 | 321 | 385 |
-| fasta | 27 | 33 | 162 | 386 | 392 | 1288 |
-| knucleotide | 13 | 13 | 156 | 158 | 190 | 1502 |
+| fasta | 27 | 33 | 162 | 389 | 392 | 1288 |
+| knucleotide | 13 | 13 | 156 | 159 | 190 | 1502 |
 | revcomp | 11 | 8 | 88 | 107 | 112 | 522 |
-| binarytrees | 15 | 13 | 34 | 201 | 201 | 304 |
-| all ten | 180 | 205 | 795 | 2644 | 2650 | 6561 |
+| binarytrees | 15 | 13 | 34 | 203 | 201 | 304 |
+| all ten | 184 | 205 | 795 | 2683 | 2650 | 6561 |
 
-- ore needs fewer lines than short Python, 180 against 205, and as many words and symbols, 2644 against 2650.
+- ore needs fewer lines than short Python, 184 against 205, and about as many words and symbols, 2683 against 2650.
 - ore takes fewer words where the work is a chain of steps, as in `knucleotide` and `fasta`. Python takes fewer where one number is changed again and again, as in `pidigits` and `fannkuchredux`: ore has no loop that writes over a value, so an operation hands the new one on.
 - The fast Python programs have four times as many lines as the ones in ore, and more than twice as many words and symbols.
 - For everyday work the difference is larger. In [seven small tasks](../languages/README.md), such as listing files, opening an API, or a batch, ore takes 47 lines and 239 words and symbols. Python takes 74 and 605.

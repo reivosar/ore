@@ -170,12 +170,12 @@ shop private("apple", "4242")
 shop quiet 1
 shop broken 0
 --- ore .
-(time)  shop place "apple"  ->  "sent apple"  (ms)
+(time)  shop place "apple": "sent apple"  (ms)
 "sent apple"
-(time)  shop private item: "apple"  ->  ...  (ms)
+(time)  shop private item: "apple": ...  (ms)
 "apple4242"
 1
-(time)  shop broken 0  ->  failed: nothing can be divided by 0  (ms)
+(time)  shop broken 0 failed: nothing can be divided by 0  (ms)
 nothing can be divided by 0
 (exit 1)
 
@@ -277,7 +277,7 @@ work {
 "next"
 --- ore .
 "next"
-(time)  @async  ->  failed: nothing can be divided by 0
+(time)  @async failed: nothing can be divided by 0
 
 === a batch runs again and again
 --- file tables.sql

@@ -1,14 +1,8 @@
--- Optional[String] is written ?String inside ore. A ? alone is a kind that is not known.
-maybe {
-  is(k String): k _size > 1 and k _byte 0 = 63
-  inner(k String): is(k) then k _cut(1, k _size) else k
-}
-
 -- What is written in @check { }, and in fail when { } inside it. A mistake is {fields, message}, and all of them are told together.
 checks {
   -- items: the mistakes of each name. crosses: [names, the wrong case, what to say]. bad: names that are known to be wrong already
   all(items List, crosses List, bad List): {
-    first: items fold(out: [], x) { x size > 0 and not (bad has (x _at 0 fields _at 0)) then out + x else out }
+    first: items fold(out: [], x) { x size > 0 && not (bad has (x _at 0 fields _at 0)) then out + x else out }
     wrong: first fold(out: bad, x) { out + x fields }
     crosses fold(out: first, c) {
       when {
@@ -19,49 +13,49 @@ checks {
     }
   }
   -- the first rule that x breaks. What was left out breaks none
-  one(name String, x Any, rules List, message Any): {
-    v: core has_operation(x, "_value") then x _value else x
+  one(name String, thing, rules List, message): {
+    v: core has_operation(thing, "_value") then thing _value else thing
     text: v = done then "" else rules fold(out: "", r) { out = "" then broken(name, v, r) else out }
     text = "" then [] else [{fields: [name], message: message = done then text else core run(message)}]
   }
-  broken(name String, x Any, rule List): {
-    counted: core type_of(x) = "String" or core type_of(x) = "List"
-    n: counted then x size else x
+  broken(name String, thing, rule List): {
+    counted: core type_of(thing) = "String" || core type_of(thing) = "List"
+    n: counted then thing size else thing
     a: rule _count > 1 then rule _at 1 else done
     b: rule _count > 2 then rule _at 2 else done
     suffix: counted then "_size" else ""
-    tell: (w, low, high, limit) { wording(w, {name: name, min: low, max: high, value: doors shown(x), unit: unit(x, limit)}) }
+    tell: (w, low, high, limit) { wording(w, {name: name, min: low, max: high, value: doors shown(thing), unit: unit(thing, limit)}) }
     rule _at 0 when {
-      "empty": nothing(x) then core run(tell, "empty", done, done, 1) else ""
+      "empty": nothing(thing) then core run(tell, "empty", done, done, 1) else ""
       "min": n < a then core run(tell, "min" + suffix, a, done, a) else ""
       "max": n > a then core run(tell, "max" + suffix, done, a, a) else ""
-      "to": n < a or n > b then core run(tell, "between" + suffix, a, b, b) else ""
-      "like": x has (("^(?:" + a + ")$") pattern) then "" else core run(tell, "like", done, done, 1)
-      "email": x has ("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" pattern) then "" else core run(tell, "email", done, done, 1)
+      "to": n < a || n > b then core run(tell, "between" + suffix, a, b, b) else ""
+      "like": thing has (("^(?:" + a + ")$") pattern) then "" else core run(tell, "like", done, done, 1)
+      "email": thing has ("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" pattern) then "" else core run(tell, "email", done, done, 1)
       else: core failure("unexpected", rule _at 0 + " is not a rule")
     }
   }
-  unit(x Any, n Any): when {
-    core type_of(x) = "String": n = 1 then "character" else "characters"
-    core type_of(x) = "List": n = 1 then "item" else "items"
+  unit(thing, limit): when {
+    core type_of(thing) = "String": limit = 1 then "character" else "characters"
+    core type_of(thing) = "List": limit = 1 then "item" else "items"
     else: ""
   }
   -- nothing there, only spaces, or an empty list
-  nothing(x Any): core type_of(x) when {
+  nothing(thing): core type_of(thing) when {
     "Done": true
-    "String": x trim = ""
-    "List", "Map": x size = 0
+    "String": thing trim = ""
+    "List", "Map": thing size = 0
     "Column": core failure("unexpected", "this cannot be asked in SQL")
-    else: core has_operation(x, "_value") and x _value size = 0
+    else: core has_operation(thing, "_value") && thing _value size = 0
   }
   -- an Optional that is asked for: what is not there is a failure, so | else says what to use
-  present(x Any, name String): core type_of(x) when {
+  present(thing, name String): core type_of(thing) when {
     "Done": core failure("notfound", name + " is not there")
     "Column": {
       core set_cell("not in sql", true)
-      x
+      thing
     }
-    else: x
+    else: thing
   }
 
   stop(all List): all size = 0 then done else {
@@ -71,21 +65,25 @@ checks {
     core failure("input", text)
   }
   -- a new thing, once it keeps its own rules
-  made(x Any): {
-    core has_operation(x, "_check") then stop(core send(x, "_check", [[]])) else done
-    x
+  made(thing): {
+    core has_operation(thing, "_check") then stop(core send(thing, "_check", [[]])) else done
+    thing
   }
   -- {value, errors} of something that may be refused. Its mistakes are known under the name it has here
-  tried(name String, do Block): { {value: core run(do), errors: []} } | else(e) {
+  tried(name String, do Block): {
+    -- what an earlier mistake left behind is not told again
+    core set_cell("errors", done)
+    {value: core run(do), errors: []}
+  } | else(e) {
     core cell("kind") != "input" then core failure(core cell("kind"), e) else {value: done, errors: within(name, told(e), e)}
   }
-  told(e String): core cell("errors text") = e and core cell("errors") != done then core cell("errors") else []
+  told(e String): core cell("errors text") = e && core cell("errors") != done then core cell("errors") else []
   within(name String, all List, e String): all size = 0 then [{fields: [name], message: e}] else all each(x) { {fields: x fields each(f) { name + "." + f }, message: x message} }
 
   -- how a mistake is told: the way the app says it in messages { }, or the way ore does
   wording(w String, given Map): {
     own: core shared("messages")
-    to: own != done and core has_operation(own, w) then own else messages
+    to: own != done && core has_operation(own, w) then own else messages
     core send(to, w, ["name", "min", "max", "value", "type", "unit"] each(k) { core map_has(given, k) then core map_get(given, k) else "" })
   }
 }
@@ -103,9 +101,13 @@ checking {
   lost(items List): items fold(out: [], x) {
     m: projects mark(x marks, "check")
     n: x node
-    fits: n kind = "typedef" and not projects is_interface(n) or n kind = "object" and (n text = "rules" or n text = "settings")
-    inner: n kind = "typedef" or n kind = "object" then n kids each(k) { projects unmarked(k, []) } where(k) { projects mark(k marks, "check") size > 0 and k node kind != "operation" } each(k) { projects mark(k marks, "check") _at 0 } else []
-    all: (m size > 0 and not fits then [m _at 0] else []) + inner
+    fits: n kind when {
+      "typedef": not projects is_interface(n)
+      "object": n text = "rules" || n text = "settings"
+      else: false
+    }
+    inner: n kind = "typedef" || n kind = "object" then n kids each(k) { projects unmarked(k, []) } where(k) { projects mark(k marks, "check") size > 0 && k node kind != "operation" } each(k) { projects mark(k marks, "check") _at 0 } else []
+    all: (m size > 0 && not fits then [m _at 0] else []) + inner
     out + all each(k) { projects mistake(x file path, k line, "@check is written above a type, an operation with a body, rules { }, or settings { }") }
   }
 
@@ -116,7 +118,7 @@ checking {
     attrs: n kids where(k) { k kind = "attribute" }
     kinds: attrs each(a) { projects kind_of(l, a, a kids size > 1 then a kids _at 1 else done) }
     checks: written(x marks)
-    other: n kids where(k) { k kind != "attribute" and k kind != "gap" }
+    other: n kids where(k) { k kind != "attribute" && k kind != "gap" }
     names: attrs each(a) { a text }
     tried: gathered(l, "rules", names, kinds each(k) { k kind }, [], checks)
     {
@@ -131,11 +133,11 @@ checking {
     lines: (kind) { own fold(out: [], c) { c kind = kind then out + c kids else out } }
     mine: core run(lines, "check")
     general: here(l) checks
-    theirs: general fold(out: [], c) { c kind = "check" then out + (c kids where(r) { free has r text and not (mine any(m) { m text = r text }) }) else out }
+    theirs: general fold(out: [], c) { c kind = "check" then out + (c kids where(r) { free has r text && not (mine any(m) { m text = r text }) }) else out }
     rules: mine + theirs
-    ruled: (c) { c kids _at 0 kind = "word" and (rules any(r) { r text = c kids _at 0 text }) }
+    ruled: (c) { c kids _at 0 kind = "word" && (rules any(r) { r text = c kids _at 0 text }) }
     cases: core run(lines, "wrongs") + general fold(out: [], c) {
-      c kind = "wrongs" then out + (c kids where(w) { core run(ruled, w) then free has w kids _at 0 text else speaks(w kids _at 0, names) size > 0 and (speaks(w kids _at 0, core map_keys(here(l) kinds)) all(x) { free has x }) }) else out
+      c kind = "wrongs" then out + (c kids where(w) { core run(ruled, w) then free has w kids _at 0 text else speaks(w kids _at 0, names) size > 0 && (speaks(w kids _at 0, core map_keys(here(l) kinds)) all(x) { free has x }) }) else out
     }
     says: cases where(c) { core run(ruled, c) }
     crosses: cases where(c) { not core run(ruled, c) }
@@ -145,7 +147,7 @@ checking {
     unruled: crosses where(c) {
       w: c kids _at 0
       i: w kind = "word" then place(names, w text, 0) else 0 - 1
-      i >= 0 and kinds _at i != "Bool" and kinds _at i != "?"
+      i >= 0 && not (["Bool", "unknown"] has kinds _at i)
     }
     {
       items: rules where(r) { names has r text } each(r) {
@@ -167,10 +169,10 @@ checking {
   }
   -- the names that are written in a tree
   speaks(n Node, names List): names where(x) { written_in(n, x) }
-  written_in(n Node, x String): n kind = "word" and n text = x or n kids any(k) { written_in(k, x) }
+  written_in(n Node, x String): n kind = "word" && n text = x || n kids any(k) { written_in(k, x) }
 
   all_of(g Map, bad Node, line Number): projects node("inner", "checks.all", [projects node("list", "", g items, line), projects node("list", "", g crosses, line), bad], line)
-  bad_names(line Number): projects node("param", "_bad", [projects node("typed", "Any", [], line)], line)
+  bad_names(line Number): projects node("param", "_bad", [projects node("typed", "unknown", [], line)], line)
   hidden(word String, params List, g Map, line Number): projects node("operation", word, [
     projects node("params", "", params add bad_names(line), line), all_of(g, projects node("word", "_bad", [], line), line)
   ], line)
@@ -178,7 +180,7 @@ checking {
   of_type(l Lowerer, n Node, attrs List, kinds List, own List): {
     names: attrs each(a) { a node text }
     g: gathered(l, n text, names, kinds, attrs where(a) { a node kids size < 2 } each(a) { a node text }, own)
-    g items size = 0 and g crosses size = 0 then g else g with {ops: [hidden("_check", [], g, n line)]}
+    g items size = 0 && g crosses size = 0 then g else g with {ops: [hidden("_check", [], g, n line)]}
   }
   -- an operation looks at its values before its first line
   guarded(l Lowerer, o Map): {
@@ -188,7 +190,7 @@ checking {
       params: n kids _at 0 kids
       kinds: params each(q) { projects kind_of(l, q, q kids size > 0 then q kids _at 0 else done) kind }
       g: gathered(l, n text, params each(q) { q text }, kinds, params where(q) { q kids size = 0 } each(q) { q text }, own)
-      g items size = 0 and g crosses size = 0 then { {op: o, hidden: [], wrong: g wrong} } else {
+      g items size = 0 && g crosses size = 0 then { {op: o, hidden: [], wrong: g wrong} } else {
         first: projects node("inner", "checks.stop", [all_of(g, projects node("list", "", [], n line), n line)], n line)
         {
           op: o with {node: n with {kids: [n kids _at 0, projects node("steps", "", [first, n kids _at 1], n line)] + lists part(n kids, 2, n kids size)}}
@@ -201,7 +203,7 @@ checking {
   -- settings { port Number: 8000 }: each name becomes an operation that answers with what was given, or with what follows the :
   settings_of(l Lowerer, n Node, own List): {
     kids: n kids where(k) { k kind != "gap" }
-    fits: (k) { k kind = "attribute" or k kind = "operation" and k kids _at 0 kids size = 0 }
+    fits: (k) { k kind = "attribute" || k kind = "operation" && k kids _at 0 kids size = 0 }
     good: kids where(k) { core run(fits, k) }
     kinds: good each(a) { setting_kind(l, a) }
     names: good each(a) { a text }
@@ -215,14 +217,14 @@ checking {
     ops: (lists numbers(0, names size, [])) each(i) {
       a: good _at i
       id: projects node("str", l folder + "/" + a text, [], a line)
-      needed: projects node("word", maybe is(kinds _at i kind) then "false" else "true", [], a line)
+      needed: projects node("word", kinds _at i kind starts "Optional[" then "false" else "true", [], a line)
       given: projects node("inner", "environs.one_of", [id, needed], a line)
       body: a kind = "attribute" then given else projects node("then", "", [projects node("inner", "environs.has_one", [id], a line), given, a kids _at 1], a line)
       projects node("operation", a text, [projects node("params", "", [], a line), body, types _at i], a line)
     }
     {
       members: ops each(o) { {node: o, marks: []} }
-      ops: g items size = 0 and g crosses size = 0 then [] else [hidden("_check", params, outer, n line)]
+      ops: g items size = 0 && g crosses size = 0 then [] else [hidden("_check", params, outer, n line)]
       wrong: kinds fold(out: g wrong, k) { out + k wrong } + (kids where(k) { not core run(fits, k) } each(k) { l problem(k, "settings { } holds names with their types, and with what to use when nothing is given, as in port Number: 8000") })
     }
   }
@@ -243,18 +245,24 @@ checking {
       else: ""
     }
     named: projects kind_of(l, a, typed_by(a))
-    typed_by(a) = done and named wrong size > 0 and said != "" then { {kind: said, wrong: []} } else named
+    typed_by(a) = done && named wrong size > 0 && said != "" then { {kind: said, wrong: []} } else named
   }
   type_node(k String, line Number): when {
-    maybe is(k): projects node("maybe", (maybe inner(k) split "/") last, [], line)
-    k starts "[": projects node("listof", (k _cut(1, k _size - 1) split "/") last, [], line)
-    else: projects node("typed", k = "?" then "Any" else (k split "/") last, [], line)
+    k starts "Optional[": holding("optional", k, line)
+    k starts "List[": holding("listof", k, line)
+    k starts "Map[": holding("mapof", k, line)
+    else: projects node("typed", (k split "/") last, [], line)
+  }
+
+  holding(kind String, k String, line Number): {
+    x: type_node(doors inner(k), line)
+    projects node(kind, x text, [x], line)
   }
 
   -- messages { } belongs to the whole app
-  misplaced(things List): things where(x) { x node kind = "object" and x node text = "messages" } fold(out: [], x) {
+  misplaced(things List): things where(x) { x node kind = "object" && x node text = "messages" } fold(out: [], x) {
     x file folder != "" then out add projects mistake(x file path, x node line, "messages { } is written once, in the folder of the app") else {
-      out + (x node kids where(k) { k kind != "gap" and not (known messages has k text) } each(k) { projects mistake(x file path, k line, "ore has no message named " + k text + ". It has: " + (known messages join ", ")) })
+      out + (x node kids where(k) { k kind != "gap" && not (known messages has k text) } each(k) { projects mistake(x file path, k line, "ore has no message named " + k text + ". It has: " + (known messages join ", ")) })
     }
   }
 }

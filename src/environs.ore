@@ -4,7 +4,7 @@ environs {
   text(name String): {
     kept: core shared("settings file")
     core setting(name) | else(e) {
-      kept != done and core map_has(kept, name) then core map_get(kept, name) else core failure(core cell("kind"), e)
+      kept != done && core map_has(kept, name) then core map_get(kept, name) else core failure(core cell("kind"), e)
     }
   }
   -- api_key is written API_KEY outside
@@ -16,7 +16,7 @@ environs {
     lines: prompt exists(folder + name) then core file_read(folder + name) split "\n" else []
     r: (lists numbers(0, lines size, [])) fold(s: {found: {}, wrong: []}, i) {
       l: (lines _at i) trim
-      l = "" or l starts "#" then s else one(s, l starts "export " then l _cut(7, l _size) trim else l, (folder = "./" then "" else folder) + name, i + 1)
+      l = "" || l starts "#" then s else one(s, l starts "export " then l _cut(7, l _size) trim else l, (folder = "./" then "" else folder) + name, i + 1)
     }
     core share("settings file", r found)
     r wrong
@@ -39,10 +39,10 @@ environs {
   value(v String): {
     double: v starts "\""
     when {
-      double or v starts "'": {
+      double || v starts "'": {
         end: closing(v, 1, double then 34 else 39)
         rest: end < 0 then "" else v _cut(end + 1, v _size) trim
-        end < 0 or rest != "" and not (rest starts "#") then done else {
+        end < 0 || rest != "" && not (rest starts "#") then done else {
           inside: v _cut(1, end)
           double then plain(inside, 0, "") else inside
         }
@@ -57,11 +57,11 @@ environs {
   closing(v String, i Number, quote Number): when {
     i >= v _size: 0 - 1
     v _byte i = quote: i
-    else: closing(v, quote = 34 and v _byte i = 92 then i + 2 else i + 1, quote)
+    else: closing(v, quote = 34 && v _byte i = 92 then i + 2 else i + 1, quote)
   }
   plain(v String, from Number, out String): {
     i: core text_find(v, "\\", from)
-    i < 0 or i + 1 >= v _size then out + v _cut(from, v _size) else {
+    i < 0 || i + 1 >= v _size then out + v _cut(from, v _size) else {
       c: v _cut(i + 1, i + 2)
       real: c when { "n": "\n", "t": "\t", "\"", "\\", "$": c, else: "\\" + c }
       plain(v, i + 2, out + v _cut(from, i) + real)
@@ -84,27 +84,27 @@ environs {
       raw: { text(name) } | else(e) { "" }
       given: raw trim != ""
       own: s node kids _at 1 kind = "then"
-      r: given then checks tried(name, () { doors from_terminal(s kind = "String" or s kind = "Secret" then raw else raw trim, s kind, name) }) else { {value: done, errors: []} }
-      {sig: s, name: name, given: given, own: own, value: r value, errors: r errors, missing: not given and not own and not maybe is(s kind)}
+      r: given then checks tried(name, () { doors from_terminal(s kind = "String" || s kind = "Secret" then raw else raw trim, s kind, name) }) else { {value: done, errors: []} }
+      {sig: s, name: name, given: given, own: own, value: r value, errors: r errors, missing: not given && not own && not (s kind starts "Optional[")}
     }
     {
       def: d
       got: got
-      found: got where(g) { g given and g errors size = 0 } each(g) { [d folder + "/" + g sig word, g value] }
+      found: got where(g) { g given && g errors size = 0 } each(g) { [d folder + "/" + g sig word, g value] }
     }
   }
   ruled(r Map, testing Bool): {
     to: core global(r def id)
     got: r got each(g) {
-      g given or not g own then g else {
+      g given || not g own then g else {
         t: checks tried(g name, () { core send(to, g sig word, []) })
         g with {value: t value, errors: t errors}
       }
     }
-    wrong: got where(g) { g given or not testing } fold(out: [], g) {
+    wrong: got where(g) { g given || not testing } fold(out: [], g) {
       g missing then out add checks wording("missing", {name: g name}) else out + (g errors each(e) { e message })
     }
-    bad: got where(g) { g missing or g errors size > 0 } each(g) { g name }
+    bad: got where(g) { g missing || g errors size > 0 } each(g) { g name }
     rules: core has_operation(to, "_check") then core send(to, "_check", got each(g) { g value } add bad) each(e) { e message } else []
     wrong + rules
   }
@@ -112,7 +112,7 @@ environs {
   -- port and host of the API: what the settings { } of the app says, and the plain name when it says nothing
   of_app(name String): {
     own: core shared("settings of the app")
-    own != done and core has_operation(own, name) then core send(own, name, []) text else text(outside_name(name))
+    own != done && core has_operation(own, name) then core send(own, name, []) text else text(outside_name(name))
   }
 
   -- inside settings { }: what was given for this name

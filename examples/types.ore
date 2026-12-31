@@ -21,6 +21,12 @@ bigger cost
 bigger shown
 order amount
 
+-- what a List or a Map holds stands in [ ]
+prices Map[String, Number]: {apple: 120, pear: 80}
+prices apple
+weeks List[List[Number]]: [[3, 5], [8]]
+weeks each total
+
 -- the types that are there from the start
 bill: Money(amount: 1000, currency: "JPY")
 bill shares 3

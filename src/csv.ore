@@ -2,7 +2,8 @@
 
 csv {
   read(all String): {
-    s: all _size >= 3 and all _byte 0 = 239 and all _byte 1 = 187 and all _byte 2 = 191 then all _cut(3, all _size) else all
+    -- some programs write these three bytes first, to say that it is UTF-8
+    s: all starts (core text_of([239, 187, 191])) then all _cut(3, all _size) else all
     core text_sound(s) then done else core failure("input", "this is not written in UTF-8. Save the file as CSV UTF-8")
     rows: core text_find(s, "\"", 0) < 0 then plain(s) else quoted(s)
     rows size = 0 then [] else {
@@ -22,18 +23,22 @@ csv {
     next: c _at 1
     now: c _at 2
     all: cells add c _at 0
-    next < s _size and s _byte next = 44 then rows(s, next + 1, now, began, all, out) else {
-      after: cells size = 0 and next = i then out else out add [began, all]
+    next < s _size && s _byte next = 44 then rows(s, next + 1, now, began, all, out) else {
+      after: cells size = 0 && next = i then out else out add [began, all]
       next >= s _size then after else rows(s, next + (s _byte next = 13 then 2 else 1), now + 1, now + 1, [], after)
     }
   }
   -- [what is in it, the byte after it, the line that byte is on]
-  cell(s String, i Number, line Number): i < s _size and s _byte i = 34 then inside(s, i + 1, line, line, []) else {
+  cell(s String, i Number, line Number): i < s _size && s _byte i = 34 then inside(s, i + 1, line, line, []) else {
     end: until(s, i)
     [s _cut(i, end), end, line]
   }
-  until(s String, i Number): i >= s _size or s _byte i = 44 or ends(s, i) then i else until(s, i + 1)
-  ends(s String, i Number): s _byte i = 10 or s _byte i = 13 and i + 1 < s _size and s _byte (i + 1) = 10
+  until(s String, i Number): i >= s _size || s _byte i = 44 || ends(s, i) then i else until(s, i + 1)
+  ends(s String, i Number): s _byte i when {
+    10: true
+    13: i + 1 < s _size && s _byte (i + 1) = 10
+    else: false
+  }
   -- "" inside of quotes is one "
   inside(s String, from Number, line Number, began Number, parts List): {
     at: core text_find(s, "\"", from)
@@ -42,8 +47,8 @@ csv {
       now: line + breaks(piece, 0, 0)
       after: at + 1
       when {
-        after < s _size and s _byte after = 34: inside(s, after + 1, now, began, parts add piece + "\"")
-        after < s _size and s _byte after != 44 and not ends(s, after): core failure("input", "line " + now text + ": after a closing quote, a comma or the end of the line is expected")
+        after < s _size && s _byte after = 34: inside(s, after + 1, now, began, parts add piece + "\"")
+        after < s _size && s _byte after != 44 && not ends(s, after): core failure("input", "line " + now text + ": after a closing quote, a comma or the end of the line is expected")
         else: [core text_join(parts add piece), after, now]
       }
     }
@@ -73,17 +78,17 @@ csv {
   title(t String): {
     bytes: texts bytes(t)
     name: bytes all(c) { c < 128 } then core text_of(letters(bytes, 0, [])) else ""
-    name = "" or numbers digit(name _byte 0) then t else name
+    name = "" || numbers digit(name _byte 0) then t else name
   }
-  letters(b List, i Number, out List): i = b size then { out size > 0 and out last = 95 then lists part(out, 0, out size - 1) else out } else {
+  letters(b List, i Number, out List): i = b size then { out size > 0 && out last = 95 then lists part(out, 0, out size - 1) else out } else {
     c: b _at i
     before: i = 0 then 0 else b _at (i - 1)
-    big: c >= 65 and c <= 90
-    apart: out size > 0 and out last != 95
-    small: before >= 97 and before <= 122 or numbers digit(before)
+    big: c >= 65 && c <= 90
+    apart: out size > 0 && out last != 95
+    small: ascii small(before) || numbers digit(before)
     when {
-      big: letters(b, i + 1, (small and apart then out add 95 else out) add c + 32)
-      c >= 97 and c <= 122 or numbers digit(c): letters(b, i + 1, out add c)
+      big: letters(b, i + 1, (small && apart then out add 95 else out) add c + 32)
+      ascii small(c) || numbers digit(c): letters(b, i + 1, out add c)
       else: letters(b, i + 1, apart then out add 95 else out)
     }
   }
@@ -94,16 +99,16 @@ csv {
     all size = 0 then "" else line(names) + (all each(r) { line(values(r, names)) } | join)
   }
   -- [name, value] for each
-  fields(r Any): {
+  fields(r): {
     kind: core type_of(r)
     when {
       kind = "Map": core map_keys(r) each(k) { [k, core map_get(r, k)] }
-      core text_find(kind, "/", 0) < 0 or core is_object(r): core failure("input", "only a list of records or Maps can be written as CSV, not of " + shower plain_name(kind))
+      core text_find(kind, "/", 0) < 0 || core is_object(r): core failure("input", "only a list of records or Maps can be written as CSV, not of " + shower plain_name(kind))
       else: {
         names: core attributes(kind)
         values: core fields(r)
         own: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") } each(i) { [names _at i _at 0, values _at i] }
-        known_id: records kept(r) and not (names any(a) { a _at 0 = "id" }) and core map_has(records notes(r), "id")
+        known_id: records kept(r) && not (names any(a) { a _at 0 = "id" }) && core map_has(records notes(r), "id")
         known_id then [["id", records saved(r, "id")]] + own else own
       }
     }
@@ -113,14 +118,14 @@ csv {
     all: cells each(c) { kept_cell(c) } | join ","
     (all = "" then "\"\"" else all) + "\n"
   }
-  kept_cell(x Any): {
-    t: core type_of(x) when {
-      "String": x
+  kept_cell(thing): {
+    t: core type_of(thing) when {
+      "String": thing
       "Done": ""
-      "List", "Map": json write(x)
-      else: core text_find(core type_of(x), "/", 0) >= 0 then json write(x) else x text
+      "List", "Map": json write(thing)
+      else: core text_find(core type_of(thing), "/", 0) >= 0 then json write(thing) else thing text
     }
-    apart: t has "," or t has "\"" or t has "\n" or t has "\r" or t != t trim
+    apart: t != t trim || ([",", "\"", "\n", "\r"] any(c) { t has c })
     apart then "\"" + t replace("\"", "\"\"") + "\"" else t
   }
 }

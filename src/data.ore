@@ -66,9 +66,9 @@ base {
 -- An operation that only reads sees the database as it was at its first look, until its end.
 views {
   most: 64
-  live: core cell("view") != done and core map_has(all, core cell("view"))
+  live: core cell("view") != done && core map_has(all, core cell("view"))
   all: core shared("views") = done then { {} } else core shared("views")
-  run(do Block): wholes inside or live then core run(do) else {
+  run(do Block): wholes inside || live then core run(do) else {
     core lock("views")
     n: (core shared("view") = done then 0 else core shared("view")) + 1
     core share("view", n)
@@ -81,7 +81,7 @@ views {
     r _at 0 = "" then r _at 1 else core failure(r _at 0, r _at 1)
   }
   -- what is read after waiting for a time is read anew
-  renew: wholes inside or not live then done else let_go(core cell("view"), true)
+  renew: wholes inside || not live then done else let_go(core cell("view"), true)
   let_go(id String, stays Bool): {
     h: core map_get(all, id)
     h = done then done else core sql(h, "commit", [])
@@ -90,13 +90,13 @@ views {
     core share("views", stays then core map_put(rest, id, done) else rest)
     h = done then done else core share("spare", spare add h)
     core unlock("views")
-    h != done and core shared("behind") = true and opened = 0 then catch_up(h) else done
+    h != done && core shared("behind") = true && opened = 0 then catch_up(h) else done
   }
   opened: maps values(all) where(h) { h != done } size
   -- what was changed while someone was reading goes into data.db when the last one has read to the end
   catch_up(h Number): {
     r: core sql(h, "pragma wal_checkpoint", []) _at 1
-    r _at 0 = 0 and r _at 1 = r _at 2 then core share("behind", false) else done
+    r _at 0 = 0 && r _at 1 = r _at 2 then core share("behind", false) else done
   } | else(e) { done }
   spare: core shared("spare") = done then [] else core shared("spare")
 
@@ -126,7 +126,7 @@ views {
   -- done when all of them are taken. The first look comes right after begin, so that the view starts here
   taken(id String): when {
     core map_get(all, id) != done: core map_get(all, id)
-    spare size = 0 and opened >= most: done
+    spare size = 0 && opened >= most: done
     else: {
       h: spare size > 0 then spare last else connection(core shared("database file"))
       spare size > 0 then core share("spare", lists part(spare, 0, spare size - 1)) else done
@@ -145,32 +145,38 @@ views {
 
 -- a value as the database keeps it
 kept {
-  value(x Any): {
-    kind: core type_of(x)
+  value(thing): {
+    kind: core type_of(thing)
     kind when {
-      "String", "Number", "Bool", "Done": x
-      "Date": dates universal(x)
-      "Duration": x _ms
-      "Secret": x _hidden
-      "List", "Map": json write(x)
-      "ID", "URL", "Money", "File": x text
+      "String", "Number", "Bool", "Done": thing
+      "Date": dates universal(thing)
+      "Duration": thing _ms
+      "Secret": thing _hidden
+      "List", "Map": json write(thing)
+      "ID", "URL", "Money", "File": thing text
       else: when {
-        core has_operation(x, "_value"): value(x _value)
-        core text_find(kind, "/", 0) >= 0 and not core is_object(x): value(id_of(x))
+        core has_operation(thing, "_value"): value(thing _value)
+        core text_find(kind, "/", 0) >= 0 && not core is_object(thing): value(id_of(thing))
         else: core failure("unexpected", "the database cannot keep " + doors a_kind(kind))
       }
     }
   }
-  id_of(x Any): core attributes(core type_of(x)) any(a) { a _at 0 = "id" } then x id else records saved(x, "id")
+  id_of(thing): core attributes(core type_of(thing)) any(a) { a _at 0 = "id" } then thing id else records saved(thing, "id")
   -- back from the database
-  read(x Any, kind String, what String): when {
-    x = done: kind = "?" or maybe is(kind) then x else core failure("notfound", "there is nothing in " + what)
-    maybe is(kind): read(x, maybe inner(kind), what)
-    kind = "Bool": x = 1 or x = true
-    (kind starts "[" or kind = "Map") and core type_of(x) = "String": doors turned(json read(x), kind, what, false)
-    else: doors turned(x, kind, what, false)
+  read(thing, kind String, what String): when {
+    thing = done: kind = "unknown" || kind starts "Optional[" then thing else core failure("notfound", "there is nothing in " + what)
+    kind starts "Optional[": read(thing, doors inner(kind), what)
+    kind = "Bool": thing = 1 || thing = true
+    (kind starts "List[" || kind starts "Map") && core type_of(thing) = "String": doors turned(json read(thing), kind, what, false)
+    else: doors turned(thing, kind, what, false)
   }
-  scalar(kind String): kind = "?" or maybe is(kind) and scalar(maybe inner(kind)) or not maybe is(kind) and core text_find(kind, "/", 0) < 0
+  -- a list of records has a table of its own. Anything else that holds more is one column, written as JSON
+  scalar(kind String): when {
+    kind starts "Optional[": scalar(doors inner(kind))
+    kind starts "List[": doors inner(kind) has "[" || scalar(doors inner(kind))
+    kind starts "Map[": true
+    else: core text_find(kind, "/", 0) < 0
+  }
 }
 
 Database {
@@ -190,20 +196,20 @@ Table {
 
   size: base ask("select count(*) from " + base quoted(_name) + tables filter(self), _args) _at 1 _at 0
   where(test Block): tables narrowed(self, test)
-  sort(by Block optional): tables sorted(self, by)
-  first(n Number optional): n = done then {
+  sort(by Optional[Block]): tables sorted(self, by)
+  first(n Optional[Number]): n = done then {
     rows: tables rows(self, " limit 1")
     rows size = 0 then core failure("notfound", "there are no " + _name) else rows _at 0
   } else tables rows(self, " limit " + (n < 0 then 0 else n floor) text)
-  find(id Any): tables one(self, id)
-  has(id Any): {
-    tables one(self, id)
+  find(key): tables one(self, key)
+  has(key): {
+    tables one(self, key)
     true
   } | else(e) { core cell("kind") = "notfound" then false else core failure(core cell("kind"), e) }
-  add(one Any): wholes run(() { tables add(self, one, {}) })
-  update(id Any, changes Map): wholes run(() { tables update(self, id, changes) })
-  delete(id Any optional): wholes run(() { tables delete(self, id) })
-  total(by Block optional): _value total by
+  add(one): wholes run(() { tables add(self, one, {}) })
+  update(key, changes Map): wholes run(() { tables update(self, key, changes) })
+  delete(key Optional[ID]): wholes run(() { tables delete(self, key) })
+  total(by Optional[Block]): _value total by
   sql: tables shown(self)
   _value: tables rows(self, "")
   _otherwise(word String, values List): core send(_value, word, values)
@@ -213,16 +219,15 @@ Table {
 -- A column, as it stands for its value while a condition is turned into SQL.
 Column {
   _sql String
-  _maybe Bool  -- nothing may be kept there
+  _optional Bool  -- nothing may be kept there
 
-  =(other Any): Condition(_sql: _sql + (_maybe then " is ?" else " = ?"), _args: [kept value(other)])
-  !=(other Any): Condition(_sql: _sql + (_maybe then " is not ?" else " <> ?"), _args: [kept value(other)])
-  <(other Any): Condition(_sql: _sql + " < ?", _args: [kept value(other)])
-  >(other Any): Condition(_sql: _sql + " > ?", _args: [kept value(other)])
-  <=(other Any): Condition(_sql: _sql + " <= ?", _args: [kept value(other)])
-  >=(other Any): Condition(_sql: _sql + " >= ?", _args: [kept value(other)])
-  _reverse(word String, other Any): {
-    turned: {_and: "and", _or: "or"}
+  =(other): Condition(_sql: _sql + (_optional then " is ?" else " = ?"), _args: [kept value(other)])
+  !=(other): Condition(_sql: _sql + (_optional then " is not ?" else " <> ?"), _args: [kept value(other)])
+  <(other): Condition(_sql: _sql + " < ?", _args: [kept value(other)])
+  >(other): Condition(_sql: _sql + " > ?", _args: [kept value(other)])
+  <=(other): Condition(_sql: _sql + " <= ?", _args: [kept value(other)])
+  >=(other): Condition(_sql: _sql + " >= ?", _args: [kept value(other)])
+  _reverse(word String, other): {
     word when {
       "<": self > other
       ">": self < other
@@ -231,7 +236,7 @@ Column {
       "=": self = other
       "!=": self != other
       else: {
-        core map_has(turned, "_" + word) then _true _reverse(word, other)
+        ["&&", "||"] has word then _true _reverse(word, other)
         else core failure("unexpected", "this cannot be asked in SQL")
       }
     }
@@ -239,8 +244,8 @@ Column {
   has(part String): Condition(_sql: "instr(" + _sql + ", ?) > 0", _args: [part])
   starts(part String): Condition(_sql: "substr(" + _sql + ", 1, length(?)) = ?", _args: [part, part])
   ends(part String): part = "" then core failure("unexpected", "this cannot be asked in SQL") else Condition(_sql: "substr(" + _sql + ", -length(?)) = ?", _args: [part, part])
-  and(other Any): _true and other
-  or(other Any): _true or other
+  &&(other): _true && other
+  ||(other): _true || other
   not: not _true
   _true: Condition(_sql: _sql + " = 1", _args: [])
 }
@@ -249,20 +254,22 @@ Condition {
   _sql String
   _args List
 
-  and(other Any): conditions joined(self, "and", other)
-  or(other Any): conditions joined(self, "or", other)
-  _reverse(word String, other Any): word = "and" or word = "or" then conditions joined(conditions plain(other), word, self) else core failure("unexpected", "this cannot be asked in SQL")
+  &&(other): conditions joined(self, "and", other)
+  ||(other): conditions joined(self, "or", other)
+  _reverse(word String, other): ["&&", "||"] has word then {
+    conditions joined(conditions plain(other), word when { "&&": "and", else: "or" }, self)
+  } else core failure("unexpected", "this cannot be asked in SQL")
   not: Condition(_sql: "not (" + _sql + ")", _args: _args)
 }
 
 conditions {
-  plain(x Any): core type_of(x) when {
-    "Condition": x
-    "Column": x _true
-    "Bool": Condition(_sql: x then "1" else "0", _args: [])
+  plain(thing): core type_of(thing) when {
+    "Condition": thing
+    "Column": thing _true
+    "Bool": Condition(_sql: thing then "1" else "0", _args: [])
     else: core failure("unexpected", "this cannot be asked in SQL")
   }
-  joined(a Condition, word String, b Any): {
+  joined(a Condition, word String, b): {
     c: plain(b)
     Condition(_sql: "(" + a _sql + " " + word + " " + c _sql + ")", _args: a _args + c _args)
   }
@@ -274,18 +281,18 @@ tables {
   shown(t Table): "select * from " + t _name + filter(t) + (t _sort size = 0 then "" else " order by " + (t _sort join ", "))
 
   -- what a record holds from other tables is read in the same look
-  together(kind String, do Block): kind = "" or (core attributes(kind) all(a) { a _at 0 = "_saved" or kept scalar(maybe inner(a _at 1)) }) then core run(do) else views run(do)
+  together(kind String, do Block): kind = "" || (core attributes(kind) all(a) { a _at 0 = "_saved" || kept scalar(a _at 1) }) then core run(do) else views run(do)
   rows(t Table, more String): together(t _kind, () { rows_now(t, more) })
-  one(t Table, id Any): together(t _kind, () { one_now(t, id) })
+  one(t Table, key): together(t _kind, () { one_now(t, key) })
   rows_now(t Table, more String): {
     r: base ask("select * from " + base quoted(t _name) + filter(t) + order(t) + more, t _args)
     lists part(r, 1, r size) each(x) { record(t _name, t _kind, r _at 0, x) }
   }
-  one_now(t Table, id Any): {
-    r: base ask("select * from " + base quoted(t _name) + filter(with_id(t, id)), t _args add kept value(id))
-    r size = 1 then core failure("notfound", shower text_of(id) + " is not found in " + t _name) else record(t _name, t _kind, r _at 0, r _at 1)
+  one_now(t Table, key): {
+    r: base ask("select * from " + base quoted(t _name) + filter(with_id(t, key)), t _args add kept value(key))
+    r size = 1 then core failure("notfound", shower text_of(key) + " is not found in " + t _name) else record(t _name, t _kind, r _at 0, r _at 1)
   }
-  with_id(t Table, id Any): Table(_name: t _name, _kind: t _kind, _where: t _where add "\"id\" = ?", _args: t _args add kept value(id), _sort: t _sort)
+  with_id(t Table, key): Table(_name: t _name, _kind: t _kind, _where: t _where add "\"id\" = ?", _args: t _args add kept value(key), _sort: t _sort)
 
   -- a row becomes a record of its type
   record(table String, kind String, names List, row List): {
@@ -297,13 +304,13 @@ tables {
     }
   }
   attribute(table String, kind String, m Map, name String, want0 String): {
-    want: kept scalar(want0) then want0 else maybe inner(want0)
+    want: want0 starts "Optional[" && not kept scalar(want0) then doors inner(want0) else want0
     when {
       name = "_saved": saved(m)
-      want != want0 and core map_has(m, name + "_id") and core map_get(m, name + "_id") = done: done
+      want != want0 && core map_has(m, name + "_id") && core map_get(m, name + "_id") = done: done
       kept scalar(want): core map_has(m, name) then kept read(core map_get(m, name), want, name) else missing(table, name)
-      want starts "[": {
-        item: want _cut(1, want _size - 1)
+      want starts "List[": {
+        item: doors inner(want)
         child: conventions plural(conventions small(shower plain_name(item)))
         key: conventions small(shower plain_name(kind)) + "_id"
         rows(Table(_name: child, _kind: item, _where: [base quoted(key) + " = ?"], _args: [core map_get(m, "id")], _sort: []), "")
@@ -314,26 +321,27 @@ tables {
   }
   missing(table String, name String): core failure("unexpected", "the table " + table + " has no column " + name)
   saved(m Map): ["id", "created", "updated"] fold(out: {}, n) {
-    core map_has(m, n) and core map_get(m, n) != done then core map_put(out, n, note(n, core map_get(m, n))) else out
+    core map_has(m, n) && core map_get(m, n) != done then core map_put(out, n, note(n, core map_get(m, n))) else out
   }
-  note(name String, x Any): when {
-    core type_of(x) != "String": x
-    name = "id": ids read(x) | else(e) { x }
-    else: dates read(x) | else(e) { x }
+  note(name String, thing): when {
+    core type_of(thing) != "String": thing
+    name = "id": ids read(thing) | else(e) { thing }
+    else: dates read(thing) | else(e) { thing }
   }
 
   -- the thing a condition is asked about: its attributes are columns
   stand_in(t Table): {
     names: base names(t _name)
-    t _kind = "" then names fold(m: {}, n) { core map_put(m, n, Column(_sql: base quoted(n), _maybe: false)) } else columns_of(t _kind, "", names)
+    t _kind = "" then names fold(m: {}, n) { core map_put(m, n, Column(_sql: base quoted(n), _optional: false)) } else columns_of(t _kind, "", names)
   }
   columns_of(kind String, of String, names List): core make(kind, core attributes(kind) each(a) {
     name: a _at 0
-    want: maybe inner(a _at 1)
+    optional: a _at 1 starts "Optional["
+    want: optional then doors inner(a _at 1) else a _at 1
     when {
-      name = "_saved": ["id", "created", "updated"] fold(m: {}, n) { core map_put(m, n, Column(_sql: column(of, n), _maybe: false)) }
-      kept scalar(want): Column(_sql: column(of, name), _maybe: maybe is(a _at 1))
-      want starts "[" or of != "": done
+      name = "_saved": ["id", "created", "updated"] fold(m: {}, n) { core map_put(m, n, Column(_sql: column(of, n), _optional: false)) }
+      kept scalar(want): Column(_sql: column(of, name), _optional: optional)
+      want starts "List[" || of != "": done
       else: columns_of(want, "(select %s from " + base quoted(conventions plural(conventions small(shower plain_name(want)))) + " where id = " + base quoted(name + "_id") + ")", [])
     }
   })
@@ -357,15 +365,15 @@ tables {
     }
   }
 
-  add(t Table, one Any, extra Map): {
+  add(t Table, one, extra Map): {
     core type_of(one) = "List" then one each(x) { add(t, x, extra) } else {
       columns: base columns(t _name)
       columns size = 0 then base names(t _name) else {
         names: columns each(c) { c _at 0 }
         given: values_of(t, one, names)
-        noted: ["created", "updated"] fold(m: given, n) { names has n and not core map_has(m, n) then core map_put(m, n, dates universal(clock now)) else m }
-        counted: columns any(c) { c _at 0 = "id" and c _at 1 lower = "integer" }
-        full: core map_keys(extra) fold(m: names has "id" and not counted and not core map_has(noted, "id") then core map_put(noted, "id", ids new text) else noted, k) { core map_put(m, k, core map_get(extra, k)) }
+        noted: ["created", "updated"] fold(m: given, n) { names has n && not core map_has(m, n) then core map_put(m, n, dates universal(clock now)) else m }
+        counted: columns any(c) { c _at 0 = "id" && c _at 1 lower = "integer" }
+        full: core map_keys(extra) fold(m: names has "id" && not counted && not core map_has(noted, "id") then core map_put(noted, "id", ids new text) else noted, k) { core map_put(m, k, core map_get(extra, k)) }
         keys: core map_keys(full)
         keys each(k) { names has k then k else missing(t _name, k) }
         keys size = 0 then base change("insert into " + base quoted(t _name) + " default values", []) else {
@@ -377,7 +385,7 @@ tables {
       }
     }
   }
-  values_of(t Table, one Any, names List): {
+  values_of(t Table, one, names List): {
     core type_of(one) = "Map" then {
       t _kind != "" then values_of(t, doors turned(one, t _kind, "what is added", false), names) else core map_keys(one) fold(m: {}, k) { core map_put(m, k, kept value(core map_get(one, k))) }
     } else {
@@ -390,9 +398,9 @@ tables {
           want: attrs _at i _at 1
           value: fields _at i
           when {
-            name starts "_" or value = done: m
+            name starts "_" || value = done: m
             kept scalar(want): core map_put(m, name, kept value(value))
-            want starts "[": m
+            want starts "List[": m
             else: core map_put(m, name + "_id", kept value(value))
           }
         }
@@ -400,14 +408,14 @@ tables {
     }
   }
   -- the items of an order go into their own table
-  children(t Table, one Any, r List): {
-    t _kind = "" or core type_of(one) = "Map" then done else {
+  children(t Table, one, r List): {
+    t _kind = "" || core type_of(one) = "Map" then done else {
       attrs: core attributes(t _kind)
       fields: core fields(one)
       (lists numbers(0, attrs size, [])) each(i) {
         want: attrs _at i _at 1
-        want starts "[" and not kept scalar(want) then {
-          item: want _cut(1, want _size - 1)
+        want starts "List[" && not kept scalar(want) then {
+          item: doors inner(want)
           at: lists run(r _at 0, 0, 0 - 1, (found, n) { found })
           id: core map_get(row_map(r), "id")
           child: Table(_name: conventions plural(conventions small(shower plain_name(item))), _kind: item, _where: [], _args: [], _sort: [])
@@ -418,29 +426,30 @@ tables {
   }
   row_map(r List): (lists numbers(0, r _at 0 size, [])) fold(m: {}, i) { core map_put(m, r _at 0 _at i, r _at 1 _at i) }
 
-  update(t Table, id Any, changes Map): {
-    kept_rules(one(t, id), changes)
+  update(t Table, key, changes Map): {
+    kept_rules(one(t, key), changes)
     names: base names(t _name)
     kinds: t _kind = "" then { {} } else core attributes(t _kind) fold(m: {}, a) { core map_put(m, a _at 0, a _at 1) }
     given: core map_keys(changes) fold(m: {}, k) {
       v: core map_get(changes, k)
-      want: core map_has(kinds, k) then { kept scalar(core map_get(kinds, k)) then core map_get(kinds, k) else maybe inner(core map_get(kinds, k)) } else "?"
+      kind: core map_has(kinds, k) then core map_get(kinds, k) else "unknown"
+      want: kind starts "Optional[" && not kept scalar(kind) then doors inner(kind) else kind
       when {
         k = "id": core failure("unexpected", "an id cannot be changed")
         kept scalar(want): names has k then core map_put(m, k, kept value(doors check(v, want, k))) else missing(t _name, k)
-        want starts "[": core failure("unexpected", k + " is kept in its own table, and is changed there")
+        want starts "List[": core failure("unexpected", k + " is kept in its own table, and is changed there")
         else: core map_put(m, k + "_id", kept value(doors check(v, want, k)))
       }
     }
-    noted: names has "updated" and not core map_has(given, "updated") then core map_put(given, "updated", dates universal(clock now)) else given
+    noted: names has "updated" && not core map_has(given, "updated") then core map_put(given, "updated", dates universal(clock now)) else given
     keys: core map_keys(noted)
     keys size = 0 then done else {
-      base change("update " + base quoted(t _name) + " set " + (keys each(k) { base quoted(k) + " = ?" } | join ", ") + " where id = ?", keys each(k) { core map_get(noted, k) } | add kept value(id))
+      base change("update " + base quoted(t _name) + " set " + (keys each(k) { base quoted(k) + " = ?" } | join ", ") + " where id = ?", keys each(k) { core map_get(noted, k) } | add kept value(key))
     }
-    one(t, id)
+    one(t, key)
   }
   -- what is changed has to keep the rules of its type too
-  kept_rules(old Any, changes Map): not core has_operation(old, "_check") then done else {
+  kept_rules(old, changes Map): not core has_operation(old, "_check") then done else {
     attrs: core attributes(core type_of(old))
     now: core fields(old)
     checks made(core make(core type_of(old), (lists numbers(0, attrs size, [])) each(i) {
@@ -448,10 +457,10 @@ tables {
       core map_has(changes, n) then doors check(core map_get(changes, n), attrs _at i _at 1, n) else now _at i
     }))
   }
-  delete(t Table, id Any): {
-    id != done then {
-      one(t, id)
-      n: with_id(t, id)
+  delete(t Table, key): {
+    key != done then {
+      one(t, key)
+      n: with_id(t, key)
       base change("delete from " + base quoted(t _name) + filter(n), n _args)
     } else base change("delete from " + base quoted(t _name) + filter(t), t _args)
     done
@@ -460,22 +469,22 @@ tables {
 
 -- A .sql file that is asked like a table. Its pieces are made by ore from what is written in the comments.
 queries {
-  ask(db Any, path String, given Map, kind String): {
+  ask(db, path String, given Map, kind String): {
     parts: core send(core global("query/" + path), "parts", [given])
     sql: parts_text(parts) join
     args: parts_args(parts)
     r: base ask(sql, args each(a) { kept value(a) })
     lists part(r, 1, r size) each(x) { tables record(path, kind, r _at 0, x) }
   }
-  change(db Any, path String, given Map, kind String): wholes run(() { ask(db, path, given, kind) })
-  parts_text(p Any): p fold(out: [], x) {
+  change(db, path String, given Map, kind String): wholes run(() { ask(db, path, given, kind) })
+  parts_text(p): p fold(out: [], x) {
     when {
       core type_of(x) = "String": out add x
       core type_of(x) = "List": out + parts_text(x)
       else: out add x sql
     }
   }
-  parts_args(p Any): p fold(out: [], x) {
+  parts_args(p): p fold(out: [], x) {
     when {
       core type_of(x) = "String": out
       core type_of(x) = "List": out + parts_args(x)
@@ -485,9 +494,9 @@ queries {
 
   value(given Map, name String): core map_has(given, name) then core map_get(given, name) else core failure("input", checks wording("missing", {name: name}))
   -- an Optional value that is not there counts as not given
-  given(given Map, name String): core map_has(given, name) and core map_get(given, name) != done
-  put(x Any, many Bool): {
-    v: core has_operation(x, "_value") then x _value else x
+  given(given Map, name String): core map_has(given, name) && core map_get(given, name) != done
+  put(thing, many Bool): {
+    v: core has_operation(thing, "_value") then thing _value else thing
     core type_of(v) = "List" then {
       v size = 0 then core failure("input", "an empty list cannot be asked for in SQL") else {
         marks: v each(y) { "?" } | join ", "
@@ -495,9 +504,9 @@ queries {
       }
     } else { {sql: many then "(?)" else "?", args: [v]} }
   }
-  joined(list Any, by Any): when {
-    by != "and" and by != "or" and by != "": core failure("input", "conditions can be joined only by \"and\" or \"or\"")
+  joined(list, by): when {
+    not (["and", "or", ""] has by): core failure("input", "conditions can be joined only by \"and\" or \"or\"")
     list size = 0: core failure("input", "an empty list cannot be asked for in SQL")
-    else: (lists numbers(0, list size, [])) fold(out: [], i) { i = 0 or by = "" then out add (list _at i) else (out add " " + by + " ") add (list _at i) }
+    else: (lists numbers(0, list size, [])) fold(out: [], i) { i = 0 || by = "" then out add (list _at i) else (out add " " + by + " ") add (list _at i) }
   }
 }

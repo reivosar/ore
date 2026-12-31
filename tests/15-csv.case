@@ -14,7 +14,7 @@ Sale {
 }
 rows: files find "sales.csv" | read | csv
 rows first
-sales [Sale]: rows
+sales List[Sale]: rows
 sales
 sales total unit_price
 shop {
@@ -42,11 +42,11 @@ Small {
   name String
   price Number
 }
-bad [Small]: "name,price\na,0\nb,z\n\nc," csv
+bad List[Small]: "name,price\na,0\nb,z\n\nc," csv
 bad | else(e) { e split "\n" }
-less [Small]: "name\na" csv
+less List[Small]: "name\na" csv
 less | else(e) { e }
-many [Small]: "name,price\n" + ("a,x\n" repeat 100) | csv
+many List[Small]: "name,price\n" + ("a,x\n" repeat 100) | csv
 many | else(e) { e split "\n" | last 2 }
 "a,b\n1" csv | else(e) { e }
 "a,b\n1,2\n1,2,3" csv | else(e) { e }
@@ -74,7 +74,7 @@ many | else(e) { e split "\n" | last 2 }
 Item {
   name String
   price Number
-  tags [String]
+  tags List[String]
   wait_for Duration
   cost Money
   site Optional[URL]
@@ -84,7 +84,7 @@ items: [
   Item(name: "two\nlines", price: 2, tags: [], wait_for: 90 minutes, cost: Money(amount: 5.5, currency: "USD"))
 ]
 items to_csv | lines
-back [Item]: items to_csv csv
+back List[Item]: items to_csv csv
 back = items
 [{a: 1}, {b: {c: 2}}] to_csv | lines
 [{a: ""}, {a: "x"}] to_csv
@@ -114,10 +114,10 @@ Order {
   price Number
 }
 db tables
-all [Order]: "name,price\napple,1200\npear,0.5" csv
+all List[Order]: "name,price\napple,1200\npear,0.5" csv
 db transaction { all each(o) { db orders add o } }
 files write("out.csv", db orders sort(o) { o price } | to_csv) name
-back [Order]: files find "out.csv" | read | csv
+back List[Order]: files find "out.csv" | read | csv
 back each(o) { o name + " " + o price text }
 (back first) id = (db orders sort(o) { o price } | first) id
 --- ore .

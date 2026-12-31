@@ -24,14 +24,14 @@ known {
 
   kinds: {
     String: {
-      characters: "[String]", pieces: "[String]", slices: "[String]", words: "[String]", captures: "[[String]]", count_of: "Number", place_of: "Number", pattern: "Pattern"
-      swap: "String", reverse: "String", repeat: "String", pad_left: "String", pad_right: "String", skip: "String", cut: "String", code: "Number", bytes: "[Number]"
-      sha256: "String", base64: "String", from_base64: "String", json: "?", csv: "[?]", to_json: "String", matches: "[String]"
-      size: "Number", empty: "Bool", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", with: "URL", fetch: "?~", post: "?~!^", text: "String"
+      characters: "List[String]", pieces: "List[String]", slices: "List[String]", words: "List[String]", captures: "List[List[String]]", count_of: "Number", place_of: "Number", pattern: "Pattern"
+      swap: "String", reverse: "String", repeat: "String", pad_left: "String", pad_right: "String", skip: "String", cut: "String", code: "Number", bytes: "List[Number]"
+      sha256: "String", base64: "String", from_base64: "String", json: "unknown", csv: "List[unknown]", to_json: "String", matches: "List[String]"
+      size: "Number", empty: "Bool", split: "List[String]", lines: "List[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", with: "URL", fetch: "unknown~", post: "unknown~!^", text: "String"
     }
     Pattern: {text: "String"}
     Number: {
-      round: "Number", floor: "Number", ceiling: "Number", absolute: "Number", remainder: "Number", quotient: "Number", to: "[Number]", text: "String", to_json: "String", decimals: "String", character: "String",
+      round: "Number", floor: "Number", ceiling: "Number", absolute: "Number", remainder: "Number", quotient: "Number", to: "List[Number]", text: "String", to_json: "String", decimals: "String", character: "String",
       root: "Number", near: "Number", sine: "Number", cosine: "Number", tangent: "Number", arctangent: "Number", exponential: "Number", logarithm: "Number"
     }
     math: {pi: "Number", e: "Number"}
@@ -42,23 +42,23 @@ known {
     Duration: {days: "Number", hours: "Number", minutes: "Number", seconds: "Number", text: "String"}
     Period: {start: "Date", end: "Date", has: "Bool", overlaps: "Bool", length: "Duration", text: "String"}
     List: {
-      skip: "L", cut: "L", pieces: "[L]", slices: "[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Map", numbered: "[Map]", pair_with: "[[?]]", flat: "[?]", average: "T"
-      bytes: "String", to_json: "String", to_csv: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
+      skip: "L", cut: "L", pieces: "List[L]", slices: "List[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Map[String, Number]", numbered: "List[Map]", pair_with: "List[List[unknown]]", flat: "List[unknown]", average: "T"
+      bytes: "String", to_json: "String", to_csv: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "List[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "List[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
     }
-    Map: {where: "Map", to_json: "String", size: "Number", empty: "Bool", keys: "[String]", values: "[?]", pairs: "[[?]]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
+    Map: {where: "M", to_json: "String", size: "Number", empty: "Bool", keys: "List[String]", values: "List[T]", pairs: "List[List[unknown]]", has: "Bool", find: "T", put: "Map", with: "Map", without: "M", each: "List[B]", text: "String"}
     ID: {created: "Date", text: "String"}
-    URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", with: "URL", fetch: "?~", post: "?~!^", text: "String"}
-    Money: {amount: "Number", currency: "String", shares: "[Money]", text: "String"}
+    URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", with: "URL", fetch: "unknown~", post: "unknown~!^", text: "String"}
+    Money: {amount: "Number", currency: "String", shares: "List[Money]", text: "String"}
     Secret: {matches: "Bool", text: "String"}
     File: {name: "String", path: "String", size: "Number", changed: "Date", folder: "Bool", age: "Duration", read: "String", delete: "Done!", text: "String"}
     Record: {to_json: "String", with: "T", id: "ID", created: "Date", updated: "Date", text: "String"}
-    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", where: "L", find: "T", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "[T]", has: "Bool", join: "String", to_csv: "String", sql: "String"}
+    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", where: "L", find: "T", any: "Bool", all: "Bool", each: "List[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "List[Map]", unique: "List[T]", has: "Bool", join: "String", to_csv: "String", sql: "String"}
     ids: {new: "ID"}
-    files: {in: "[File]", find: "File", write: "File!", append: "File!", size: "Number", at: "File", first: "File", last: "File", where: "[File]", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "[File]", reverse: "[File]", total: "?", largest: "File", smallest: "File", group: "[Map]", join: "String"}
+    files: {in: "List[File]", find: "File", write: "File!", append: "File!", size: "Number", at: "File", first: "File", last: "File", where: "List[File]", any: "Bool", all: "Bool", each: "List[B]", fold: "B", sort: "List[File]", reverse: "List[File]", total: "unknown", largest: "File", smallest: "File", group: "List[Map]", join: "String"}
     clock: {now: "Date", today: "Date", wait: "Done~"}
-    chance: {roll: "Number", pick: "?", shuffle: "[?]"}
+    chance: {roll: "Number", pick: "unknown", shuffle: "List[unknown]"}
     settings: {find: "String", secret: "Secret"}
-    screen: {show: "Done!", add: "Done!", ask: "String", read: "String", lines: "[String]"}
+    screen: {show: "Done!", add: "Done!", ask: "String", read: "String", lines: "List[String]"}
     log: {note: "Done!"}
     api: {open: "Done!"}
     db: {run: "Done!$"}
@@ -72,28 +72,31 @@ known {
 
   shapes: core map_keys(words) fold(out: {}, w) {
     s: core map_get(words, w)
-    core map_put(out, w, Shape(takes: s _at 0, least: s _at 1 then s _at 0 - 1 else s _at 0, optional: s _at 1, block: s _at 2, public: true, others: []))
+    core map_put(out, w, Shape(takes: s _at 0, least: s _at 1 then s _at 0 - 1 else s _at 0, block: s _at 2, public: true, others: []))
   }
 
   -- the answer of a sign between two kinds, or "" when they do not go together
   sign(a String, w String, b String): when {
-    w = "=" or w = "!=": "Bool"
-    a = "?" or b = "?": w has "<" or w has ">" then "Bool" else "?"
-    w = "<" or w = ">" or w = "<=" or w = ">=": a = b and ["Number", "String", "Date", "Duration", "Money", "ID"] has a then "Bool" else ""
-    a = "Number" and b = "Number": "Number"
-    a = "String" and b = "String" and w = "+": "String"
-    a = "Date" and b = "Duration" and (w = "+" or w = "-"): "Date"
-    a = "Duration" and b = "Date" and w = "+": "Date"
-    a = "Date" and b = "Date" and w = "-": "Duration"
-    a = "Duration" and b = "Duration": w when { "/": "Number", "*": "", else: "Duration" }
-    a = "Duration" and b = "Number" and (w = "*" or w = "/"): "Duration"
-    a = "Money" and b = "Money" and (w = "+" or w = "-"): "Money"
-    a = "Money" and b = "Number" and w = "*": "Money"
-    a starts "[" and w = "+" and (b starts "[" or b starts "{"): when {
-      a = b or b = "[never]": a
-      a = "[never]" and b starts "[": b
-      else: "[?]"
+    w = "=" || w = "!=": "Bool"
+    a = "unknown" || b = "unknown": w has "<" || w has ">" then "Bool" else "unknown"
+    ["<", ">", "<=", ">="] has w: a = b && ["Number", "String", "Date", "Duration", "Money", "ID"] has a then "Bool" else ""
+    a = "Number" && b = "Number": "Number"
+    a starts "List[": w = "+" then joined(a, b) else ""
+    else: "$a $w $b" when {
+      "String + String": "String"
+      "Date + Duration", "Date - Duration", "Duration + Date": "Date"
+      "Date - Date", "Duration + Duration", "Duration - Duration": "Duration"
+      "Duration * Number", "Duration / Number": "Duration"
+      "Duration / Duration": "Number"
+      "Money + Money", "Money - Money", "Money * Number": "Money"
+      else: ""
     }
+  }
+  -- two lists after each other
+  joined(a String, b String): when {
+    a = b || b = "List[never]": a
+    b starts "Table[": "List[unknown]"
+    b starts "List[": a = "List[never]" then b else "List[unknown]"
     else: ""
   }
 }
