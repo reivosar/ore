@@ -182,6 +182,12 @@ A key goes along with a request, and is never shown:
 "https://example.com/user" with {x_api_key: settings api_key} | fetch
 ```
 
+What a spreadsheet saved comes in the same way, with its type written:
+
+```
+sales [Sale]: files find "sales.csv" | read | csv
+```
+
 What is not the work itself, but an instruction about how to treat it, is written with `@`. `@check` is one of these. `@log` writes down each message and its answer. `@every(1 day)` runs a line every day. `@async` does not wait for it. There are only two more, and they belong to the next idea.
 
 How the code looks is a convention too. `ore tidy` lays out every file in the same way, and there is nothing to set.

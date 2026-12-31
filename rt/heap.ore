@@ -6,7 +6,7 @@
 --   3 a text                        {_, bytes ..., 0}
 --   5 a list                        {_, how many, buffer}
 --   7 the buffer of lists           {_, used, things ...}
---   9 a map                         {_, entries, names, buffer}
+--   9 a map                         {_, entries, names, buffer}, and instead of a length the line of the CSV it was read from
 --  11 the buffer of maps            {_, used, entries, index}
 --  13 the index of a map            {_, places ...}
 --  15 the entries of a map          {_, (name, value, the entry before with the same name, hash) ...}

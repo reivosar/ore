@@ -47,6 +47,7 @@ String {
   base64: coders base64(self)
   from_base64: coders from_base64(self)
   json: texts from_json(self)
+  csv: texts from_csv(self)
   to_json: texts to_json(self)
   number: numbers read(self)
   date: dates read(self)
@@ -116,6 +117,7 @@ texts {
     a when { < 128: a, < 224: (a - 192) * 64 + core run(more, 1), < 240: (a - 224) * 4096 + core run(more, 1) * 64 + core run(more, 2), else: (a - 240) * 262144 + core run(more, 1) * 4096 + core run(more, 2) * 64 + core run(more, 3) }
   }
   from_json(s String): json read(s)
+  from_csv(s String): csv read(s)
   to_json(s String): json write(s)
   hex(s String): {
     signs: "0123456789abcdef"

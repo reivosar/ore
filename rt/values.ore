@@ -285,7 +285,7 @@ maps {
     before: last(b, k, h)
     size: core load(core load(a, 0), 16)
     append(b, k, core load(a, 16), before, h)
-    m: heap take(32, 9)
+    m: heap take(32, core load(core load(a, 0), 0))
     core store(m, 8, n + 1)
     core store(m, 16, before < 0 then size + 1 else size)
     core store(m, 24, b)

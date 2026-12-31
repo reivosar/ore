@@ -241,8 +241,8 @@ Order(item: "apple") shown
 | | |
 |---|---|
 | `Number` | `round` `floor` `ceiling` `absolute` `quotient` `remainder` `root` `near` `decimals` `to` `sine` `cosine` `tangent` `arctangent` `exponential` `logarithm` `character` `text` `to_json` |
-| `String` | `size` `empty` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `to_json` `base64` `from_base64` `sha256` `pattern` |
-| `List` | `size` `empty` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` |
+| `String` | `size` `empty` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `csv` `to_json` `base64` `from_base64` `sha256` `pattern` |
+| `List` | `size` `empty` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` `to_csv` |
 | `Map` | `size` `empty` `keys` `values` `pairs` `has` `find` `put` `with` `without` `each` `where` `to_json` |
 
 - `pieces 3` cuts into threes, one after the other. `slices 3` takes three from every place.
@@ -610,6 +610,7 @@ ore aims for the safety of Rust and takes the work out of it.
 | Login | know who sent a message |
 | Mail | send one, or put a stand-in in its place |
 | Settings and secrets | given from outside, never written in the code. See [Settings](#settings) |
+| CSV | read what a spreadsheet saved, and write what it can open. See [CSV](#csv) |
 | Logs | mark what to watch with `@log` |
 
 A batch is an ordinary line with a time in front of it:
@@ -720,6 +721,36 @@ orders post {name: "apple"}
 - What is sent goes as JSON. With another `content_type`, a text goes as it is.
 - When the service sends the request on to another place, the headers stay behind, except `accept` and `content_type`. A key reaches only the place it was written for.
 - An answer in JSON comes back as values, and any other as a text. An answer that is not a success is a failure.
+
+### CSV
+
+A text in CSV becomes rows with `csv`. The first line holds the names:
+
+```
+Sale {
+  name String
+  unit_price Number
+  sold_on Optional[Date]
+}
+
+sales [Sale]: files find "sales.csv" | read | csv
+sales total unit_price
+```
+
+`to_csv` writes a list, or a table of the database:
+
+```
+files write("orders.csv", db orders to_csv)
+```
+
+- Every cell is a text. Where a type is written, it becomes that type and is held against `@check`. Without a type it stays a text.
+- What is wrong is told with its line in the file: `line 3: unit_price should be a Number, not "z"`.
+- Names are written as ore writes them: `Unit Price` and `unitPrice` are both `unit_price`. A name that is not in ASCII stays as it is, and is asked for with `find`.
+- A column that the type does not know is left out. A column that is missing is told, unless it is `Optional`.
+- An empty cell is a text with nothing in it for a `String`, and not there for everything else.
+- Cells may hold commas, quotes, and line ends, as spreadsheets write them. Every row has as many cells as the first line. An empty line is passed over.
+- The file has to be in UTF-8. Any other is stopped, so that it does not come out as nonsense.
+- A list or a Map inside a cell is written as JSON.
 
 ### Nothing else is needed
 

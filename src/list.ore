@@ -56,6 +56,7 @@ List {
   }
   text: shower text_of(self)
   to_json: json write(self)
+  to_csv: csv write(self)
 }
 
 lists {

@@ -1,0 +1,138 @@
+=== a CSV is read into rows, and its texts become the type that is written
+--- file sales.csv
+Name,Unit Price,paid,soldOn,Shop
+"apple, red",1200,TRUE,2026-12-31,"the ""big"" one"
+
+"two
+lines",0.5,false,,
+--- file index.ore
+Sale {
+  name String
+  unit_price Number
+  paid Bool
+  sold_on Optional[Date]
+}
+rows: files find "sales.csv" | read | csv
+rows first
+sales [Sale]: rows
+sales
+sales total unit_price
+shop {
+  take(one Sale): one unit_price * 2
+}
+rows each(r) { shop take r }
+--- ore .
+{name: "apple, red", unit_price: "1200", paid: "TRUE", sold_on: "2026-12-31", shop: "the \"big\" one"}
+name          unit_price  paid   sold_on
+apple, red          1200  true   2026-12-31
+"two\nlines"         0.5  false
+1200.5
+[2400, 1]
+
+=== a CSV that is not right is told by its line
+--- file index.ore
+Sale {
+  name String
+  unit_price Number
+  paid Bool
+  sold_on Optional[Date]
+}
+@check { price: min 1 }
+Small {
+  name String
+  price Number
+}
+bad [Small]: "name,price\na,0\nb,z\n\nc," csv
+bad | else(e) { e split "\n" }
+less [Small]: "name\na" csv
+less | else(e) { e }
+many [Small]: "name,price\n" + ("a,x\n" repeat 100) | csv
+many | else(e) { e split "\n" | last 2 }
+"a,b\n1" csv | else(e) { e }
+"a,b\n1,2\n1,2,3" csv | else(e) { e }
+"a,A\n1,2" csv | else(e) { e }
+"a,,\n1,2,3" csv | else(e) { e }
+"a\n\"x" csv | else(e) { e }
+"a\n\"x\ny\" z" csv | else(e) { e }
+"/w==" from_base64 csv | else(e) { e }
+--- ore .
+"line 2: price must be 1 or more"
+"line 3: price should be a Number, not \"z\""
+"line 5: price is required"
+"line 2: price is required"
+["line 21: price should be a Number, not \"x\"", "and 80 more"]
+"line 2 has 1 value, and the first line has 2 names"
+"line 3 has 3 values, and the first line has 2 names"
+"two columns are named a in the first line"
+"column 2 has no name in the first line"
+"line 2: a quote is not closed"
+"line 3: after a closing quote, a comma or the end of the line is expected"
+"this is not written in UTF-8. Save the file as CSV UTF-8"
+
+=== records and Maps are written as CSV, and come back the same
+--- file index.ore
+Item {
+  name String
+  price Number
+  tags [String]
+  wait_for Duration
+  cost Money
+  site Optional[URL]
+}
+items: [
+  Item(name: "a \"b\", c", price: 1.5, tags: ["x", "y,z"], wait_for: 3 days, cost: Money(amount: 5, currency: "JPY"), site: "https://a.b/c" url),
+  Item(name: "two\nlines", price: 2, tags: [], wait_for: 90 minutes, cost: Money(amount: 5.5, currency: "USD"))
+]
+items to_csv | lines
+back [Item]: items to_csv csv
+back = items
+[{a: 1}, {b: {c: 2}}] to_csv | lines
+[{a: ""}, {a: "x"}] to_csv
+[{a: ""}, {a: "x"}] to_csv csv = [{a: ""}, {a: "x"}]
+[] to_csv
+["" csv, "a,b" csv]
+[1, 2] to_csv | else(e) { e }
+--- ore .
+"name,price,tags,wait_for,cost,site"
+"\"a \"\"b\"\", c\",1.5,\"[\"\"x\"\",\"\"y,z\"\"]\",3 days,5 JPY,https://a.b/c"
+"\"two"
+"lines\",2,[],90 minutes,5.50 USD,"
+true
+["a,b", "1,", ",\"{\"\"c\"\":2}\""]
+"a\n\"\"\nx\n"
+true
+""
+[[], []]
+"only a list of records or Maps can be written as CSV, not of Number"
+
+=== the database goes out as CSV and comes in again
+--- file tables.sql
+create table if not exists orders (id text primary key, name text, price real);
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+db tables
+all [Order]: "name,price\napple,1200\npear,0.5" csv
+all each(o) { db orders add o }
+files write("out.csv", db orders sort(o) { o price } | to_csv) name
+back [Order]: files find "out.csv" | read | csv
+back each(o) { o name + " " + o price text }
+(back first) id = (db orders sort(o) { o price } | first) id
+--- ore .
+id                                    name   price
+(id)  apple   1200
+(id)  pear     0.5
+"out.csv"
+["pear 0.5", "apple 1200"]
+true
+
+=== names in other scripts stay as they are
+--- file index.ore
+first_row: "商品名,Price (JPY),userID,2024\nりんご,1,2,3" csv first
+first_row keys
+first_row find "商品名"
+--- ore .
+["商品名", "price_jpy", "user_id", "2024"]
+"りんご"

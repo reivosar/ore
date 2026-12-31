@@ -26,7 +26,7 @@ known {
     String: {
       characters: "[String]", pieces: "[String]", slices: "[String]", words: "[String]", captures: "[[String]]", count_of: "Number", place_of: "Number", pattern: "Pattern"
       swap: "String", reverse: "String", repeat: "String", pad_left: "String", pad_right: "String", skip: "String", cut: "String", code: "Number", bytes: "[Number]"
-      sha256: "String", base64: "String", from_base64: "String", json: "?", to_json: "String", matches: "[String]"
+      sha256: "String", base64: "String", from_base64: "String", json: "?", csv: "[?]", to_json: "String", matches: "[String]"
       size: "Number", empty: "Bool", split: "[String]", lines: "[String]", has: "Bool", starts: "Bool", ends: "Bool", replace: "String", trim: "String", upper: "String", lower: "String", first: "String", last: "String", number: "Number", date: "Date", url: "URL", id: "ID", with: "URL", fetch: "?~", post: "?~!^", text: "String"
     }
     Pattern: {text: "String"}
@@ -43,7 +43,7 @@ known {
     Period: {start: "Date", end: "Date", has: "Bool", overlaps: "Bool", length: "Duration", text: "String"}
     List: {
       skip: "L", cut: "L", pieces: "[L]", slices: "[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Map", numbered: "[Map]", pair_with: "[[?]]", flat: "[?]", average: "T"
-      bytes: "String", to_json: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
+      bytes: "String", to_json: "String", to_csv: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
     }
     Map: {where: "Map", to_json: "String", size: "Number", empty: "Bool", keys: "[String]", values: "[?]", pairs: "[[?]]", has: "Bool", find: "?", put: "Map", with: "Map", without: "Map", each: "[B]", text: "String"}
     ID: {created: "Date", text: "String"}
@@ -52,7 +52,7 @@ known {
     Secret: {matches: "Bool", text: "String"}
     File: {name: "String", path: "String", size: "Number", changed: "Date", folder: "Bool", age: "Duration", read: "String", delete: "Done!", text: "String"}
     Record: {to_json: "String", with: "T", id: "ID", created: "Date", updated: "Date", text: "String"}
-    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", where: "L", find: "T", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "[T]", has: "Bool", join: "String", sql: "String"}
+    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", where: "L", find: "T", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "[Map]", unique: "[T]", has: "Bool", join: "String", to_csv: "String", sql: "String"}
     ids: {new: "ID"}
     files: {in: "[File]", find: "File", write: "File!", append: "File!", size: "Number", at: "File", first: "File", last: "File", where: "[File]", any: "Bool", all: "Bool", each: "[B]", fold: "B", sort: "[File]", reverse: "[File]", total: "?", largest: "File", smallest: "File", group: "[Map]", join: "String"}
     clock: {now: "Date", today: "Date", wait: "Done~"}
