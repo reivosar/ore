@@ -1,0 +1,152 @@
+# Plays the editor in a case: it speaks the Debug Adapter Protocol with ore debug --dap, and writes down in short what it
+# hears. What it does is in the lines after --- type:
+#
+#   break FILE LINE [what has to be true], failures WHICH ..., run, next, stepIn, stepOut, continue, values N, open N.N,
+#   ask TEXT, answer TEXT, leave
+talker {
+  work(s Dict, launch Dict, lines List): {
+    x: programs start([s ore, "debug", "--dap"], s app, s settings, s place + "/heard")
+    core set_cell("talk", {program: x, file: s place + "/heard", app: s app, at: 0, sent: 0, said: [], shown: "", open: {}, places: {}})
+    { all(launch, lines) } | else(e) {
+      flush
+      say("($e)")
+    }
+    programs stop(x)
+    now said join "\n"
+  }
+  now: core cell("talk")
+  become(s Dict): core set_cell("talk", s)
+  say(text String): become(now with {said: now said add text})
+
+  all(launch Dict, lines List): {
+    filters: asked("initialize", {adapterID: "ore"}) exceptionBreakpointFilters
+    n: send("launch", launch)
+    m: hear(m -> editor part(m, "event", "") = "initialized" || editor part(m, "request_seq", 0) = n)
+    refused: m type = "response"
+    if refused {
+      say("refused: " + m message)
+      goes_on
+    } else { done }
+    asked("setExceptionBreakpoints", {filters: filters filter(f -> core dict_get(f, "default")) map(f -> core dict_get(f, "filter"))})
+    if refused { done } else { done_one_by_one(lines, 0) }
+  }
+  done_one_by_one(lines List, i Number): if i = lines size { done } else {
+    line: lines _at i
+    at: core text_find(line + " ", " ", 0)
+    act(line _cut(0, at), if at < line _size { line _cut(at + 1, line _size) } else { "" })
+    done_one_by_one(lines, i + 1)
+  }
+
+  send(command String, given Dict): {
+    n: now sent + 1
+    text: json write({seq: n, type: "request", command: command, arguments: given})
+    become(now with {sent: n})
+    core transmit(now program input, "Content-Length: " + text _size text + "\r\n\r\n" + text)
+    n
+  }
+  # the next message. It is waited for up to 10 seconds
+  next_one(until Number): {
+    over: core now() > until || programs wait_for(now program, 0) != done
+    got: core file_read(now file)
+    head: core text_find(got, "\r\n\r\n", now at)
+    size: if head < 0 { 0 } else { size_in(got _cut(now at, head)) }
+    whole: head >= 0 && got _size >= head + 4 + size
+    when {
+      whole -> {
+        become(now with {at: head + 4 + size})
+        json read(got _cut(head + 4, head + 4 + size))
+      }
+      over -> core failure("notfound", "nothing more came")
+      else -> {
+        core wait(2)
+        next_one(until)
+      }
+    }
+  }
+  size_in(head String): if head starts "Content-Length: " { numbers read(head _cut(16, head _size)) } else { core failure("input", "this is not a message") }
+  # every message up to the one that fits. What the app shows is kept
+  hear(fits Block): {
+    m: next_one(core now() + 10000)
+    if editor part(m, "event", "") = "output" { become(now with {shown: now shown + m body output}) } else { done }
+    if core run(fits, m) { m } else { hear(fits) }
+  }
+  asked(command String, given Dict): {
+    n: send(command, given)
+    m: hear(m -> editor part(m, "request_seq", 0) = n)
+    if m success { m body } else {
+      say("refused: " + m message)
+      done
+    }
+  }
+  flush: {
+    shown: cases short(now shown)
+    if now shown = "" { done } else { (shown split "\n") map(l -> say("shown: " + l)) }
+    become(now with {shown: ""})
+  }
+  goes_on: {
+    m: hear(m -> ["stopped", "exited"] has editor part(m, "event", ""))
+    flush
+    if m event = "exited" { say("ended: " + m body exitCode text) } else {
+      frames: asked("stackTrace", {threadId: 1}) stackFrames
+      say("stopped: " + m body reason)
+      if m body reason = "exception" {
+        i: asked("exceptionInfo", {threadId: 1})
+        say("  " + i breakMode + ", " + i exceptionId + ": " + i description)
+      } else { done }
+      frames map(f -> say("  " + f name + ", " + (f source path replace(now app + "/", "")) + " line " + f line text))
+    }
+  }
+  # the names that are kept under a number, each with a place of its own when there is more in it
+  see(number Number, place String): {
+    found: asked("variables", {variablesReference: number}) variables
+    (lists numbers(0, found size, [])) map(i -> {
+      v: found _at i
+      at: place + "." + (i + 1) text
+      more: v variablesReference
+      become(now with {open: now open put(at, more)})
+      say("  " + v name + ": " + v value + (if v type = "" { "" } else { "  " + v type }) + (if more = 0 { "" } else { "  ($at)" }))
+    })
+  }
+
+  act(word String, rest String): word when {
+    "break" -> stop_at(rest split " ", rest)
+    "failures" -> asked("setExceptionBreakpoints", {filters: rest split " "})
+    "run" -> {
+      asked("configurationDone", {})
+      goes_on
+    }
+    "next", "stepIn", "stepOut", "continue" -> if asked(word, {threadId: 1}) = done { done } else { goes_on }
+    "values" -> see(asked("scopes", {frameId: numbers read(rest)}) scopes _at 0 variablesReference, rest)
+    "open" -> see(core dict_get(now open, rest), rest)
+    "ask" -> {
+      r: asked("evaluate", {expression: rest, frameId: 1, context: "repl"})
+      if r = done { done } else { say(r result) }
+    }
+    "answer" -> {
+      # the app runs until it asks
+      asked("configurationDone", {})
+      until_it_asks
+      asked("evaluate", {expression: rest, context: "repl"})
+      goes_on
+    }
+    "leave" -> {
+      asked("disconnect", {})
+      say("left: " + programs wait_for(now program, core now() + 5000) text)
+    }
+    else -> core failure("input", "an editor does not know " + word)
+  }
+  until_it_asks: if now shown has "?" { done } else {
+    hear(m -> editor part(m, "event", "") = "output")
+    until_it_asks
+  }
+  stop_at(words List, rest String): {
+    file: words _at 0
+    line: words _at 1
+    size: file _size + line _size + 2
+    at: if size < rest _size { {line: numbers read(line), condition: rest _cut(size, rest _size)} } else { {line: numbers read(line)} }
+    all: (if core dict_has(now places, file) { core dict_get(now places, file) } else { [] }) add at
+    become(now with {places: now places put(file, all)})
+    r: asked("setBreakpoints", {source: {path: now app + "/" + file}, breakpoints: all}) breakpoints last
+    say(if r verified { "line " + r line text } else { "no line: " + r message })
+  }
+}

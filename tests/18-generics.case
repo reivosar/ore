@@ -1,14 +1,14 @@
-=== what a List, a Map, and an Optional hold is written in [ ]
+=== what a List, a Dict, and an Optional hold is written in [ ]
 --- file index.ore
 stock {
-  sums(rows List[List[Number]]): rows each total
-  filled(rows List[Optional[Number]]): rows each(x) { x | else 0 }
-  sum_of(prices Map[String, Number]): prices values total
-  marks(scores Map[String, List[Number]]): scores each(name, list) { "$name $(list total)" }
-  deep(all Map[String, Map[String, Number]]): all
-  maybe(prices Optional[Map[String, Number]]): prices | else "none"
+  sums(rows List[List[Number]]): rows map sum
+  filled(rows List[Optional[Number]]): rows map(x -> x | else 0)
+  sum_of(prices Dict[String, Number]): prices values sum
+  marks(scores Dict[String, List[Number]]): scores map((name, list) -> "$name $(list sum)")
+  deep(all Dict[String, Dict[String, Number]]): all
+  maybe(prices Optional[Dict[String, Number]]): prices | else "none"
   any_list(rows List): rows size
-  any_map(all Map): all size
+  any_map(all Dict): all size
 }
 stock sums [[1, 2], [3]]
 stock sums []
@@ -24,10 +24,10 @@ stock maybe {x: 1}
 stock maybe()
 stock any_list [1, "x"]
 stock any_map {a: 1, b: "x"}
-prices Map[String, Number]: "{\"x\": 1}" json
+prices Dict[String, Number]: "{\"x\": 1}" json
 prices
-[1, 2, 3] pieces 2 | each(p) { p total }
-[1, 1, 2] counts | values | total
+[1, 2, 3] pieces 2 | map(p -> p sum)
+[1, 1, 2] counts | values | sum
 --- ore .
 [3, 3]
 []
@@ -49,10 +49,10 @@ prices
 
 === a value of another type is reported before anything runs
 --- file a.ore
-a { b(prices Map[String, Number]): prices }
+a { b(prices Dict[String, Number]): prices }
 a b {apple: "x"}
 --- ore a.ore
-a.ore line 2: prices should be a Map[String, Number], not a Map[String, String]
+a.ore line 2: prices should be a Dict[String, Number], not a Dict[String, String]
 (exit 2)
 --- file b.ore
 a { b(rows List[List[Number]]): rows }
@@ -61,7 +61,7 @@ a b [["x"]]
 b.ore line 2: rows should be a list of List[Number], not a list of List[String]
 (exit 2)
 --- file c.ore
-a { b(prices Map[String, Number]): prices where(name, price) { price upper = "x" } }
+a { b(prices Dict[String, Number]): prices filter((name, price) -> price upper = "x") }
 --- ore c.ore
 c.ore line 1: a Number does not know upper. It knows: round, floor, ceiling, absolute, remainder, quotient, to, text, to_json, decimals, character, root, near, sine, cosine, tangent, arctangent, exponential, logarithm
 (exit 2)
@@ -72,7 +72,7 @@ prices apple + "x"
 d.ore line 2: a Number and a String cannot be joined with +. Write text after the one that is not a String
 (exit 2)
 --- file e.ore
-a { b(rows List[Optional[Number]]): rows each(x) { x + 1 } }
+a { b(rows List[Optional[Number]]): rows map(x -> x + 1) }
 --- ore e.ore
 e.ore line 1: x may not be there. Write what to use then, as in x | else ...
 (exit 2)
@@ -80,38 +80,37 @@ e.ore line 1: x may not be there. Write what to use then, as in x | else ...
 === a value that only running shows is looked at then, every time
 --- file index.ore
 a {
-  b(prices Map[String, Number]): prices size
+  b(prices Dict[String, Number]): prices size
   c(rows List[List[Number]]): rows size
-  d(prices Map[String, Number]): prices size
+  d(prices Dict[String, Number]): prices size
 }
-[{x: 1}, {x: "q"}] each(m) { a b m | else(e) e }
-[[[1]], [["q"]]] each(m) { a c m | else(e) e }
+[{x: 1}, {x: "q"}] map(m -> a b m | else(e) e)
+[[[1]], [["q"]]] map(m -> a c m | else(e) e)
 a d {x: 1, y: "q"} | else(e) e
 a d ("[1]" json) | else(e) e
 --- ore .
 [1, "x should be a Number, not \"q\""]
 [1, "rows should be a Number, not \"q\""]
 "y should be a Number, not \"q\""
-"prices should be a Map[String, Number], not [1]"
+"prices should be a Dict[String, Number], not [1]"
 
-=== a Map whose values are changed holds what it holds now
+=== a Dict whose values are changed holds what it holds now
 --- file index.ore
 grow {
-  deep(n Number): n = 0 then {} else {left: deep(n - 1), n: n}
-  list(n Number): n = 0 then [] else [{l: list(n - 1)}]
+  deep(n Number): if n = 0 {} else {left: deep(n - 1), n: n}
+  list(n Number): if n = 0 { [] } else { [{l: list(n - 1)}] }
 }
 grow deep 2
 grow list 2 | to_json
-[1, 2] fold(s: {n: 0}, x) { s with {n: "a$x"} }
-[1, 2] fold(s: {a: 0, b: 0}, x) { {a: s b, b: "q"} }
+[1, 2] reduce({n: 0}, (s, x) -> s with {n: "a$x"})
+[1, 2] reduce({a: 0, b: 0}, (s, x) -> {a: s b, b: "q"})
 {a: 1} with {b: "x"}
-{a: 1} put("b", "x") | each(k, v) { v }
-{a: 1} put("b", 2) | values | total
-{} put("b", 2) | values | total
-{a: 1, b: 5} where(k, v) { v > 2 }
+{a: 1} put("b", "x") | map((k, v) -> v)
+{a: 1} put("b", 2) | values | sum
+{} put("b", 2) | values | sum
+{a: 1, b: 5} filter((k, v) -> v > 2)
 {a: 1} find "a"
-double: (x) { x * 2 }
-{f: (x) { x + 1 }} size
+{f: x -> x + 1} size
 --- ore .
 {left: {left: {}, n: 1}, n: 2}
 "[{\"l\":[{\"l\":[]}]}]"
@@ -137,14 +136,14 @@ a { b(rows [[Number]]): rows }
 b.ore line 1: a list of lists is written List[List[Number]]
 (exit 2)
 --- file c.ore
-a { b(prices Map[Number]): prices }
+a { b(prices Dict[Number]): prices }
 --- ore c.ore
-c.ore line 1: a Map is written with the type of its keys, which is String, and the type of its values, as in Map[String, Number]
+c.ore line 1: a Dict is written with the type of its keys, which is String, and the type of its values, as in Dict[String, Number]
 (exit 2)
 --- file d.ore
-a { b(prices Map[Number, String]): prices }
+a { b(prices Dict[Number, String]): prices }
 --- ore d.ore
-d.ore line 1: a Map is written with the type of its keys, which is String, and the type of its values, as in Map[String, Number]
+d.ore line 1: a Dict is written with the type of its keys, which is String, and the type of its values, as in Dict[String, Number]
 (exit 2)
 --- file e.ore
 a { b(rows List[Number, String]): rows }
@@ -159,10 +158,10 @@ f.ore line 1: List takes one type in [ ], as in List[String]
 --- file g.ore
 a { b(rows Number[String]): rows }
 --- ore g.ore
-g.ore line 1: Number takes no type in [ ]. Only List, Map, and Optional do
+g.ore line 1: Number takes no type in [ ]. Only List, Dict, and Optional do
 (exit 2)
 --- file h.ore
-a { b(rows Map[String, List[Nope]]): rows }
+a { b(rows Dict[String, List[Nope]]): rows }
 --- ore h.ore
 h.ore line 1: Nope is not known here
 (exit 2)
@@ -172,7 +171,7 @@ a { b(rows Optional[List[Number]]): rows }
 i.ore line 1: a list can be empty, so it needs no Optional
 (exit 2)
 
-=== a Map and a list of lists are kept in one column, and read back with their types
+=== a Dict and a list of lists are kept in one column, and read back with their types
 --- file tables.sql
 create table if not exists shops (id text primary key, name text not null, prices text not null, grid text not null, notes text, owners text not null);
 create table if not exists items (id text primary key, name text not null, shop_id text not null);
@@ -186,14 +185,14 @@ Owner {
 }
 Shop {
   name String
-  prices Map[String, Number]
+  prices Dict[String, Number]
   grid List[List[Number]]
-  notes Optional[Map[String, List[String]]]
-  owners Map[String, Owner]
+  notes Optional[Dict[String, List[String]]]
+  owners Dict[String, Owner]
   items
 }
 settings {
-  rates Map[String, Number]: {usd: 150}
+  rates Dict[String, Number]: {usd: 150}
 }
 db tables
 apples: Shop(name: "a", prices: {apple: 120, pear: 80}, grid: [[1, 2], [3]], owners: {main: Owner(name: "Ann", age: 30)}, items: [Item(name: "i")])
@@ -201,10 +200,10 @@ db transaction { db shops add apples }
 kept: db shops first
 kept
 kept prices apple + 1
-kept grid each total
+kept grid map sum
 kept notes | else "none"
 kept owners main age
-kept items each name
+kept items map name
 db run "update shops set prices = '{\"apple\":\"x\"}'"
 db shops first | else(e) e
 settings rates usd
@@ -219,15 +218,15 @@ Shop(name: "a", prices: {apple: 120, pear: 80}, grid: [[1, 2], [3]], owners: {ma
 "apple should be a Number, not \"x\""
 150
 
-=== from outside, a Map and a list of lists are JSON, and every mistake is told with its place
+=== from outside, a Dict and a list of lists are JSON, and every mistake is told with its place
 --- file index.ore
 Shopping {
-  sum_of(prices Map[String, Number]) Number
+  sum_of(prices Dict[String, Number]) Number
   sums(grid List[List[Number]]) List[Number]
 }
 shopping {
-  sum_of(prices Map[String, Number]): prices values total
-  sums(grid List[List[Number]]): grid each total
+  sum_of(prices Dict[String, Number]): prices values sum
+  sums(grid List[List[Number]]): grid map sum
 }
 api open shopping
 --- ore . shopping sum_of '{a: 1, b: 2}'
@@ -245,4 +244,4 @@ a should be a Number, not "x"
 --- ask GET /shopping/sums?grid=%5B%5B1,2%5D,%5B%22q%22%5D%5D
 400 {"error":"grid should be a Number, not \"q\"","errors":[{"fields":["grid.2.1"],"message":"grid should be a Number, not \"q\""}]}
 --- ask GET /shopping/sum_of?prices=x
-400 {"error":"prices should be a Map[String, Number], not \"x\"","errors":[{"fields":["prices"],"message":"prices should be a Map[String, Number], not \"x\""}]}
+400 {"error":"prices should be a Dict[String, Number], not \"x\"","errors":[{"fields":["prices"],"message":"prices should be a Dict[String, Number], not \"x\""}]}

@@ -1,207 +1,205 @@
--- Where values come in from outside, and where objects are opened to the outside.
+# Where values come in from outside, and where objects are opened to the outside.
 
 doors {
-  -- a value is used as it is when it fits, turned into its type when it came from outside, or stopped here
-  check(value, want String, name String): right(value, want) then value else turned(value, want, name, false)
+  # a value is used as it is when it fits, turned into its type when it came from outside, or stopped here
+  check(value, want String, name String): if right(value, want) { value } else { turned(value, want, name, false) }
 
   right(thing, want String): {
     kind: core type_of(thing)
     when {
-      want = "unknown" || kind = want: true
-      want starts "Optional[": kind = "Done" || right(thing, inner(want))
-      want starts "List[" && (kind = "List" || kind = "Table" && want has "Map["): thing all(y) { right(y, inner(want)) }
-      want starts "List[": kind = "Table"
-      want starts "Map[": kind = "Map" && (core map_keys(thing) all(k) { right(core map_get(thing, k), inner(want)) })
-      core text_find(want, "/", 0) >= 0 && core text_find(kind, "/", 0) >= 0: answers(kind, want)
-      else: false
+      want = "unknown" || kind = want -> true
+      want starts "Optional[" -> kind = "Done" || right(thing, inner(want))
+      want starts "List[" && (kind = "List" || kind = "Table" && want has "Dict[") -> thing all(y -> right(y, inner(want)))
+      want starts "List[" -> kind = "Table"
+      want starts "Dict[" -> kind = "Dict" && (core dict_keys(thing) all(k -> right(core dict_get(thing, k), inner(want))))
+      core text_find(want, "/", 0) >= 0 && core text_find(kind, "/", 0) >= 0 -> answers(kind, want)
+      else -> false
     }
   }
-  -- whether a type keeps what an interface lists
+  # whether a type keeps what an interface lists
   answers(kind String, want String): {
     promises: core shared("promises " + want)
-    promises = done then false else {
+    if promises = done { false } else {
       has: core shared("words " + kind)
-      has != done && (promises all(w) { has has w })
+      has != done && (promises all(w -> has has w))
     }
   }
 
-  -- loose: a text may hold a number, as it does in a web address
+  # loose: a text may hold a number, as it does in a web address
   turned(thing, want String, name String, loose Bool): when {
-    right(thing, want): thing
-    want starts "Optional[": loose && thing = "" && want != "Optional[String]" then done else turned(thing, inner(want), name, loose)
-    else: core type_of(thing) when {
-      "Done": core failure("input", checks wording("missing", {name: name}))
-      "Number": want = "Duration" then Duration(_ms: thing) else wrong(thing, want, name)
-      "String": from_text(thing, want, name, loose)
-      "List": want starts "List[" then listed(thing, inner(want), name, loose) else wrong(thing, want, name)
-      "Map": from_map(thing, want, name)
-      else: wrong(thing, want, name)
+    right(thing, want) -> thing
+    want starts "Optional[" -> if loose && thing = "" && want != "Optional[String]" { done } else { turned(thing, inner(want), name, loose) }
+    else -> core type_of(thing) when {
+      "Done" -> core failure("input", checks wording("missing", {name: name}))
+      "Number" -> if want = "Duration" { Duration(_ms: thing) } else { wrong(thing, want, name) }
+      "String" -> from_text(thing, want, name, loose)
+      "List" -> if want starts "List[" { listed(thing, inner(want), name, loose) } else { wrong(thing, want, name) }
+      "Dict" -> from_dict(thing, want, name)
+      else -> wrong(thing, want, name)
     }
   }
-  -- what stands in the brackets of List[Number] or Optional[Number], and what a Map[String, Number] holds
+  # what stands in the brackets of List[Number] or Optional[Number], and what a Dict[String, Number] holds
   inner(want String): when {
-    want starts "Map[": want _cut(12, want _size - 1)
-    want = "Map": "unknown"
-    else: want _cut(core text_find(want, "[", 0) + 1, want _size - 1)
+    want starts "Dict[" -> want _cut(13, want _size - 1)
+    want = "Dict" -> "unknown"
+    else -> want _cut(core text_find(want, "[", 0) + 1, want _size - 1)
   }
   from_text(text String, want String, name String, loose Bool): want when {
-    "Secret": Secret(_hidden: text)
-    "Date", "ID", "URL", "Money": read_as(text, want, name)
-    else: loose then from_outside(text, want, name) else wrong(text, want, name)
+    "Secret" -> Secret(_hidden: text)
+    "Date", "ID", "URL", "Money" -> read_as(text, want, name)
+    else -> if loose { from_outside(text, want, name) } else { wrong(text, want, name) }
   }
-  -- in a web address and in a terminal, everything is a text
+  # in a web address and in a terminal, everything is a text
   from_outside(text String, want String, name String): when {
-    want = "Number": read_as(text, want, name)
-    want = "Bool": text when { "true": true, "false": false, else: wrong(text, want, name) }
-    -- what holds more than plain values is written as JSON
-    want starts "Map" || want starts "List[" && inner(want) has "[": {
+    want = "Number" -> read_as(text, want, name)
+    want = "Bool" -> text when { "true" -> true, "false" -> false, else -> wrong(text, want, name) }
+    # what holds more than plain values is written as JSON
+    want starts "Dict" || want starts "List[" && inner(want) has "[" -> {
       thing: { json read(text) } | else(e) { wrong(text, want, name) }
       turned(thing, want, name, false)
     }
-    want starts "List[": text split "," | each(part) { turned(part trim, inner(want), name, true) }
-    else: wrong(text, want, name)
+    want starts "List[" -> text split "," | map(part -> turned(part trim, inner(want), name, true))
+    else -> wrong(text, want, name)
   }
-  from_map(map Map, want String, name String): when {
-    want starts "List[": wrong(map, want, name)
-    want starts "Map[": values(map, inner(want))
-    want = "Money": core map_has(map, "amount") && core map_has(map, "currency") then money_of(map) else wrong(map, want, name)
-    core text_find(want, "/", 0) >= 0 && core attributes(want) size > 0: record(map, want)
-    else: wrong(map, want, name)
+  from_dict(dict Dict, want String, name String): when {
+    want starts "List[" -> wrong(dict, want, name)
+    want starts "Dict[" -> values(dict, inner(want))
+    want = "Money" -> if core dict_has(dict, "amount") && core dict_has(dict, "currency") { money_of(dict) } else { wrong(dict, want, name) }
+    core text_find(want, "/", 0) >= 0 && core attributes(want) size > 0 -> record(dict, want)
+    else -> wrong(dict, want, name)
   }
-  values(map Map, want String): {
-    names: core map_keys(map)
-    got: names each(k) { checks tried(k, () { turned(core map_get(map, k), want, k, false) }) }
-    checks stop(got fold(out: [], g) { out + g errors })
-    (lists numbers(0, names size, [])) fold(m: {}, i) { core map_put(m, names _at i, got _at i value) }
+  values(dict Dict, want String): {
+    names: core dict_keys(dict)
+    got: names map(k -> checks tried(k, () -> turned(core dict_get(dict, k), want, k, false)))
+    checks stop(got reduce([], (out, g) -> out + g errors))
+    (lists numbers(0, names size, [])) reduce({}, (m, i) -> core dict_put(m, names _at i, got _at i value))
   }
-  money_of(map Map): Money(
-    amount: check(core map_get(map, "amount"), "Number", "amount"),
-    currency: check(core map_get(map, "currency"), "String", "currency")
+  money_of(dict Dict): Money(
+    amount: check(core dict_get(dict, "amount"), "Number", "amount"),
+    currency: check(core dict_get(dict, "currency"), "String", "currency")
   )
   read_as(x String, want String, name String): want when {
-    "Date": dates read(x)
-    "ID": ids read(x)
-    "URL": urls read(x)
-    "Money": moneys read(x)
-    else: numbers read(x)
+    "Date" -> dates read(x)
+    "ID" -> ids read(x)
+    "URL" -> urls read(x)
+    "Money" -> moneys read(x)
+    else -> numbers read(x)
   } | else(e) { wrong(x, want, name) }
-  -- when one of a list is wrong, each is looked at again to say which
-  listed(x List, item String, name String, loose Bool): { x each(y) { turned(y, item, name, loose) } } | else(e) {
-    core cell("kind") != "input" then core failure(core cell("kind"), e) else {
-      all: (lists numbers(0, x size, [])) each(i) { at_line(from_line(x _at i), checks tried((i + 1) text, () { turned(x _at i, item, name, loose) }) errors) } | flat
+  # when one of a list is wrong, each is looked at again to say which
+  listed(x List, item String, name String, loose Bool): { x map(y -> turned(y, item, name, loose)) } | else(e) {
+    if core cell("kind") != "input" { core passes(core cell("kind"), e) } else {
+      all: (lists numbers(0, x size, [])) map(i -> at_line(from_line(x _at i), checks tried((i + 1) text, () -> turned(x _at i, item, name, loose)) errors)) | flat
       few: all size > 20 && from_line(x _at 0) > 0
-      checks stop(few then (lists part(all, 0, 20)) add {fields: [], message: "and " + (all size - 20) text + " more"} else all)
+      checks stop(if few { (lists part(all, 0, 20)) add {fields: [], message: "and " + (all size - 20) text + " more"} } else { all })
     }
   }
-  -- the line of the CSV that this is a row of, or 0
-  from_line(thing): core type_of(thing) = "Map" then core map_line(thing) else 0
-  at_line(line Number, all List): line = 0 then all else all each(e) { e with {message: "line " + line text + ": " + e message} }
-  -- what is typed in a terminal is text. A length, a list, a Map, and a type are written there the way they are written in ore
-  from_terminal(x String, want String, name String): want starts "Optional[" then from_terminal(x, inner(want), name) else {
+  # the line of the CSV that this is a row of, or 0
+  from_line(thing): if core type_of(thing) = "Dict" { core dict_line(thing) } else { 0 }
+  at_line(line Number, all List): if line = 0 { all } else { all map(e -> e with {message: "line " + line text + ": " + e message}) }
+  # what is typed in a terminal is text. A length, a list, a Dict, and a type are written there the way they are written in ore
+  from_terminal(x String, want String, name String): if want starts "Optional[" { from_terminal(x, inner(want), name) } else {
     bracket: (x starts "{" || x starts "[") && not (["String", "Secret", "unknown"] has want)
     when {
-      bracket: turned(written_value(x, name), want, name, false)
-      want = "Duration": {
-        v: x _size > 0 && numbers digit(x _byte 0) then written_value(x, name) else x
-        core type_of(v) = "Duration" then v else core failure("input", name + " should be a Duration, such as 30 days, not " + shown(x))
+      bracket -> turned(written_value(x, name), want, name, false)
+      want = "Duration" -> {
+        v: if x _size > 0 && numbers digit(x _byte 0) { written_value(x, name) } else { x }
+        if core type_of(v) = "Duration" { v } else { core failure("input", name + " should be a Duration, such as 30 days, not " + shown(x)) }
       }
-      want starts "List[": x split "," | each(y) { from_terminal(y trim, inner(want), name) }
-      else: turned(x, want, name, true)
+      want starts "List[" -> x split "," | map(y -> from_terminal(y trim, inner(want), name))
+      else -> turned(x, want, name, true)
     }
   }
   written_value(x String, name String): {
-    nodes: Reader(file: name, t: Lexer(file: name, src: x) tokens, words: known shapes, own: {}, near: {}, lib: false) program | where(n) { n kind != "gap" }
-    nodes size = 1 then only_value(nodes _at 0, name) else core failure("input", name + " should be one value")
+    nodes: Reader(file: name, t: Lexer(file: name, src: x) tokens, words: known shapes, own: {}, near: {}, lib: false, asks: false) program | filter(n -> n kind != "gap")
+    if nodes size = 1 { only_value(nodes _at 0, name) } else { core failure("input", name + " should be one value") }
   }
-  -- values and nothing else: what is typed here is never run
+  # values and nothing else: what is typed here is never run
   only_value(n Node, name String): {
     k: n kind
     k when {
-      "str": n text
-      "num": n n / n d
-      "dur": Duration(_ms: n n / n d)
-      "date": dates of_day(n n)
-      "list": n kids each(x) { only_value(x, name) }
-      "map": n kids fold(m: {}, x) { core map_put(m, x text, only_value(x kids _at 0, name)) }
-      else: {
-        k = "word" && (["true", "false"] has n text) then n text = "true"
-        else core failure("input", name + " can hold only values, such as {name: \"apple\", price: 120}")
+      "str" -> n text
+      "num" -> n n / n d
+      "dur" -> Duration(_ms: n n / n d)
+      "date" -> dates of_day(n n)
+      "list" -> n kids map(x -> only_value(x, name))
+      "dict" -> n kids reduce({}, (m, x) -> core dict_put(m, x text, only_value(x kids _at 0, name)))
+      else -> {
+        if k = "word" && (["true", "false"] has n text) { n text = "true" } else { core failure("input", name + " can hold only values, such as {name: \"apple\", price: 120}") }
       }
     }
   }
   wrong(thing, want String, name String): core failure("input", checks wording("type", {name: name, type: a_kind(want), value: shown(thing)}))
   shown(thing): {
     t: shower literal(thing)
-    t _size > 60 then a_kind(core type_of(thing)) else t
+    if t _size > 60 { a_kind(core type_of(thing)) } else { t }
   }
   a_kind(k String): {
-    k starts "List[" then "a list of " + shower type_name(inner(k)) else {
+    if k starts "List[" { "a list of " + shower type_name(inner(k)) } else {
       name: shower type_name(k)
       when {
-        name = "Money": name
-        ["A", "E", "I", "O"] has name first: "an " + name
-        else: "a " + name
+        name = "Money" -> name
+        ["A", "E", "I", "O"] has name first -> "an " + name
+        else -> "a " + name
       }
     }
   }
-  record(m Map, want String): {
+  record(m Dict, want String): {
     names: core attributes(want)
-    -- a row of a CSV holds texts, and may have more columns than anyone asked for
-    row: core map_line(m) > 0
-    strange: row then [] else core map_keys(m) where(k) { not (["id", "created", "updated"] has k || (names any(a) { a _at 0 = k })) }
-    got: names each(a) {
+    # a row of a CSV holds texts, and may have more columns than anyone asked for
+    row: core dict_line(m) > 0
+    strange: if row { [] } else { core dict_keys(m) filter(k -> not (["id", "created", "updated"] has k || (names any(a -> a _at 0 = k)))) }
+    got: names map(a -> {
       n: a _at 0
-      checks tried(n, () {
-        core map_has(m, n) then { row then from_cell(core map_get(m, n), a _at 1, n) else turned(core map_get(m, n), a _at 1, n, false) }
-        else n when {
-          "_saved": core map_has(m, "id") then { {id: turned(core map_get(m, "id"), "ID", "id", false)} } else done
-          "id", "created", "updated": done
-          else: absent(n, a _at 1)
-        }
+      checks tried(n, () -> {
+        if core dict_has(m, n) { if row { from_cell(core dict_get(m, n), a _at 1, n) } else { turned(core dict_get(m, n), a _at 1, n, false) } } else { n when {
+          "_saved" -> if core dict_has(m, "id") { {id: turned(core dict_get(m, "id"), "ID", "id", false)} } else { done }
+          "id", "created", "updated" -> done
+          else -> absent(n, a _at 1)
+        } }
       })
-    }
-    wrong_ones: got fold(out: strange each(k) { {fields: [k], message: checks wording("unknown", {name: k, type: shower plain_name(want)})} }, g) { out + g errors }
-    one: core make(want, got each(g) { g value })
-    -- the rules are asked about everything that has the right type, so that all mistakes are told at once
-    checks stop(wrong_ones + (core has_operation(one, "_check") then core send(one, "_check", [spoiled(names each(a) { a _at 0 }, got)]) else []))
+    })
+    wrong_ones: got reduce(strange map(k -> {fields: [k], message: checks wording("unknown", {name: k, type: shower plain_name(want)})}), (out, g) -> out + g errors)
+    one: core make(want, got map(g -> g value))
+    # the rules are asked about everything that has the right type, so that all mistakes are told at once
+    checks stop(wrong_ones + (if core has_operation(one, "_check") { core send(one, "_check", [spoiled(names map(a -> a _at 0), got)]) } else { [] }))
     one
   }
-  -- an empty cell is a text with nothing in it, or nothing at all
+  # an empty cell is a text with nothing in it, or nothing at all
   from_cell(thing, want String, name String): {
     optional: want starts "Optional["
-    kind: optional then inner(want) else want
+    kind: if optional { inner(want) } else { want }
     when {
-      core type_of(thing) != "String": turned(thing, want, name, false)
-      thing trim = "" && (optional || kind != "String"): kind starts "List[" && not optional then [] else absent(name, want)
-      kind = "String": thing
-      else: from_terminal(kind = "Bool" then thing trim lower else thing trim, kind, name)
+      core type_of(thing) != "String" -> turned(thing, want, name, false)
+      thing trim = "" && (optional || kind != "String") -> if kind starts "List[" && not optional { [] } else { absent(name, want) }
+      kind = "String" -> thing
+      else -> from_terminal(if kind = "Bool" { thing trim lower } else { thing trim }, kind, name)
     }
   }
-  absent(n String, want String): want starts "Optional[" then done else core failure("input", checks wording("missing", {name: n}))
-  spoiled(names List, got List): lists numbers(0, names size, []) where(i) { got _at i errors size > 0 } each(i) { names _at i }
-  -- the values for an operation, once their types and its rules are looked at
+  absent(n String, want String): if want starts "Optional[" { done } else { core failure("input", checks wording("missing", {name: n})) }
+  spoiled(names List, got List): lists numbers(0, names size, []) filter(i -> got _at i errors size > 0) map(i -> names _at i)
+  # the values for an operation, once their types and its rules are looked at
   ready(id String, word String, names List, got List): {
-    wrong_ones: got fold(out: [], g) { out + g errors }
-    given: got each(g) { g value }
+    wrong_ones: got reduce([], (out, g) -> out + g errors)
+    given: got map(g -> g value)
     to: core global(id)
-    checks stop(wrong_ones + (core has_operation(to, "_check_" + word) then core send(to, "_check_" + word, given add spoiled(names, got)) else []))
+    checks stop(wrong_ones + (if core has_operation(to, "_check_" + word) { core send(to, "_check_" + word, given add spoiled(names, got)) } else { [] }))
     given
   }
 
-  -- api open. ops holds [word, names, kinds, whether it changes something]; a line that was opened has none.
+  # api open. ops holds [word, names, kinds, whether it changes something]; a line that was opened has none.
   open(folder String, name String, id String, ops List): {
-    parts: folder = "" then [] else folder split "/"
-    path: "/" + (parts size > 0 && parts last = name then parts else parts add name | join "/")
-    entries: ops size = 0 then [{path: path, id: id, word: "", names: [], kinds: [], changes: false}] else {
-      ops each(o) { {path: path + "/" + o _at 0, id: id, word: o _at 0, names: o _at 1, kinds: o _at 2, changes: o _at 3} }
+    parts: if folder = "" { [] } else { folder split "/" }
+    path: "/" + (if parts size > 0 && parts last = name { parts } else { parts add name } | join "/")
+    entries: if ops size = 0 { [{path: path, id: id, word: "", names: [], kinds: [], changes: false}] } else {
+      ops map(o -> {path: path + "/" + o _at 0, id: id, word: o _at 0, names: o _at 1, kinds: o _at 2, changes: o _at 3})
     }
     core share("open", opened + entries)
     done
   }
-  opened: core shared("open") = done then [] else core shared("open")
+  opened: if core shared("open") = done { [] } else { core shared("open") }
 }
 
--- An API is an object that is open to the outside.
+# An API is an object that is open to the outside.
 http {
   port: environs of_app("port") number | else(e) { 8000 }
   host: environs of_app("host") | else(e) { "127.0.0.1" }
@@ -209,42 +207,45 @@ http {
   serve: {
     l: core listen(host, port)
     core share("serving", true)
-    doors opened each(d) { core out((d changes then "POST" else "GET ") + " http://" + (host = "127.0.0.1" then "localhost" else host) + ":" + port text + d path + "\n") }
+    for d in doors opened { core out((if d changes { "POST" } else { "GET " }) + " http://" + (if host = "127.0.0.1" { "localhost" } else { host }) + ":" + port text + d path + "\n") }
     waiting(l)
   }
   waiting(l Number): {
     c: core accept(l) | else(e) { 0 - 1 }
-    c < 0 then core wait(10) else core task(() { talk(c, "") })
+    if c < 0 { core wait(10) } else { core task(() -> talk(c, "")) }
     waiting(l)
   }
-  -- one connection may carry many requests
+  # one connection may carry many requests
   talk(c Number, before String): {
     next: { exchange(c, before) } | else(e) { done }
-    next = done then { core close(c) | else(e) { done } } else talk(c, next)
+    if next = done { core close(c) | else(e) { done } } else { talk(c, next) }
   }
   exchange(c Number, before String): {
     head: head_of(c, before, 0)
-    head = done then done else {
+    if head = done || head = "" { if head = "" { refuse(c, 431, "this is too large") } else { done } } else {
       cut: core text_find(head, "\r\n\r\n", 0)
       lines: head _cut(0, cut) split "\r\n"
       first: lines _at 0 split " "
-      fields: lists part(lines, 1, lines size) fold(m: {}, x) {
+      fields: lists part(lines, 1, lines size) reduce({}, (m, x) -> {
         at: core text_find(x, ":", 0)
-        at < 1 then m else core map_put(m, x _cut(0, at) lower, x _cut(at + 1, x _size) trim)
-      }
-      size: core map_has(fields, "content-length") then { numbers read(core map_get(fields, "content-length")) | else(e) { 0 - 1 } } else 0
+        if at < 1 { m } else { core dict_put(m, x _cut(0, at) lower, x _cut(at + 1, x _size) trim) }
+      })
+      names_here: lists part(lines, 1, lines size) map(x -> x _cut(0, core text_find(x + ":", ":", 0)) lower) # no test: a line that begins with : is refused below
+      unclear: lists part(lines, 1, lines size) any(x -> core text_find(x, ":", 0) < 1) || names_here any(n -> n has " " || n has "\t") || (names_here count_of "content-length") > 1 || (names_here count_of "host") > 1
+      size: if core dict_has(fields, "content-length") { numbers read(core dict_get(fields, "content-length")) | else(e) { 0 - 1 } } else { 0 }
       when {
-        first size != 3 || size < 0 || size floor != size: refuse(c, 400, "this is not a request")
-        core map_has(fields, "transfer-encoding"): refuse(c, 411, "the size of the content is missing")
-        size > 10000000: refuse(c, 413, "this is too large")
-        else: {
-          core map_has(fields, "expect") then core transmit(c, "HTTP/1.1 100 Continue\r\n\r\n") else done
+        first size != 3 || size < 0 || size floor != size || unclear -> refuse(c, 400, "this is not a request")
+        first _at 2 = "HTTP/1.1" && not core dict_has(fields, "host") -> refuse(c, 400, "the name of the host is missing")
+        core dict_has(fields, "transfer-encoding") -> refuse(c, 411, "the size of the content is missing")
+        size > 10000000 -> refuse(c, 413, "this is too large")
+        else -> {
+          if core dict_has(fields, "expect") { core transmit(c, "HTTP/1.1 100 Continue\r\n\r\n") } else { done }
           all: body_of(c, [head _cut(cut + 4, head _size)], head _size - cut - 4, size)
-          all = done then done else {
+          if all = done { done } else {
             answer: reply(first _at 0, first _at 1, all _cut(0, size))
-            ends: core map_has(fields, "connection") && core map_get(fields, "connection") lower = "close" || first _at 2 = "HTTP/1.0"
+            ends: core dict_has(fields, "connection") && core dict_get(fields, "connection") lower = "close" || first _at 2 = "HTTP/1.0"
             send(c, answer _at 0, answer _at 1, answer _at 2, ends, first _at 0 = "HEAD")
-            ends then done else all _cut(size, all _size)
+            if ends { done } else { all _cut(size, all _size) }
           }
         }
       }
@@ -255,191 +256,207 @@ http {
     done
   }
   head_of(c Number, got String, from Number): when {
-    core text_find(got, "\r\n\r\n", from) >= 0: got
-    got _size > 65536: done
-    else: {
+    core text_find(got, "\r\n\r\n", from) >= 0 && core text_find(got, "\r\n\r\n", from) <= 65536 -> got
+    got _size > 65539 -> "" # no test: the end of it may still be on its way
+    else -> {
       more: core receive(c)
-      more = "" then done else head_of(c, got + more, got _size > 3 then got _size - 3 else 0)
+      if more = "" { done } else { head_of(c, got + more, if got _size > 3 { got _size - 3 } else { 0 }) }
     }
   }
   body_of(c Number, parts List, n Number, size Number): {
-    n >= size then core text_join(parts) else {
+    if n >= size { core text_join(parts) } else {
       more: core receive(c)
-      more = "" then done else body_of(c, parts add more, n + more _size, size)
+      if more = "" { done } else { body_of(c, parts add more, n + more _size, size) }
     }
   }
-  names: {_200: "OK", _400: "Bad Request", _404: "Not Found", _405: "Method Not Allowed", _411: "Length Required", _413: "Content Too Large", _422: "Unprocessable Content", _500: "Internal Server Error"}
+  names: {_200: "OK", _400: "Bad Request", _404: "Not Found", _405: "Method Not Allowed", _411: "Length Required", _413: "Content Too Large", _422: "Unprocessable Content", _431: "Request Header Fields Too Large", _500: "Internal Server Error"}
   send(c Number, status Number, body String, extra String, ends Bool, bare Bool): {
-    core transmit(c, "HTTP/1.1 " + status text + " " + core map_get(names, "_" + status text) + "\r\nContent-Type: application/json\r\nX-Content-Type-Options: nosniff\r\nContent-Length: " + body _size text + "\r\n" + extra + (ends then "Connection: close\r\n" else "") + "\r\n" + (bare then "" else body))
+    core transmit(c, "HTTP/1.1 " + status text + " " + core dict_get(names, "_" + status text) + "\r\nContent-Type: application/json\r\nX-Content-Type-Options: nosniff\r\nContent-Length: " + body _size text + "\r\n" + extra + (if ends { "Connection: close\r\n" } else { "" }) + "\r\n" + (if bare { "" } else { body }))
   }
 
-  -- [status, content, more header lines]
+  # [status, content, more header lines]
   reply(method String, address String, body String): {
     ask: core text_find(address, "?", 0)
-    path: decoded(ask < 0 then address else address _cut(0, ask), false) | else(e) { "" }
-    doors_here: doors opened where(d) { d path = path }
-    doors_here size = 0 then [404, json write({error: path + " is not found"}), ""] else {
+    path: decoded(if ask < 0 { address } else { address _cut(0, ask) }, false) | else(e) { "" }
+    doors_here: doors opened filter(d -> d path = path)
+    if doors_here size = 0 { [404, json write({error: path + " is not found"}), ""] } else {
       d: doors_here _at 0
-      wanted: d changes then "POST" else "GET"
-      method != wanted && not (wanted = "GET" && method = "HEAD") then [405, json write({error: "use " + wanted}), "Allow: " + wanted + "\r\n"] else {
+      wanted: if d changes { "POST" } else { "GET" }
+      if method != wanted && not (wanted = "GET" && method = "HEAD") { [405, json write({error: "use " + wanted}), "Allow: " + wanted + "\r\n"] } else {
         {
-          -- what was wrong is known only where the request ran
-          r: core renew(core shared("again"), () { { ["", ask_door(d, ask < 0 then "" else address _cut(ask + 1, address _size), body)] } | else(e) { [core cell("kind"), e, checks told(e)] } })
-          r _at 0 = "" then [200, json write(r _at 1), ""] else refused(method + " " + path, r _at 0, r _at 1, r _at 2)
-        } | else(e) { refused(method + " " + path, core cell("kind"), e, []) }
+          # what was wrong is known only where the request ran
+          r: core renew(core shared("again"), () -> { ["", ask_door(d, if ask < 0 { "" } else { address _cut(ask + 1, address _size) }, body)] } | else(e) { [core cell("kind"), e, core trail(), checks told(e)] })
+          if r _at 0 = "" { [200, json write(r _at 1), ""] } else {
+            stops unexpected(r _at 0, r _at 1)
+            refused(method + " " + path, r _at 0, r _at 1 + trails surprising(r _at 0, r _at 2), r _at 3)
+          }
+        } | else(e) { refused(method + " " + path, core cell("kind"), e + trails surprising(core cell("kind"), core trail()), []) }
       }
     }
   }
   refused(what String, kind String, e String, all List): {
     status: kind when {
-      "input": 400
-      "notfound": 404
-      "fail": 422
-      else: 500
+      "input" -> 400
+      "notfound" -> 404
+      "fail" -> 422
+      else -> 500
     }
     logs failed(what, e)
-    -- what nobody expected is written down here, and not told to the outside
-    told: {error: status = 500 then "something went wrong" else e replace("\n", ", ")}
-    [status, json write(all size = 0 then told else core map_put(told, "errors", all)), ""]
+    # what nobody expected is written down here, and not told to the outside
+    told: {error: if status = 500 { "something went wrong" } else { e replace("\n", ", ") }}
+    [status, json write(if all size = 0 { told } else { core dict_put(told, "errors", all) }), ""]
   }
-  ask_door(d Map, query String, body String): {
+  ask_door(d Dict, query String, body String): {
     core set_cell("written", "")
     when {
-      d word = "": whole(core global(d id))
-      d changes: {
-        given: body trim = "" then { {} } else json read(body)
-        core type_of(given) != "Map" then core failure("input", "names and values are needed, as in {\"name\": 1}") else whole(core send(core global(d id), d word, values(d, given, false)))
+      d word = "" -> whole(core global(d id))
+      d changes -> {
+        given: if body trim = "" { {} } else { json read(readable(body)) }
+        if core type_of(given) != "Dict" { core failure("input", "names and values are needed, as in {\"name\": 1}") } else { whole(core send(core global(d id), d word, values(d, given, false))) }
       }
-      else: whole(core send(core global(d id), d word, values(d, pairs(query), true)))
+      else -> whole(core send(core global(d id), d word, values(d, pairs(query), true)))
     }
   }
-  -- the answer is read to its end while the names of this request are still there
-  whole(thing): core has_operation(thing, "_value") then thing _value else thing
-  values(d Map, given Map, loose Bool): {
-    strange: core map_keys(given) where(k) { not (d names has k) }
-    strange size > 0 then core failure("input", d word + " does not take " + strange _at 0) else {
-      doors ready(d id, d word, d names, (lists numbers(0, d names size, [])) each(i) {
+  # the answer is read to its end while the names of this request are still there
+  whole(thing): if core has_operation(thing, "_value") { thing _value } else { thing }
+  values(d Dict, given Dict, loose Bool): {
+    strange: core dict_keys(given) filter(k -> not (d names has k))
+    if strange size > 0 { core failure("input", d word + " does not take " + strange _at 0) } else {
+      doors ready(d id, d word, d names, (lists numbers(0, d names size, [])) map(i -> {
         n: d names _at i
-        checks tried(n, () { core map_has(given, n) then doors turned(core map_get(given, n), d kinds _at i, n, loose) else doors absent(n, d kinds _at i) })
-      })
+        checks tried(n, () -> if core dict_has(given, n) { doors turned(core dict_get(given, n), d kinds _at i, n, loose) } else { doors absent(n, d kinds _at i) })
+      }))
     }
   }
   pairs(query String): {
-    query = "" then { {} } else {
-      query split "&" | fold(m: {}, x) {
-        at: core text_find(x, "=", 0)
-        at < 0 then core map_put(m, decoded(x, true), "") else core map_put(m, decoded(x _cut(0, at), true), decoded(x _cut(at + 1, x _size), true))
-      }
+    if query = "" { {} } else {
+      query split "&" | reduce({}, (m, x) -> {
+        at: core text_find(x + "=", "=", 0)
+        name: decoded(x _cut(0, at), true)
+        if core dict_has(m, name) { core failure("input", name + " is given twice") } else { core dict_put(m, name, if at < x _size { decoded(x _cut(at + 1, x _size), true) } else { "" }) }
+      })
     }
   }
   decoded(s String, plus Bool): {
-    s has "%" || plus && s has "+" then core text_of(bytes(s, 0, plus, [])) else s
+    if s has "%" || s has "+" { readable(core text_of(bytes(s, 0, plus, []))) } else { readable(s) }
+  }
+  # what comes from outside has to be text in UTF-8
+  readable(s String): if utf8(s, 0) { s } else { core failure("input", "this is not text in UTF-8") }
+  utf8(s String, i Number): if i >= s _size { true } else {
+    c: s _byte i
+    n: c when { < 128 -> 1, < 194 -> 0, < 224 -> 2, < 240 -> 3, < 245 -> 4, else -> 0 }
+    if n = 0 || i + n > s _size || not (lists numbers(1, n, []) all(k -> texts continues(s _byte(i + k)))) { false } else {
+      second: if n < 3 {
+        0 # no test: only letters of three bytes or more are looked at below
+      } else { s _byte(i + 1) }
+      if c = 224 && second < 160 || c = 237 && second > 159 || c = 240 && second < 144 || c = 244 && second > 143 { false } else { utf8(s, i + n) }
+    }
   }
   bytes(s String, i Number, plus Bool, out List): {
-    i = s _size then out else {
+    if i = s _size { out } else {
       c: s _byte i
-      c = 37 then {
-        i + 3 > s _size then core failure("input", "this address is broken") else bytes(s, i + 3, plus, out add digit(s _byte (i + 1)) * 16 + digit(s _byte (i + 2)))
-      } else bytes(s, i + 1, plus, out add (c = 43 && plus then 32 else c))
+      if c = 37 {
+        if i + 3 > s _size { core failure("input", "this address is broken") } else { bytes(s, i + 3, plus, out add digit(s _byte (i + 1)) * 16 + digit(s _byte (i + 2))) }
+      } else { bytes(s, i + 1, plus, out add (if c = 43 && plus { 32 } else { c })) }
     }
   }
   digit(c Number): when {
-    numbers digit(c): c - 48
-    c >= 97 && c <= 102: c - 87
-    c >= 65 && c <= 70: c - 55
-    else: core failure("input", "this address is broken")
+    numbers digit(c) -> c - 48
+    c >= 97 && c <= 102 -> c - 87
+    c >= 65 && c <= 70 -> c - 55
+    else -> core failure("input", "this address is broken")
   }
 
-  -- an object shared as network can stand in for all of it
-  fetch(address String, headers Map): core shared("network") != done then core send(core shared("network"), "answer", [{method: "GET", address: address, headers: headers}]) else {
+  # an object shared as network can stand in for all of it
+  fetch(address String, headers Dict): if core shared("network") != done { core send(core shared("network"), "answer", [{method: "GET", address: address, headers: headers}]) } else {
     outside check("read " + address, "network")
     read(address, asked(address, headers, done, 5))
   }
-  post(address String, headers Map, content): core shared("network") != done then core send(core shared("network"), "answer", [{method: "POST", address: address, headers: headers, content: content}]) else {
+  post(address String, headers Dict, content): if core shared("network") != done { core send(core shared("network"), "answer", [{method: "POST", address: address, headers: headers, content: content}]) } else {
     outside check("send to " + address, "network")
-    typed: core map_keys(headers) any(k) { envelope outside_name(k) = "content-type" }
-    read(address, asked(address, typed then headers else core map_put(headers, "content_type", "application/json"), envelope content(headers, content), 5))
+    typed: core dict_keys(headers) any(k -> envelope outside_name(k) = "content-type")
+    read(address, asked(address, if typed { headers } else { core dict_put(headers, "content_type", "application/json") }, envelope content(headers, content), 5))
   }
-  -- An address can send on to another one. A key goes only to the place it was written for
-  asked(address String, headers Map, content, left Number): {
+  # An address can send on to another one. A key goes only to the place it was written for
+  asked(address String, headers Dict, content, left Number): {
     r: core fetch(address, content, envelope written(headers))
     status: r _at 0
     next: r _at 3
     when {
-      not ([301, 302, 303, 307, 308] has status && (next starts "http://" || next starts "https://")): r
-      left = 0: core failure("unexpected", address + " is sent on again and again")
-      else: {
-        kept: envelope place(next) = envelope place(address) then headers else envelope harmless(headers)
-        asked(next, kept, status >= 307 then content else done, left - 1)
+      not ([301, 302, 303, 307, 308] has status && (next starts "http://" || next starts "https://")) -> r
+      left = 0 -> core failure("unexpected", address + " is sent on again and again")
+      else -> {
+        kept: if envelope place(next) = envelope place(address) { headers } else { envelope harmless(headers) }
+        asked(next, kept, if status >= 307 { content } else { done }, left - 1)
       }
     }
   }
   read(address String, r List): {
     status: r _at 0
     status when {
-      404: core failure("notfound", address + " is not found")
-      < 200, > 299: core failure("unexpected", address + " answered " + status text)
-      else: r _at 1 has "json" then json read(r _at 2) else r _at 2
+      404 -> core failure("notfound", address + " is not found")
+      < 200, > 299 -> core failure("unexpected", address + " answered " + status text)
+      else -> if r _at 1 has "json" { json read(r _at 2) } else { r _at 2 }
     }
   }
 }
 
--- What goes along with a request, next to its content: with { x_api_key: key }
+# What goes along with a request, next to its content: with { x_api_key: key }
 envelope {
-  -- x_api_key is written x-api-key outside
+  # x_api_key is written x-api-key outside
   outside_name(name String): name lower replace("_", "-")
-  -- one line for each. What has nothing in it is left out
-  written(headers Map): core map_keys(headers) each(k) { line(k, core map_get(headers, k)) } | where(l) { l != "" } | join "\n"
+  # one line for each. What has nothing in it is left out
+  written(headers Dict): core dict_keys(headers) map(k -> line(k, core dict_get(headers, k))) | filter(l -> l != "") | join "\n"
   line(name String, value): {
     parts: when {
-      core type_of(value) = "List": value
-      value = done: []
-      else: [value]
+      core type_of(value) = "List" -> value
+      value = done -> []
+      else -> [value]
     }
-    all: parts each(v) { part(name, v) } | join " "
-    all = "" then "" else outside_name(name) + ": " + all
+    all: parts map(v -> part(name, v)) | join " "
+    if all = "" { "" } else { outside_name(name) + ": " + all }
   }
   part(name String, value): {
     kind: core type_of(value)
     t: kind when {
-      "Secret": value _hidden
-      "String": hiding(name, value)
-      "Number", "Bool": value text
-      else: core failure("input", "the header " + name + " is a text, a number, a Secret, or a list of them, not " + doors a_kind(kind))
+      "Secret" -> value _hidden
+      "String" -> hiding(name, value)
+      "Number", "Bool" -> value text
+      else -> core failure("input", "the header " + name + " is a text, a number, a Secret, or a list of them, not " + doors a_kind(kind))
     }
-    (lists numbers(0, t _size, [])) any(i) { t _byte i < 32 || t _byte i = 127 } then core failure("input", "the header " + name + " has to be one line") else t
+    if (lists numbers(0, t _size, [])) any(i -> t _byte i < 32 || t _byte i = 127) { core failure("input", "the header " + name + " has to be one line") } else { t }
   }
-  hiding(name String, value String): value has "***" then core failure("input", "a Secret inside a text is only ***. Write its parts in a list, as in " + name + ": [\"Bearer\", key]") else value
-  -- looked at where it is written, not only when it is sent
-  checked(headers Map): {
-    core map_keys(headers) each(k) {
+  hiding(name String, value String): if value has "***" { core failure("input", "a Secret inside a text is only ***. Write its parts in a list, as in " + name + ": [\"Bearer\", key]") } else { value }
+  # looked at where it is written, not only when it is sent
+  checked(headers Dict): {
+    for k in core dict_keys(headers) {
       when {
-        ["scheme", "host", "port", "path", "query"] has k: core failure("input", k + " is a part of the address, not a header")
-        k = "" || not letters(k): core failure("input", texts quoted(k) + " cannot be the name of a header")
-        else: done
+        ["scheme", "host", "port", "path", "query"] has k -> core failure("input", k + " is a part of the address, not a header")
+        k = "" || not letters(k) -> core failure("input", texts quoted(k) + " cannot be the name of a header")
+        else -> done
       }
     }
     written(headers)
     headers
   }
-  letters(k String): (lists numbers(0, k _size, [])) all(i) { letter(k _byte i) }
+  letters(k String): (lists numbers(0, k _size, [])) all(i -> letter(k _byte i))
   letter(c Number): ascii in_name(c) || c = 45
-  -- content goes as JSON, and a text goes as it is when the header says that it is something else
-  content(headers Map, thing): {
-    kind: core map_keys(headers) fold(out: "json", k) { outside_name(k) = "content-type" then line(k, core map_get(headers, k)) lower else out }
+  # content goes as JSON, and a text goes as it is when the header says that it is something else
+  content(headers Dict, thing): {
+    kind: core dict_keys(headers) reduce("json", (out, k) -> if outside_name(k) = "content-type" { line(k, core dict_get(headers, k)) lower } else { out })
     when {
-      kind has "json": json write(thing)
-      core type_of(thing) = "String": thing
-      else: core failure("input", "only a String can be sent as " + kind _cut(14, kind _size) + ", not " + doors a_kind(core type_of(thing)))
+      kind has "json" -> json write(thing)
+      core type_of(thing) = "String" -> thing
+      else -> core failure("input", "only a String can be sent as " + kind _cut(14, kind _size) + ", not " + doors a_kind(core type_of(thing)))
     }
   }
-  -- https://example.com:8000 of a whole address
+  # https://example.com:8000 of a whole address
   place(address String): {
     at: core text_find(address, "://", 0) + 3
-    end: (lists numbers(at, address _size, [])) where(i) { [47, 63, 35] has (address _byte i) }
-    address _cut(0, end size > 0 then end _at 0 else address _size) lower
+    end: (lists numbers(at, address _size, [])) filter(i -> [47, 63, 35] has (address _byte i))
+    address _cut(0, if end size > 0 { end _at 0 } else { address _size }) lower
   }
-  harmless(headers Map): core map_keys(headers) fold(out: {}, k) { ["accept", "content-type"] has outside_name(k) then core map_put(out, k, core map_get(headers, k)) else out }
+  harmless(headers Dict): core dict_keys(headers) reduce({}, (out, k) -> if ["accept", "content-type"] has outside_name(k) { core dict_put(out, k, core dict_get(headers, k)) } else { out })
 }
 
 api {

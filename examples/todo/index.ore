@@ -1,5 +1,5 @@
--- bin/ore examples/todo, then open http://localhost:8000/todos/open_ones
-@check {
+# bin/ore examples/todo, then open http://localhost:8000/todos/open_ones
+@policy {
   text: not empty
 }
 Todo {
@@ -17,8 +17,8 @@ Todos {
 @share
 todos {
   @use(db)
-  every_one: db todos sort created
-  open_ones: db todos where not finished
+  every_one: db todos | sort created
+  open_ones: db todos | filter not finished
   plan(text String): db todos add Todo(text: text, finished: false)
   finish(id ID): db todos update id {finished: true}
 }

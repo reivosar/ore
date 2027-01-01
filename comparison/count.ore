@@ -1,0 +1,20 @@
+# Counts the lines and the words and symbols of programs. Empty lines are not counted.
+# bin/ore comparison/count.ore counter measure fastapi "comparison/api/fastapi/app.py"
+# Several files go into the same " ". What stands between the notes BEGIN finish and END finish is counted apart.
+
+counter {
+  @use(files)
+  measure(label String, paths String): {
+    text: paths split " " | map(p -> files find p | read) | join "\n"
+    whole: text replace("(?m)^\s*(#|//) (BEGIN|END) finish.*$" pattern, "")
+    less: text replace("(?s)[ \t]*(#|//) BEGIN finish.*?(#|//) END finish[^\n]*\n?" pattern, "")
+    a: sizes(less)
+    b: sizes(whole)
+    "COUNT $(label pad_right 12) crud: $(a rows) lines $(a tokens) tokens | with finish: $(b rows) lines $(b tokens) tokens (+$(b tokens - a tokens))"
+  }
+  sizes(text String): {
+    rows: text split "\n" | filter(l -> l trim != "") | size
+    tokens: text matches ("\w+|[^\w\s]" pattern) | size
+    {rows: rows, tokens: tokens}
+  }
+}

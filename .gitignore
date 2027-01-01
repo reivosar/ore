@@ -10,3 +10,4 @@ __pycache__/
 .env
 examples/mail/letters.txt
 examples/sales/totals.csv
+bin/before/

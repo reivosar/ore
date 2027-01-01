@@ -8,8 +8,8 @@ sales {
   double(n Number): n * 2
   between(a Date, b Date): (b - a) days
   greet(name String): "hello " + name
-  sum(numbers List[Number]): numbers total
-  loud(yes Bool): yes then { "LOUD" } else { "quiet" }
+  sum(numbers List[Number]): numbers sum
+  loud(yes Bool): if yes { "LOUD" } else { "quiet" }
   count: 3
   nothing(name String): done
   record(sale): sale amount
@@ -40,6 +40,7 @@ api open hours
 --- ore . sales nothing x
 --- ore . sales stop enough
 enough
+  index.ore line 14: stop(why String): { fail why }
 (exit 1)
 
 === what is typed wrong at the terminal is told, and nothing runs
@@ -95,11 +96,11 @@ closing {
     done
   }
   close(day Date): {
-    sum: db orders where(o) { o day = day } | total amount
+    sum: db orders filter(o -> o day = day) | sum amount
     db closings add Closing(day: day, sum: sum)
     sum
   }
-  sums: db closings each sum
+  sums: db closings map sum
 }
 @every(1 day) closing close(clock today)
 --- file tables.sql
@@ -146,7 +147,7 @@ shop double 1
 --- ore one.ore
 2
 
-=== a length, a list, a Map and a type are typed the way they are written in ore
+=== a length, a list, a Dict and a type are typed the way they are written in ore
 --- file index.ore
 Line {
   name String
@@ -159,11 +160,11 @@ Order {
 }
 shop {
   wait_for(d Duration): d hours
-  waits(all List[Duration]): all each hours
-  options(o Map): o
+  waits(all List[Duration]): all map hours
+  options(o Dict): o
   place(line): line name + " " + line count text
   order(order): order day text + " " + order lines size text + " " + order gift text
-  sums(n List[Number]): n total
+  sums(n List[Number]): n sum
   names(n List[String]): n
   say(text String): text
 }

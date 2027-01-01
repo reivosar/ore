@@ -1,0 +1,143 @@
+# The tables that ore makes from the types of the app, so that what is kept is written only once.
+stores {
+  plain(kind String): if kind starts "Optional[" { doors inner(kind) } else { kind }
+  table_of(d Def): conventions plural(conventions small(d name))
+
+  # Every table the app uses: {name, type, file, line, hand, columns}. hand: a .sql file makes it, so ore leaves it alone
+  planned(world World, read List, queries List): {
+    kept: dicts values(world types) filter(d -> not (d object) && (d attrs has "_saved"))
+    # at the prompt, what is asked comes after db tables
+    everything: read any(r -> r file path = "")
+    asked: read reduce({}, (m, r) -> r nodes reduce(m, (q, x) -> sent(x node, q, core dict_get(world kinds, r file folder))))
+    written: queries filter(q -> not (q making))
+    first: kept filter(d -> everything || core dict_has(asked, d id) || (written any(q -> projects mentions(q sql, table_of(d)))))
+    used: reached(kept, first)
+    makers: queries reduce([], (out, q) -> out + q creates)
+    all: used map(d -> {
+      name: table_of(d), type: d name, file: d file, line: d line
+      hand: makers has table_of(d), columns: columns_of(d, used)
+    })
+    {list: all, makes: everything || core dict_has(asked, "tables"), wrong: twice(all, 0, [])}
+  }
+  # the types whose tables are asked for in db orders, and "tables" for db tables
+  sent(n Node, out Dict, kinds Dict): {
+    to: if n kind = "send" { n kids _at 0 } else { n }
+    here: if n kind != "send" || to kind != "word" || to text != "db" { out } else {
+      id: conventions one(kinds, n text)
+      core dict_put(out, if id = "" { n text } else { id }, true)
+    }
+    n kids reduce(here, (m, k) -> sent(k, m, kinds))
+  }
+  # what a record holds from other tables needs those tables too
+  reached(kept List, used List): {
+    more: kept filter(d -> not (used any(u -> u id = d id)) && (used any(u -> holds(u, d id))))
+    if more size = 0 { used } else { reached(kept, used + more) }
+  }
+  holds(d Def, id String): d kinds any(k -> plain(k) = id || k = "List[" + id + "]")
+  twice(all List, i Number, out List): if i = all size { out } else {
+    t: all _at i
+    older: lists part(all, 0, i) filter(o -> o name = t name && not (t hand))
+    twice(all, i + 1, if older size = 0 { out } else {
+      o: older _at 0
+      out add projects mistake(t file, t line, t type + " and " + o type + " in " + o file + " are both kept in the table " + t name + ". Give one of them another name")
+    })
+  }
+
+  columns_of(d Def, used List): {
+    own: (lists numbers(0, d attrs size, [])) reduce([], (out, i) -> out + column(d attrs _at i, d kinds _at i, used))
+    # an Item that stands in the items of an Order knows its order_id
+    above: used filter(u -> u kinds has ("List[" + d id + "]")) map(u -> linked(conventions small(u name), u, false))
+    lost: above filter(c -> not (own any(o -> o name = c name)))
+    times: ["created", "updated"] map(n -> {name: n, says: "Date", sort: "other", declared: "text", needed: false})
+    ([{name: "id", says: "ID", sort: "other", declared: id_sort(d) + " primary key" + (if id_sort(d) = "text" { " not null" } else { "" }), needed: true}] + own) + lost + times
+  }
+  column(name String, kind String, used List): {
+    k: plain(kind)
+    other: used filter(u -> u id = k)
+    when {
+      name starts "_" || (["id", "created", "updated"] has name) -> []
+      kept scalar(k) -> {
+        sort: k when {
+          "Number", "Bool", "Duration" -> "number"
+          "String", "Secret" -> "text"
+          else -> "other"
+        }
+        [{name: name, says: shower type_name(kind), sort: sort, declared: if sort = "number" { "numeric" } else { "text" }, needed: k = kind}]
+      }
+      other size > 0 -> [linked(name, other _at 0, k = kind)]
+      # a list of records has a table of its own
+      else -> []
+    }
+  }
+  linked(name String, to Def, needed Bool): {name: name + "_id", says: to name, sort: "other", declared: id_sort(to), needed: needed}
+  id_sort(d Def): if (lists numbers(0, d attrs size, [])) any(i -> d attrs _at i = "id" && plain(d kinds _at i) = "Number") { "integer" } else { "text" }
+
+  # db tables: what is not there yet is made, and nothing that is there is changed. Then comes tables.sql
+  make(sql String): {
+    all: if core shared("tables") = done { [] } else { core shared("tables") }
+    wholes run(() -> all filter(t -> not (t hand)) map(t -> put_up(t)))
+    if sql = "" { done } else { base run(sql) }
+    wrong: all reduce([], (out, t) -> out + misfits(t))
+    if wrong size > 0 { core failure("unexpected", wrong join "\n") } else { done }
+  }
+  put_up(t Dict): {
+    there: looked(t name)
+    lost: missing(t, there)
+    stopped: blocked(t, there)
+    when {
+      there size = 0 -> base change("create table " + base quoted(t name) + " (" + (t columns map(c -> spelled(c)) | join ", ") + ")", [])
+      stopped size > 0 -> core failure("unexpected", stopped join "\n")
+      else -> {
+        for c in lost { base change("alter table " + base quoted(t name) + " add column " + spelled(c), []) }
+        tight(t, there) map(c -> loosen(t name, c name))
+      }
+    }
+  }
+  # what may be left out now, and could not be before
+  tight(t Dict, there List): t columns filter(c -> not (c needed) && (there any(r -> r _at 0 = c name && r _at 2 = 1)))
+  # an older SQLite does not know how. Then misfits tells it
+  loosen(table String, name String): {
+    base change("alter table " + base quoted(table) + " alter column " + base quoted(name) + " drop not null", [])
+  } | else(e) { done }
+  spelled(c Dict): base quoted(c name) + " " + c declared + (if c needed && c name != "id" { " not null" } else { "" })
+  looked(name String): lists part(base ask("select name, type, \"notnull\" from pragma_table_info(?)", [name]), 1, 1000000)
+  missing(t Dict, there List): t columns filter(c -> not (there any(r -> r _at 0 = c name)))
+
+  # a column that has to be filled cannot be added to records that have nothing for it
+  blocked(t Dict, there List): {
+    lost: missing(t, there) filter(c -> c needed)
+    if there size = 0 || lost size = 0 { [] } else {
+      n: base ask("select count(*) from " + base quoted(t name), []) _at 1 _at 0
+      if n = 0 { [] } else { lost map(c -> {
+        "the table " + t name + " has " + n text + (if n = 1 { " record" } else { " records" }) + " without " + c name + ". Write " + c name + " Optional[" + c says + "] in " + t type + ", or add the column with db run"
+      }) }
+    }
+  }
+  # a column that is there, and keeps something else than its type says
+  misfits(t Dict): {
+    there: looked(t name)
+    tight: if t hand { [] } else { tight(t, there) }
+    there reduce([], (out, r) -> {
+      c: t columns filter(x -> x name = r _at 0)
+      if c size = 0 { out } else { out + misfit(t, c _at 0, keeps(r _at 1)) }
+    }) + (tight map(c -> unlike(t, c, "cannot be empty")))
+  }
+  unlike(t Dict, c Dict, what String): "the column " + c name + " of the table " + t name + " " + what + ", and " + t type + " says " + c says + ". ore does not change a column that is there: change it with db run"
+  misfit(t Dict, c Dict, keeps String): {
+    when {
+      c sort = "number" && keeps = "text" -> [unlike(t, c, "keeps text")]
+      c sort = "text" && keeps = "number" -> [unlike(t, c, "keeps numbers")]
+      else -> []
+    }
+  }
+  # what SQLite makes of the word behind the name of a column
+  keeps(declared String): {
+    w: declared upper
+    when {
+      w has "INT" -> "number"
+      ["CHAR", "CLOB", "TEXT"] any(x -> w has x) -> "text"
+      w = "" || w has "BLOB" -> "other"
+      else -> "number"
+    }
+  }
+}

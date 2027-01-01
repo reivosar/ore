@@ -7,12 +7,12 @@ Answer an HTTP request with the same list, as JSON.
 | | ore | Python | Go | Rust | Elixir | Java |
 |---|---|---|---|---|---|---|
 | Lines | 2 | 17 | 36 | 28 | 22 | 27 |
-| Words and symbols | 10 | 140 | 235 | 263 | 154 | 253 |
+| Words and symbols | 11 | 140 | 235 | 263 | 154 | 253 |
 
 ## ore
 
 ```
-big: files where size > 1000000
+big: files | filter size > 1000000
 api open big
 ```
 

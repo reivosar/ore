@@ -6,6 +6,7 @@
 0.3
 1320
 "One apple is 1200 yen, and three are 3600 yen"
+42
 ["apple", "banana", "cherry"]
 
 === the example choose
@@ -30,6 +31,12 @@ true
 ["red: 2", "yellow: 2"]
 [3, 2, 1]
 15
+{red: ["apple", "cherry"], yellow: ["banana", "lemon"]}
+[3, 7]
+apple
+banana
+cherry
+lemon
 
 === the example words
 --- example words.ore
@@ -104,6 +111,61 @@ true
 ["sold", "only 0 of apple left", "sold"]
 ["apple: 0", "banana: 0"]
 ["apple", "apple", "banana"]
+
+=== the example policies
+--- example policies
+--- ore .
+"maker_name must not be empty\namount must be from 1 to 100"
+"name must have at most 8 characters"
+Sample(name: "tea", amount: 0)
+"amount must be from 0 to 3"
+"the end must be after the start"
+"a mail address or a phone number is needed"
+"mail must be an email address"
+"Hello, Hanako Yamada"
+"name must have at most 8 characters"
+2
+"name must not be empty"
+"amount must be from 10 to 1000"
+"name must not be empty"
+"500 of tea"
+
+=== the example bank
+--- example bank
+--- ore .
+100
+0
+0
+"ann gave 30 to bob"
+"balance must be 0 or more"
+"there are no accounts"
+["ann: 70", "bob: 30", "cat: 0"]
+"there are no accounts"
+["ann: 70", "bob: 30", "cat: 0"]
+["ann gave 10 to bob", "ann gave 10 to cat", "dan got nothing: there are no accounts"]
+["ann: 50", "bob: 40", "cat: 10"]
+"bob is closed. bob gave 40 to cat"
+"ann only tried it out"
+["ann: 50", "cat: 50"]
+4
+--- ore .
+100
+0
+0
+"ann gave 30 to bob"
+"balance must be 0 or more"
+"there are no accounts"
+["ann: 70", "bob: 30", "cat: 0"]
+"there are no accounts"
+["ann: 70", "bob: 30", "cat: 0"]
+["ann gave 10 to bob", "ann gave 10 to cat", "dan got nothing: there are no accounts"]
+["ann: 50", "bob: 40", "cat: 10"]
+"bob is closed. bob gave 40 to cat"
+"ann only tried it out"
+["ann: 50", "cat: 50"]
+4
+--- ore test
+3 passed, 0 failed
 
 === the example search
 --- example search

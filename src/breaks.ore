@@ -1,0 +1,196 @@
+# Whether the tests would notice a mistake. ore is broken on purpose in one place, makes itself, and runs all cases.
+# When none of them fails, nobody would have noticed that mistake either, and a test is missing.
+#
+#   bin/ore --break        the lines that are new since the last ./make.sh, and the cases that are new
+#   bin/ore --break 100    so many places anywhere. What nobody noticed is kept in tests/missed.txt
+#   bin/ore --break missed only what is in tests/missed.txt. What is noticed now leaves it
+#
+# A line where a break changes nothing but the time it takes ends with the note "no test:" and the reason.
+
+breaks {
+  kept: "bin/before"
+  missed_file: "tests/missed.txt"
+  start(given List): {
+    place: cases room
+    ok: when {
+      given size > 0 && given _at 0 = "missed" -> once_more(place)
+      given size > 0 -> anywhere(place, numbers read(given _at 0))
+      not there(kept) -> first_time
+      else -> since(place)
+    }
+    cases clear(place)
+    if ok { done } else { main leave(1) }
+  }
+
+  there(path String): { core file_info(path) _at 1 >= 0 } | else(e) { false }
+  # ./make.sh ends with this: what it has just accepted is what the next one is compared with
+  keep: {
+    if there(kept) { cases clear(kept) } else { done }
+    core folder_make(kept)
+    for d in ["src", "rt", "tests"] { cases copy(d, kept + "/" + d) }
+  }
+  first_time: {
+    core out("there is no $kept to compare with yet, so nothing was broken on purpose\n")
+    true
+  }
+
+  # what is new has to be noticed
+  since(place String): {
+    all: files reduce([], (out, f) -> out + (places(f) filter(b -> not (b old))))
+    some: picked(all, 60)
+    missed: tried(place, some, [])
+    for b in missed { core out("no test notices this: " + told(b) + "\n") }
+    idle: idle_cases(place)
+    for c in idle { core out("this case has never failed, so nothing shows that it finds anything: " + c file + ": " + c name + "\n") }
+    core out(some size text + " breaks in what is new, " + missed size text + " not noticed\n")
+    missed size = 0 && idle size = 0
+  }
+  anywhere(place String, n Number): {
+    missed: tried(place, picked(files reduce([], (out, f) -> out + places(f)), n), [])
+    for b in missed { core out("no test notices this: " + told(b) + "\n") }
+    core out(n text + " breaks, " + missed size text + " not noticed\n")
+    known: lines_in(missed_file)
+    core file_write(missed_file, known + (missed map(b -> told(b))) | unique | sort | map(l -> l + "\n") | join)
+    true
+  }
+  once_more(place String): {
+    known: lines_in(missed_file)
+    all: files reduce([], (out, f) -> out + places(f)) filter(b -> known has told(b))
+    missed: tried(place, all, [])
+    for b in missed { core out("no test notices this: " + told(b) + "\n") }
+    core out(all size text + " breaks, " + missed size text + " not noticed\n")
+    core file_write(missed_file, missed map(b -> told(b)) | unique | sort | map(l -> l + "\n") | join)
+    true
+  }
+  # a file that is not there has none
+  lines_in(path String): { texts lines_of(core file_read(path)) } | else(e) { [] }
+  told(b Dict): b file + ": " + b was + " -> " + b new + " at " + (b at + 1) text + ": " + b text
+
+  # A new case is right to be there when the ore of before fails it, when it says what always holds,
+  # or when it notices one of the breaks that nobody noticed until now
+  idle_cases(place String): {
+    before: { cases all_in(kept + "/tests") } | else(e) { [] }
+    fresh: (cases all_in("tests")) filter(c -> not (before any(b -> b name = c name && b parts = c parts)) && not (c parts any(p -> p word = "always")))
+    ore: core real_path("bin/ore")
+    # a case that was there before passes, or the answers about the new ones mean nothing
+    if before size > 0 && not cases quiet(ore, place + "/idle", [before _at 0]) { core failure("unexpected", "bin/ore fails " + before _at 0 name + ", so nothing can be said about the new cases") } else { done }
+    idle: fresh filter(c -> cases quiet(ore, place + "/idle", [c]))
+    if idle size = 0 { [] } else {
+      known: lines_in(missed_file)
+      # those of before count too: a case that has noticed one has already taken it out of the list
+      unknown: lines_in(kept + "/" + missed_file) + known
+      all: files reduce([], (out, f) -> out + places(f)) filter(b -> unknown has told(b))
+      still: tried(place, all, idle map(c -> c name))
+      found: all filter(b -> not (still has b)) map(b -> told(b))
+      core file_write(missed_file, known filter(l -> not (found has l)) map(l -> l + "\n") | join)
+      if found size > 0 { [] } else { idle }
+    }
+  }
+
+  # the tools that are used only here are not a part of it
+  tools: ["src/itself.ore", "src/claims.ore", "src/breaks.ore", "src/coverage.ore", "src/talker.ore"]
+  files: ["src", "rt"] reduce([], (out, d) -> out + (core file_list(d) map(i -> d + "/" + i _at 0))) | filter(f -> f ends ".ore" && not (tools has f)) | sort
+  signs: [[" < ", " <= "], [" <= ", " < "], [" > ", " >= "], [" >= ", " > "], [" = ", " != "], [" != ", " = "], [" && ", " || "], [" || ", " && "], [" + ", " - "], [" - ", " + "], ["not (", "("]]
+  places(file String): {
+    before: lines_in(kept + "/" + file) reduce({}, (m, l) -> core dict_put(m, l trim, true))
+    lines: core file_read(file) split "\n"
+    (lists numbers(0, lines size, [])) reduce([], (out, n) -> {
+      l: lines _at n
+      c: bare(l, 0, false, [])
+      old: core dict_has(before, l trim)
+      if l has "# no test:" || c trim = "" { out } else {
+        by_sign: signs reduce([], (o, s) -> o + (found(c, s _at 0, 0, []) map(at -> [at, s _at 0, s _at 1])))
+        by_word: patterned(c, "\\btrue\\b", w -> "false") + patterned(c, "\\bfalse\\b", w -> "true") + patterned(c, "(?:^|[ (\\[])[0-9]+(?:\$|[ ,)\\]])", w -> w)
+        out + ((by_sign + by_word) map(b -> {file: file, line: n, at: b _at 0, was: b _at 1, new: b _at 2, text: l trim, old: old}))
+      }
+    })
+  }
+  found(c String, s String, from Number, out List): {
+    at: core text_find(c, s, from)
+    if at < 0 { out } else { found(c, s, at + 1, out add at) }
+  }
+  # a number becomes the next one. What stands around it stays
+  patterned(c String, p String, do Block): {
+    spans: core pattern_spans(c, patterns read(p) _source, 1000000000)
+    lists numbers(0, core div(spans size, 2), []) map(i -> {
+      w: c _cut(spans _at (2 * i), spans _at (2 * i + 1))
+      n: core text_cuts(w, core pattern_spans(w, patterns read("[0-9]+") _source, 1), true)
+      if n size = 0 { [spans _at (2 * i), w, core run(do, w)] } else {
+        before: core text_find(w, n _at 0, 0)
+        [spans _at (2 * i) + before, n _at 0, (numbers read(n _at 0) + 1) text]
+      }
+    })
+  }
+  # the line without its texts and notes, as long as it was
+  bare(l String, i Number, inside Bool, out List): if i >= l _size { core text_of(out) } else {
+    c: l _byte i
+    when {
+      inside && c = 92 -> bare(l, i + 2, true, (out add 126) add 126)
+      c = 34 -> bare(l, i + 1, not inside, out add 126)
+      inside || c > 127 -> bare(l, i + 1, inside, out add 126)
+      c = 35 && (i = 0 || l _byte (i - 1) = 32) -> core text_of(out)
+      else -> bare(l, i + 1, false, out add c)
+    }
+  }
+  picked(all List, n Number): if all size <= n { all } else { lists part(all sort(b -> chance roll(1000000000)), 0, n) }
+
+  # the breaks that none of the cases notices. only: the names of the cases, or [] for all.
+  # One more ore is made without any break. When that one is noticed too, the cases fail for another reason
+  tried(place String, all List, only List): if all size = 0 { [] } else {
+    core share("breaks", [{file: files _at 0, line: 0, at: 0, was: "", new: "", text: "", old: false}] + all)
+    core share("break", 0)
+    core share("breaks missed", [])
+    workers: [1, 2, 3, 4, 5, 6, 7] map(i -> core task(() -> worker(place, only)))
+    for w in workers { core settle(w) }
+    missed: core shared("breaks missed")
+    if missed any(b -> b new = "") { missed filter(b -> b new != "") } else { core failure("unexpected", "the cases fail without any break too, so nothing can be said about the breaks") }
+  }
+  worker(place String, only List): {
+    core lock("break")
+    i: core shared("break")
+    core share("break", i + 1)
+    core unlock("break")
+    if i >= core shared("breaks") size { done } else {
+      b: core shared("breaks") _at i
+      if noticed(place + "/b" + i text, b, only) { done } else {
+        core lock("break")
+        core share("breaks missed", core shared("breaks missed") add b)
+        core unlock("break")
+      }
+      worker(place, only)
+    }
+  }
+  # A broken ore may do anything, so macOS lets it write only in the folder that is made for it
+  fence(folder String): "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"$folder\") (subpath \"/dev\"))"
+  noticed(folder String, b Dict, only List): {
+    core folder_make(folder)
+    for d in ["src", "rt"] { cases copy(d, folder + "/" + d) }
+    lines: core file_read(b file) split "\n"
+    l: lines _at (b line)
+    core file_write(folder + "/" + b file, (lists numbers(0, lines size, [])) map(n -> if n = b line { l _cut(0, b at) + b new + l _cut(b at + b was _size, l _size) } else { lines _at n }) | join "\n")
+    x: programs start(["/usr/bin/sandbox-exec", "-p", fence(folder), "bin/ore", "--notice", folder] + only, ".", ["TMPDIR=" + folder], folder + "/said")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 120000)
+    if end = done { programs stop(x) } else { done }
+    cases clear(folder)
+    end != 0
+  }
+  # ends well only when nothing was noticed: it makes itself as ./make.sh does, and passes the cases
+  notice(given List): {
+    folder: given _at 0
+    itself make(folder + "/src", folder + "/rt", folder + "/one")
+    again(folder, "one", "two")
+    again(folder, "two", "three")
+    same: core file_read(folder + "/two") = core file_read(folder + "/three")
+    names: lists part(given, 1, given size)
+    wanted: (cases all_in("tests")) filter(c -> names size = 0 || (names has c name))
+    if same && cases quiet(folder + "/three", folder + "/room", wanted) { done } else { main leave(1) }
+  }
+  again(folder String, by String, to_file String): {
+    x: programs start([folder + "/" + by, "--make", folder + "/src", folder + "/rt", folder + "/" + to_file], ".", [], folder + "/making")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 30000)
+    if end = done { programs stop(x) } else { done }
+    if end = 0 { done } else { main leave(1) }
+  }
+}

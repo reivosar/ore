@@ -1,33 +1,33 @@
--- Choosing: then asks one question, and when asks several.
--- bin/ore examples/choose.ore
+# Choosing: if asks one question, and when asks several.
+# bin/ore examples/choose.ore
 
 stock: 3
-stock > 0 then "in stock" else "sold out"
+if stock > 0 { "in stock" } else { "sold out" }
 
--- a question on each line. The first one that is true gives the answer
+# a question on each line. The first one that is true gives the answer
 price: 90
 sold: false
 
 when {
-  sold: "gone"
-  price = 0: "free"
-  price < 100 && stock > 1: "on sale"
-  else: "$price yen"
+  sold -> "gone"
+  price = 0 -> "free"
+  price < 100 && stock > 1 -> "on sale"
+  else -> "$price yen"
 }
 
--- one thing, compared with limits and with values
+# one thing, compared with limits and with values
 size: 42
 
 size when {
-  < 0, > 100: "out of range"
-  >= 80: "large"
-  >= 40: "medium"
-  else: "small"
+  < 0, > 100 -> "out of range"
+  >= 80 -> "large"
+  >= 40 -> "medium"
+  else -> "small"
 }
 
 day: "sat"
 
 day when {
-  "sat", "sun": "closed"
-  else: "open from 9 to 17"
+  "sat", "sun" -> "closed"
+  else -> "open from 9 to 17"
 }

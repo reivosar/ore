@@ -20,20 +20,20 @@ This is the root. Everything below exists to serve it.
 List the files over 1 MB:
 
 ```
-files where size > 1000000
+files | filter size > 1000000
 ```
 
 Give the line a name, and open it as an API:
 
 ```
-big: files where size > 1000000
+big: files | filter size > 1000000
 api open big
 ```
 
 Ask the database the same way:
 
 ```
-db orders where price > 1000
+db orders | filter price > 1000
 ```
 
 [The first two in Python, Go, Rust, Elixir, and Java](../comparison/languages/README.md)
@@ -61,7 +61,7 @@ If something is hard to test, the language is wrong, not the person.
 - Anything can be replaced by a stand-in that answers the same messages. No mocking tools are needed.
 - The clock, chance, files, and the network are objects too, so a test can stand in for them.
 - Tests never touch the real outside world unless told to.
-- Every test starts fresh, with an empty database made from `tables.sql`. The order they run in does not matter.
+- Every test starts fresh, with an empty database made from the types and `tables.sql`. The order they run in does not matter.
 - When something changes, the tests it affects run at once.
 - A failure in real use is written down with its message, so it can be sent again and kept as a test.
 
@@ -79,14 +79,44 @@ fail "nothing to send"
 - The last line is the answer that is right for the line before it, written as the screen shows it, or `fail` and its message. The lines above prepare for it.
 - A line that stands alone only has to work.
 - An answer in the middle of a test is reported, because nothing would look at it.
-- A test that reaches for the outside is stopped. `@share(network, test)` puts a stand-in there. It answers `answer(request Map)`, with the `method`, the `address`, the `headers`, and the `content`.
+- A test that reaches for the outside is stopped. `@share(network, test)` puts a stand-in there. It answers `answer(request Dict)`, with the `method`, the `address`, the `headers`, and the `content`.
+
+### How much the tests reach
+
+`ore test --coverage` also shows how much of the app has run:
+
+```
+7 passed, 0 failed
+
+file             lines  branches  not run
+index.ore        76%    50%       7 when, 12 else, 22-24, 27 if
+shop/order.ore   100%   100%
+all              81%    60%
+```
+
+- **lines** are the lines where something runs. Notes, types, and interfaces are not among them.
+- **branches** are what follows `if`, `else`, and a question in `when { }`. An `else` that was left out counts as well, because a test should also see that nothing happens.
+- **not run** says where to look. `22-24` are lines. `27 if` is a line that has run, but never with what its `if` holds. `7 when` is a question in `when { }` whose answer was never needed.
+- The lines of `index.ore` that stand outside of an object do not run in a test, so they are not counted. A name that is given there is. `.sql` files and policies are not counted.
+- Nothing is rounded up: 100% means that everything has run.
+
+| What is typed | What happens |
+|---|---|
+| `ore test --coverage` | shows it. Whether the tests pass does not depend on it |
+| `ore test --coverage=80` | fails when the lines or the branches of the whole app are less than 80% |
+| `ore test --lcov=FILE` | shows it, and writes it to a file in the form lcov, which editors and services read |
+
+- All of these take the folder of an app as well: `ore test myapp --coverage`. They can be written together.
+- Without them, an app is not prepared for it, and loses no time.
+
+In VS Code, the [extension](../editors/vscode/README.md) shows each test beside its lines, runs and debugs the tests, and colours the lines they have reached.
 
 ## Everything is a message
 
 - Everything is an object: a number, a piece of text, a record, a file, a page, an API.
 - There is one thing to do: send a message to an object and get an answer.
 - `3 + 4` sends `+ 4` to `3`. Arithmetic is not a special case.
-- Choosing and repeating are messages too, not special syntax: `vip then 100 else 10`, `[1, 2, 3] each(n) { n * 2 }`.
+- Only choosing and doing something for each one have words of their own: `if`, `when`, and `for`. Making a new list is a message: `[1, 2, 3] | map(n -> n * 2)`.
 - The receiver decides how to answer. The sender never reaches inside it.
 - An answer is an object, so it can take the next message.
 - A message the receiver does not understand is never ignored. It stops, and says what the receiver does understand.
@@ -94,28 +124,50 @@ fail "nothing to send"
 
 ### How a line is read
 
-- A word that takes a value takes the calculation to its right, and stops before a comparison, `&&`, `||`, and `then`: `title has "a" && price > 3` asks two things.
-- A word that takes a condition, such as `where`, `any`, or `all`, takes everything up to `|` or a closing bracket: `where price > 1000` asks for `price > 1000`.
+- A word that takes a value takes the calculation to its right, and stops before a comparison, `&&`, and `||`: `title has "a" && price > 3` asks two things.
+- A word that takes a condition, such as `filter`, `any`, or `all`, takes everything up to `|` or a closing bracket: `filter price > 1000` asks for `price > 1000`.
 - A word that takes no value takes nothing: in `order price * 2`, `order price` comes first.
 - With two or more values, the values go in parentheses right after the word: `sums between(1, 5)`.
 - A word takes the same number of values everywhere in an app. If two objects disagree, it is reported before running.
-- `then`, `else`, and `when` are read last: `stock > 0 then { ... }` tests `stock > 0`.
-- `{ }` is a `Map` when its last line is `name: value`, or when it is empty. Otherwise it holds steps to run, and the last one is the answer.
-- In `where price > 1000`, `price` is the attribute of each item. If the items have none, it is the name from outside.
-- A line goes on when the next one begins with `|`, `then`, `else`, or a sign and a space.
-- What follows `--` is a note for people.
+- What stands between `if` and its `{ }` is one question: `if stock > 0 { ... }` asks `stock > 0`. `amount + 1 when { }` compares `amount + 1`.
+- `{ }` is a `Dict` when its last line is `name: value`, or when it is empty. Otherwise it holds steps to run, and the last one is the answer.
+- In `filter price > 1000`, `price` is the attribute of each item. If the items have none, it is the name from outside.
+- A line goes on when the next one begins with `|`, `else`, or a sign and a space.
+- What follows `#` is a note for people.
 - Names that begin with `_` belong to ore.
+
+### An operation of your own
+
+An operation is a name, the values it takes in `( )`, a `:`, and what it does:
+
+```
+double(n Number): n * 2
+
+double(3)
+add(a Number, b Number) Number: a + b
+add(double(1), 4)
+```
+
+- It needs no `{ }` around it. It can be used in every file of its folder, before and after the line it is written on.
+- With one value, `double 3` is the same as `double(3)`. Without any, it is written `hello(): "hello"`, and asked with `hello()`.
+- What it does can be several lines in `{ }`. The last one is the answer.
+- It sees what the lines around it see, such as `db` and `files`, without `@use`.
+- `@log` and `@policy` can stand above it.
+- From the terminal it is asked by its name: `ore myapp double 3`.
+- An operation that belongs to a thing is written in the `{ }` of its [type](#types-of-your-own) or object, and is asked with the thing in front: `order cost`. There, an operation of the object comes before one from outside with the same name.
+- Another folder does not see it. What others may ask goes in an object with `@share`.
 
 ### Choosing
 
-`then` asks one question:
+`if` asks one question:
 
 ```
-stock > 0 then "in stock" else "sold out"
+if stock > 0 { "in stock" } else { "sold out" }
 ```
 
-- One value needs no `{ }`. More than one step goes in `{ }`, and so does a value with a `|` in it.
-- A `|` after the last value belongs to the whole: `big then a else b | size` is the size of the one that was chosen.
+- What to do always stands in `{ }`, one value or many steps.
+- The whole is a value, so it can have a name or be handed on: `price: if vip { 80 } else { 100 }`.
+- A `|` after the last `}` belongs to the whole: `if big { a } else { b } | size` is the size of the one that was chosen.
 - Without `else`, and when the question is not true, the answer is `done`.
 - Two questions or more are written with `when`.
 
@@ -123,38 +175,72 @@ stock > 0 then "in stock" else "sold out"
 
 ```
 when {
-  sold: "gone"
-  price = 0: "free"
-  price < 100 && stock > 10: "on sale"
-  else: "$price yen"
+  sold -> "gone"
+  price = 0 -> "free"
+  price < 100 && stock > 10 -> "on sale"
+  else -> "$price yen"
 }
 ```
 
 With one thing before it, `when` compares that thing with several values, or with limits:
 
 ```
-amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
+amount when { >= 1000 -> "gold", >= 300 -> "silver", else -> "bronze" }
 ```
 
 ```
 status when {
-  "paid": "on its way"
-  "new", "open": "waiting for the money"
-  "returned": {
+  "paid" -> "on its way"
+  "new", "open" -> "waiting for the money"
+  "returned" -> {
     db orders update id {status: "closed"}
     "sent back"
   }
-  else: "ask the shop"
+  else -> "ask the shop"
 }
 ```
 
 - The first line that fits is the answer. The others are not asked and do not run.
 - A value alone means equal. `>` `>=` `<` `<=` `!=` go before the value.
-- Several values for one answer are separated by commas, as in `< 0, > 100: "out of range"`. More than one step goes in `{ }`.
+- Several values for one answer are separated by commas, as in `< 0, > 100 -> "out of range"`. More than one step goes in `{ }`.
 - What stands before `when` is asked once.
-- `else:` comes last. Without it, and when nothing fits, the answer is `done`, as with `then`.
+- `else ->` comes last. Without it, and when nothing fits, the answer is `done`, as with `if`.
 - A value that is written twice is reported before running.
 - Limits are tried from the top, so the narrower one comes first: `>= 1000` before `>= 300`.
+
+### For each one
+
+`for` does something for each one, in order:
+
+```
+for order in orders { mail send (order name) }
+```
+
+Where a list should become something else, it is handed on with `|`:
+
+```
+orders | filter(o -> o price > 100) | map(o -> o name)
+[1, 2, 3] | sum
+[2, 3, 4] | reduce(1, (all, n) -> all * n)
+```
+
+| Word | Does | Example | Answer |
+|---|---|---|---|
+| `filter` | keeps the ones that fit | `[1, 2, 3] \| filter(n -> n > 1)` | `[2, 3]` |
+| `map` | changes each one | `[1, 2, 3] \| map(n -> n * 2)` | `[2, 4, 6]` |
+| `sum` | adds them up | `[1, 2, 3] \| sum` | `6` |
+| `reduce` | makes one out of all | `[2, 3, 4] \| reduce(1, (all, n) -> all * n)` | `24` |
+
+- In `n -> n * 2`, the name on the left stands for each one in turn, and on the right is what to do with it. Two names stand in `( )`. Several steps stand in `{ }`.
+- `reduce` takes what to begin with, here `1`. `all` is what there is so far.
+- When each one only has to be asked one thing, the name can be left out: `orders | filter price > 100 | map name | join ", "`, or `orders | sum price`.
+- `any`, `all`, `sort`, `largest`, `smallest`, and `group` are told in the same way what to look at: `orders | sort(o -> o price)`, or `orders | sort price`.
+- A `Dict` gives the name and the value: `prices | map((name, price) -> "$name: $price")`.
+- `n -> n * 2` stands in the `( )` of a message. An operation with a name of its own is written `double(n Number): n * 2`.
+
+- `for` answers nothing, so nothing has to be thrown away.
+- A name keeps its value, also inside `{ }`. `for n in numbers { sum: sum + n }` is reported before running. Write `numbers | sum`, or `numbers | reduce(0, (all, n) -> all + n)`.
+- There is no `while`. An operation may ask itself again instead.
 
 ## Types
 
@@ -168,15 +254,15 @@ A built-in type exists only if it has operations of its own. If all it does is c
 | `Date` | a date and time | move forward or back, find the weekday |
 | `Duration` | a length of time | add to a `Date`, convert to hours or days |
 | `Period` | a start and an end | tell whether it includes a date or overlaps another |
-| `List` | things in order | filter, sort, group, total |
-| `Map` | names and their values | look up, merge |
+| `List` | things in order | filter, sort, group, sum |
+| `Dict` | names and their values | look up, merge |
 | `ID` | a UUIDv7 | make a new one, sort by creation, tell when it was made |
 | `URL` | a web address | fetch, post, take apart, add headers. See [Asking another service](#asking-another-service) |
 | `Money` | an amount and its currency | add within one currency, split without losing a cent |
 | `Secret` | a password or a key | compare without showing it |
 
 - A file is not a value. It lives somewhere and changes, so it is an object: read it, write it, move it, delete it.
-- A format is a rule on a `String`, not a type. It is written in `@check { }`: `mail_to: email`. See [Checks](#checks).
+- A format is a rule on a `String`, not a type. It is written in a policy: `mail_to: email`. See [Policies](#policies).
 - A unit is a way to write a `Number`, not a type: `1 MB` is `1000000`, and `10%` is `0.1`.
 - A capital letter means a type: `String`, `Money`. A small letter means a thing: `price`, `mail`, `order`.
 - A type is written after the name: `price Number: 1200`. It can be left out when the value makes it clear.
@@ -187,17 +273,47 @@ A built-in type exists only if it has operations of its own. If all it does is c
 - Types that exist for the machine are gone: no `char`, `byte`, `short`, `int`, `long`, `float`, or `double`.
 - No arrays, sets, or tuples to choose between. No `null`, no `void`.
 
-### Brackets
+### One meaning each
 
-Each kind of bracket means one thing:
+Each sign, word, and mark is told in one phrase. What needs more than that does not get in.
 
-| | Means | Used in |
-|---|---|---|
-| `( )` | what is handed over, or what is worked out first | `place(order)`, `Order(name: "apple")`, `(1 + 2) * 3` |
-| `[ ]` | what is inside | `[1, 2]`, `List[String]`, `Map[String, Number]` |
-| `{ }` | what a thing is made of | a type, an object, steps, `when`, `@check`, `{name: "apple"}` |
+| Sign | Means |
+|---|---|
+| a space | asks the thing on the left |
+| `:` | gives a name |
+| `\|` | hands the answer on |
+| `->` | from the left, the right |
+| `=` | is it the same |
+| `( )` | a value that is settled first |
+| `[ ]` | what is inside |
+| `{ }` | one whole |
+| `" "` | a text |
+| `$` | a value inside a text |
+| `@` | an instruction to ore |
+| `#` | a note for people |
 
-`<` and `>` only compare.
+| Word | Means |
+|---|---|
+| `if` | do it when it fits |
+| `else` | when it did not work out |
+| `when` | choose the one that fits |
+| `for` | do it for each one |
+| `filter` | keep the ones that fit |
+| `map` | change each one |
+| `sum` | add them up |
+| `reduce` | make one out of all |
+| `fail` | refuse |
+
+| Mark | Means |
+|---|---|
+| `@share` | lend |
+| `@use` | borrow |
+| `@policy` | check first |
+| `@log` | write it down |
+| `@every` | do it again and again |
+| `@async` | do not wait |
+
+`->` stands in `when { }` and `fail when { }`, and in the `( )` of a message, as in `map(n -> n * 2)`. `<` and `>` only compare. Signs and words of other languages, such as `==`, `//`, `while`, and `where`, are answered with what ore writes in their place.
 
 ### What a type holds
 
@@ -206,18 +322,19 @@ What is inside a type always stands in `[ ]` after its name. A `[ ]` with no nam
 | Type | Holds | A value |
 |---|---|---|
 | `List[Number]` | numbers | `[1, 2]` |
-| `Map[String, Number]` | a number for each name | `{apple: 120, pear: 80}` |
+| `Dict[String, Number]` | a number for each name | `{apple: 120, pear: 80}` |
 | `Optional[Number]` | a number, or nothing | `1` |
 | `List[List[Number]]` | lists of numbers | `[[1, 2], [3]]` |
-| `Map[String, List[Number]]` | a list of numbers for each name | `{ann: [1, 2]}` |
+| `Dict[String, List[Number]]` | many numbers for each name | `{ann: [1, 2]}` |
 | `List[Optional[Number]]` | numbers, some of them missing | `[1, done, 3]` |
 
-- On the left in `Map[String, Number]` is the type of the keys, and on the right the type of the values. A key is always a `String`, as in JSON.
-- `List` and `Map` alone hold anything.
+- On the left in `Dict[String, Number]` is the type of the keys, and on the right the type of the values. A key is always a `String`, as in JSON.
+- `List` and `Dict` alone hold anything.
 - A value of another type is stopped: before running when it can be seen, and otherwise when it arrives, with its place, as in `prices.pear`.
-- In the database, a list of records has a table of its own. A `Map` and a list of lists are one column, written as JSON.
-- In a web address, a `Map` and a list of lists are written as JSON.
-- Only `List`, `Map`, and `Optional` hold other types. A type of your own cannot.
+- Where a name holds many, `add_to` puts one more under it: `{ann: [1, 2]} add_to("ann", 3)` is `{ann: [1, 2, 3]}`. A name that is not there yet begins with that one. Other languages have a type of its own for this, such as `Multimap` in Google's Guava.
+- In the database, a list of records has a table of its own. A `Dict` and a list of lists are one column, written as JSON.
+- In a web address, a `Dict` and a list of lists are written as JSON.
+- Only `List`, `Dict`, and `Optional` hold other types. A type of your own cannot.
 
 ### What may be left out
 
@@ -257,13 +374,15 @@ Order(item: "apple") shown
 - `math pi` and `math e` are near numbers too.
 - There is no "not a number" and no infinity. `1 / 0` and `-1 root` fail.
 - `price decimals 2` is a text with that many places: `"2.50"`.
+- `1 to 3` is `[1, 2, 3]`. It never goes past its end: `1 to 2.5` is `[1, 2]`.
+- A place and a count are whole numbers. `"ab" repeat 1.5` and `[1, 2] at 1.5` fail.
 
 ### Text
 
 - A value goes into a text after `$`: `"Hello $name, $(price * 2) please"`. A name follows it directly, and anything else goes in `( )`. `\$` is a plain dollar.
 - Places are counted from 1, in characters, not in bytes: `"hello" cut(2, 4)` is `"ell"`.
 - A pattern is a text followed by `pattern`: `"[0-9]+" pattern`. `has`, `split`, `replace`, `count_of`, and `place_of` take a pattern where they take a text.
-- `matches` answers with every find, and `captures` with the parts in `( )` of each one.
+- `matches` answers with every find, and `captures` with the parts in `( )` of each one. A part that was not needed is `""`.
 - `replace` can work out what to put there: `note replace("[0-9]+" pattern, (n) { n number * 2 })`.
 - Patterns are written as in Python and most other languages. `(?i)` at the start ignores case, `(?m)` lets `^` and `$` stand for each line, and `(?s)` lets `.` take the end of a line.
 - `\w`, `\d`, `\s`, and `\b` know only the letters and digits of ASCII. `$` means the very end.
@@ -275,12 +394,14 @@ Order(item: "apple") shown
 |---|---|
 | `Number` | `round` `floor` `ceiling` `absolute` `quotient` `remainder` `root` `near` `decimals` `to` `sine` `cosine` `tangent` `arctangent` `exponential` `logarithm` `character` `text` `to_json` |
 | `String` | `size` `empty` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `csv` `to_json` `base64` `from_base64` `sha256` `pattern` |
-| `List` | `size` `empty` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `each` `where` `any` `all` `fold` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `total` `average` `largest` `smallest` `join` `bytes` `to_json` `to_csv` |
-| `Map` | `size` `empty` `keys` `values` `pairs` `has` `find` `put` `with` `without` `each` `where` `to_json` |
+| `List` | `size` `empty` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `map` `filter` `any` `all` `reduce` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `sum` `average` `largest` `smallest` `join` `bytes` `to_json` `to_csv` |
+| `Dict` | `size` `empty` `keys` `values` `pairs` `has` `find` `put` `add_to` `with` `without` `map` `filter` `to_json` |
 
 - `pieces 3` cuts into threes, one after the other. `slices 3` takes three from every place.
+- Every one of these looks at what it is given before it does anything: `"ab" replace(1, "x")` fails with "a String is needed here, not a Number".
+- A date is between 0001-01-01 and 9999-12-31. Going past either end fails.
 - `counts` tells how often each one is there: `text words | counts`.
-- `numbered` gives each one its `place`: `lines numbered | each(l) { "$(l place): $(l item)" }`.
+- `numbered` gives each one its `place`: `lines numbered | map(l -> "$(l place): $(l item)")`.
 - `swap("abc", "xyz")` changes each `a` to `x`, each `b` to `y`, and each `c` to `z`.
 - `screen` shows a line with `show`, adds to the same line with `add`, asks a person with `ask`, and takes what comes in with `read` and `lines`. Inside an object it has to be asked for with `@use(screen)`.
 
@@ -308,19 +429,15 @@ apple discount 10%
 - Attributes do not change. An operation that needs a different value answers with a new one.
 - `items` needs no type, because the name says it: a list of `Item`. See [Conventions instead of settings](#conventions-instead-of-settings).
 
-### Checks
+### Policies
 
-The type says what a value is. `@check { }` above it says which values are allowed:
+The type says what a value is. A policy says which values are allowed. Policies are written once, in `policies { }`, and `policies.ore` is the file for them:
 
 ```
-@check {
-  item: not empty, max 50
+policies {
+  name: not empty, max 50
+  short: not empty, max 10
   amount: 1 to 100
-}
-Order {
-  item String
-  amount Number
-  memo Optional[String]
 }
 ```
 
@@ -331,55 +448,59 @@ Order {
 | `1 to 100` | both ends and what is between them | the same |
 | `like "[A-Z]+"` | a text that fits the pattern from start to end | `String` |
 | `email` | a mail address | `String` |
+| `short` | what the policy of that name allows | whatever its rules can be asked of |
 
-- The rules of a type are asked whenever one is made: by `Order( )`, by `with`, from the outside, and by `db orders add` and `update`. What is already in the database is not asked again when it is read.
-- What is `Optional` and not there breaks no rule.
-- A rule that does not suit the type is reported before running.
-
-The values of an operation are checked in the same way, with the same mark above it. The operation does not start unless they are fine:
+Nothing has to be written to follow a policy. The name decides:
 
 ```
-shop {
-  @check {
-    item: not empty, max 50
-    amount: 1 to 100
-  }
-  place(item String, amount Number): db orders add Order(item: item, amount: amount)
+Order {
+  name String
+  amount Number
+  shop_name String
 }
 ```
 
-- `@check` can stand together with other marks, such as `@log`, in any order.
-- When a value is a type of your own, as in `place(order)`, nothing has to be written. The rules of `Order` are asked.
+1. A value follows the policy of its own name: `name` follows `name`.
+2. Without one, the end of the name decides, from each `_` on: `shop_name` follows `name`. If there is a policy `shop_name`, that one comes first.
+3. What is written in `@policy` comes before both, and is the only thing that holds for that value.
+4. A policy reaches its own folder and every folder in it. When two folders have a policy of the same name, the nearer one holds.
 
-Rules that are used in many places are written once in the folder, in `rules { }`:
+This goes for the attributes of a type, the values of an operation, and the names in `settings { }`.
+
+`@policy { }` above a type or an operation chooses another policy for one value, or gives it rules of its own:
 
 ```
-@check {
-  item: not empty, max 50
-  amount: 1 to 100
+@policy {
+  name: short
+  amount: min 1, max 5
 }
-rules {
-  item String
+Order {
+  name String
   amount Number
 }
 
 shop {
-  place(item, amount): db orders add Order(item: item, amount: amount)
+  @policy { name: not empty, max 20 }
+  find_by(name String): db orders | filter(o -> o name = name)
 }
 ```
 
-- A name without a type takes its type and its rules from there, in an operation and in a type.
-- A name with a type of its own, as in `amount Number`, takes nothing from there.
+- The rules of a type are asked whenever one is made: by `Order( )`, by `with`, from the outside, and by `db orders add` and `update`. What is already in the database is not asked again when it is read.
+- The rules of an operation are asked before it starts. When a value is a type of your own, as in `place(order)`, the rules of `Order` are asked.
+- What is `Optional` and not there breaks no rule.
+- A rule that does not suit the type is reported before running, with the name of the policy it comes from. A `Bool`, an `ID`, or a type of your own follows no policy by its name, because no rule can be asked of it.
+- One policy can speak of another, as in `short: name, max 10`. One that speaks of itself is reported. Inside a policy named `email`, the word `email` is the rule of ore.
+- `@policy` can stand together with other marks, such as `@log`, in any order.
 
-What depends on several values goes in `fail when { }`, inside `@check`, with what to say:
+What depends on several values goes in `fail when { }`, inside `@policy`, with what to say:
 
 ```
-@check {
+@policy {
   people: 1 to 10
   fail when {
-    end <= start: "the end must be after $start"
-    pay = "card" && card empty: "a card number is needed"
-    people: "from 1 to 10 people, not $people"
+    end <= start -> "the end must be after $start"
+    pay = "card" && card empty -> "a card number is needed"
+    people -> "from 1 to 10 people, not $people"
   }
 }
 Booking {
@@ -393,7 +514,31 @@ Booking {
 
 - Every case that is true is a mistake. A name alone, such as `people`, changes what is said when a rule of that name is broken.
 - A case is tried only when the values it speaks of are fine by themselves.
-- `@check` looks only at the values. What needs the database is asked in the operation: `db members any(m) { m name = name } then fail "that name is taken"`.
+- `@policy` looks only at the values. What needs the database is asked in the operation: `if db members any(m) { m name = name } { fail "that name is taken" }`.
+
+When several types need the same, it becomes a policy with `{ }`. It is chosen by its name, in `( )`:
+
+```
+policies {
+  period: {
+    start: min 2026-01-01
+    fail when {
+      finish <= start -> "the end must be after the start"
+    }
+  }
+}
+
+@policy(period)
+Booking {
+  start Date
+  finish Date
+}
+```
+
+- Such a policy is never followed by name alone. It is always chosen.
+- Several can be chosen: `@policy(period, payment)`. `@policy { }` can stand beside it, and what is written there for a value comes first.
+- A type without one of the names that the policy looks at is reported before running.
+- What only one place needs to decide, such as whether a member may still cancel, is an ordinary operation and not a policy.
 
 All mistakes are told together. An API answers with 400, and says which value each one is about:
 
@@ -521,7 +666,7 @@ page show [user, orders]
 - Lines without a name run from top to bottom, each one finished before the next.
 - A line that changes something runs in the order it is written, even with a name, and the lines after it wait. ore knows which lines those are, so there is nothing to mark.
 - Waiting never blocks other objects.
-- `each` uses every core of the processor when the work is long enough to be worth it: `pages each(p) { p count_of "ore" }`. The answers keep their order. `total`, `largest`, `smallest`, and `sort` with a block do the same.
+- `map` uses every core of the processor when the work is long enough to be worth it: `pages | map(p -> p count_of "ore")`. The answers keep their order. `sum`, `largest`, `smallest`, and `sort` with a block do the same.
 - There is nothing to mark for that. When a block shows a line, writes, asks the network, or fails, ore goes back to one after the other from there, so what others can see happens in the order it is written.
 - An object is not an OS process or an OS thread. ore runs many of them on a few threads, as Go does with goroutines and Java with virtual threads.
 - A failure in a named line that only reads shows up where its answer is used. A failure in a line that changes something shows up right there.
@@ -572,6 +717,7 @@ fakemail {
 - Swapping one for another takes one line: a real mailer in use, a stand-in in a test.
 - Whatever answers what the interface lists fits. It does not have to say so.
 - ore brings the interfaces of its own objects, such as `log` and `db`.
+- `db` is in the container from the start, and `@use(db)` takes it out. In a test the same name gives an empty database, made anew for each test.
 - If a name is not in the container, if two objects claim the same name, or if two wait for each other, it is reported before running.
 - A line typed at the prompt needs none of this. It appears when an object is made.
 
@@ -596,7 +742,7 @@ db orders find id | else(e) { "not found" }
 `fail` makes one:
 
 ```
-stock > 0 then db orders add order else fail "sold out"
+if stock > 0 { db orders add order } else { fail "sold out" }
 ```
 
 - When it goes well, the value is used as it is. There is nothing to unwrap.
@@ -604,6 +750,102 @@ stock > 0 then db orders add order else fail "sold out"
 - Inside `db transaction { }`, a failure puts back what was changed in the database. See [All or nothing](#all-or-nothing).
 - It never disappears. A failure that nobody handles is shown at the prompt, or returned by the API.
 - ore knows before running which operations can fail, and can be asked.
+
+### Where it failed
+
+A failure that nobody handles is shown with the line where it began, and then with the line that asked for that, up to the first one:
+
+```
+"5oo" is not a number
+  index.ore line 3: price(written String): written number
+  index.ore line 4: cost(count Number, written String): count * price(written)
+  index.ore line 7: shop cost(3, "5oo")
+```
+
+- It is the same in the terminal, at the prompt, in `ore test`, and for `@async` and `@every`. A `.sql` file is shown with its line too.
+- An API never tells its caller. For a failure that nobody expected, the one answered with 500, the lines are written to the log.
+- A failure that `else` handles shows nothing.
+- Keeping track of this costs no time while nothing fails.
+- An operation that asks itself as the last thing it does is shown once, however often it went round. The same is true of operations that ask each other in a circle.
+
+### Stopping at a line
+
+A breakpoint is set from outside. Nothing is written in the code for it.
+
+**In an editor**, click to the left of a line and start the app. In VS Code this needs the extension in [editors/vscode](../editors/vscode/README.md), and F5 starts:
+
+- the app that the open file belongs to, or the file alone when it belongs to none
+- the tests, when a `.test.ore` file is open
+
+The editor shows every name with its value, and who asked. The values of the ones who asked can be seen as well. Its buttons go to the next line, into what a line asks, out of it, and on. A breakpoint can have a condition, such as `count > 100`. What is typed in its console is worked out on the spot.
+
+It also stops by itself when something fails and nobody takes the failure, at the line where it began, with the values that were there. An API stops for what it would answer with 500, and not for a 404. In the list of breakpoints this can be turned off, and it can be turned on for the failures that an `else` takes.
+
+Other editors that know the Debug Adapter Protocol start `ore debug --dap` in the folder of the project, and ask it to launch `{"program": "myapp"}`. `args` is a list with one message, as in `["shop", "cost", "3", "500"]`. `test`, `stopOnEntry`, and `noDebug` are true or false.
+
+**In a terminal**, `ore debug` goes in front of what would be typed anyway:
+
+```
+ore debug myapp
+ore debug myapp shop cost 3 500
+ore debug test
+```
+
+Before anything runs, it asks where to stop:
+
+```
+> break 3
+stops at index.ore line 3: sum: price * count
+> continue
+
+index.ore line 3: sum: price * count
+  count: 3
+  price: 500
+  asked by
+    index.ore line 9: shop cost(3, 500)
+> price * count
+1500
+> step
+
+index.ore line 4: sum - discount(sum)
+  count: 3
+  price: 500
+  sum: 1500
+  asked by
+    index.ore line 9: shop cost(3, 500)
+> continue
+1350
+```
+
+It shows the line before it runs. The words are the ones of other debuggers, and the first letter is enough:
+
+| What is typed | What happens |
+|---|---|
+| `break 3` | stops at line 3 of `index.ore`, or of the one file that runs |
+| `break shop/order.ore:12` | stops at a line of another file |
+| `break 3, count > 100` | stops there only when this is true |
+| `break` | shows all of them |
+| `clear 3` | takes it away. `clear` takes all of them away |
+| `next` | goes to the next line. At the beginning, to the first one |
+| `step` | the same, but also inside an operation or a block that this line asks |
+| `return` | goes on until this operation has answered |
+| `continue` | goes on, up to the next place to stop |
+| `quit` | ends the app |
+| only Enter | does the last of `next`, `step`, `return`, and `continue` again |
+| `print n`, or anything else | is worked out with the names that are there, and shown. `print` is needed for a name like `n`, which means `next` here |
+
+Both ways:
+
+- Places can be added and taken away at any time in an editor, and whenever it has stopped in a terminal.
+- A line where nothing runs, such as a note, stands for the next one where something does.
+- When something fails and nobody takes the failure, the app stops at the line where it began. Nothing can go on from there, so what is typed next ends what was asked, and the failure is told as always.
+- A line that asks the same block many times is stopped at once. `step` goes through the block.
+- Without `ore debug`, an app is not prepared for stopping, and loses no time.
+- When the editor is closed, the app ends. Ctrl-D in a terminal goes on to the end, without stopping any more.
+- Values cannot be changed there, because values never change. What is asked can still change the database.
+- While one request waits, an API goes on answering the others. Inside `db transaction { }`, others wait before they can change the database.
+- A `Secret` is shown as `***`, and a long value only with its beginning.
+- In an editor, `screen ask` takes what is typed in the console, and `screen read` is empty.
 
 ## The hard parts of Rust, made easy
 
@@ -638,7 +880,7 @@ ore aims for the safety of Rust and takes the work out of it.
 | API | open an object to the outside |
 | Pages | show an object on a screen |
 | Storage | send a message to `db` |
-| Input checking | types and rules, checked at the door |
+| Input checking | types and policies, checked at the door |
 | Batches | run a line at set times |
 | Login | know who sent a message |
 | Mail | send one, or put a stand-in in its place |
@@ -649,7 +891,7 @@ ore aims for the safety of Rust and takes the work out of it.
 A batch is an ordinary line with a time in front of it:
 
 ```
-old: files where age > 30 days
+old: files | filter age > 30 days
 @every(1 day) old delete
 ```
 
@@ -666,7 +908,7 @@ There is no `main`, and no list of arguments to take apart. What follows the fol
 ```
 sales {
   @use(db)
-  close(day Date): db orders where(o) { o day = day } | total amount
+  close(day Date): db orders | filter(o -> o day = day) | sum amount
 }
 ```
 
@@ -676,7 +918,7 @@ ore myapp sales close 2026-12-31
 
 - Each value is turned into the type the operation asks for, and its rules are asked. One that does not fit, one too many, or one too few is told, and nothing runs.
 - The values are separated by spaces. One with a space in it goes in quotes, and a list is written `1,2,3`.
-- A length of time, a `Map`, and a type of your own are written as they are in ore, in quotes: `"30 days"`, `'{name: "apple", price: 120}'`. JSON can be read too.
+- A length of time, a `Dict`, and a type of your own are written as they are in ore, in quotes: `"30 days"`, `'{name: "apple", price: 120}'`. JSON can be read too.
 - Only values can be written there. Nothing in them is run.
 - The lines of `index.ore` do not run, so a batch does not open an API on its way.
 - Any object in the folder of the app can be asked. One in another folder can be asked if it is shared, and only for what its interface lists.
@@ -696,7 +938,7 @@ ore myapp sales close 2026-12-31
 What differs from one machine to the next is named in `settings { }`, with its type:
 
 ```
-@check {
+@policy {
   port: 1 to 65535
 }
 settings {
@@ -720,7 +962,7 @@ PORT=9000
 ```
 
 - What follows `:` is used when nothing is given. A name without it has to be given, unless it is `Optional`.
-- Each value is turned into its type and held against `@check` when the app starts. Everything that is missing or wrong is told at once, and nothing runs.
+- Each value is turned into its type and held against its policy when the app starts. Everything that is missing or wrong is told at once, and nothing runs.
 - The environment comes before `.env`. A value with nothing in it counts as not given.
 - A list is written `a,b,c`, and a length of time as in ore: `30 seconds`.
 - In `.env`, `#` begins a note, and a value with a `#` or with spaces around it goes in quotes. `\n`, `\t`, `\"`, `\\`, and `\$` are known inside `" "`, and nothing is inside `' '`. A line that cannot be read is told with its number, and never with what is in it.
@@ -767,7 +1009,7 @@ Sale {
 }
 
 sales List[Sale]: files find "sales.csv" | read | csv
-sales total unit_price
+sales | sum unit_price
 ```
 
 `to_csv` writes a list, or a table of the database:
@@ -776,14 +1018,14 @@ sales total unit_price
 files write("orders.csv", db orders to_csv)
 ```
 
-- Every cell is a text. Where a type is written, it becomes that type and is held against `@check`. Without a type it stays a text.
+- Every cell is a text. Where a type is written, it becomes that type, and its policies are asked. Without a type it stays a text.
 - What is wrong is told with its line in the file: `line 3: unit_price should be a Number, not "z"`.
 - Names are written as ore writes them: `Unit Price` and `unitPrice` are both `unit_price`. A name that is not in ASCII stays as it is, and is asked for with `find`.
 - A column that the type does not know is left out. A column that is missing is told, unless it is `Optional`.
 - An empty cell is a text with nothing in it for a `String`, and not there for everything else.
 - Cells may hold commas, quotes, and line ends, as spreadsheets write them. Every row has as many cells as the first line. An empty line is passed over.
 - The file has to be in UTF-8. Any other is stopped, so that it does not come out as nonsense.
-- A list or a Map inside a cell is written as JSON.
+- A list or a Dict inside a cell is written as JSON.
 
 ### Nothing else is needed
 
@@ -826,14 +1068,49 @@ shop {
 `db` is the database, and `db orders` is the table `orders` in it. It is asked the same way as files. ore turns the line into SQL, and the database does the work:
 
 ```
-db orders where price > 1000 | sort price
+db orders | filter price > 1000 | sort price
 db orders add order
 db orders update id {status: "paid"}
 ```
 
-What comes back is a value, so it does not change. An update answers with the new record, and the one already in hand stays as it was. Tables are made with ordinary `create table`.
+What comes back is a value, so it does not change. An update answers with the new record, and the one already in hand stays as it was.
 
 Inside an object, `db` has to be asked for with `@use(db)`.
+
+### Tables
+
+A table is made from its type, so what is kept is written only once. `db tables` makes the tables of the whole app:
+
+```
+Order {
+  name String
+  price Number
+  memo Optional[String]
+  member
+  items
+}
+
+db tables
+db orders add order
+```
+
+- A type gets a table when the app asks for it, as in `db orders` or in a `.sql` file, or when a record in such a table holds it. A type that is never kept gets none.
+- Each attribute is a column. Whatever is not `Optional` cannot be empty in the database either.
+- `id`, `created`, and `updated` are always there, and ore fills them in. With `id Number` in the type, the records are counted: 1, 2, 3.
+- `member` is the column `member_id`. `items` have a table of their own, with the column `order_id`.
+- A new attribute becomes a new column, and one that turns `Optional` may be empty from then on. Nothing that is kept is lost. An older macOS, whose SQLite cannot loosen a column, reports the second one instead.
+- A new attribute that is not `Optional` is reported before running when there are records already, because they have nothing for it.
+- ore never drops a column or changes what it keeps. When the type and the column do not fit, it is reported before running, and `db run` changes it by hand.
+- Rules stay in the policies and are asked before anything is saved. The database does not know them.
+- Two types that would be kept in the same table are reported before running.
+
+What a type cannot say, such as an index, goes in `tables.sql`, and `db tables` runs it after the rest:
+
+```sql
+create index if not exists orders_by_price on orders (price);
+```
+
+A table that is written there with `create table` is made by that line alone. ore adds nothing to it.
 
 ### All or nothing
 
@@ -846,7 +1123,7 @@ shop {
     stock: db stocks find id
     db stocks update id {count: stock count - 1}
     db orders add {name: stock name}
-    stock count > 0 then { "sold" } else { fail "sold out" }
+    if stock count > 0 { "sold" } else { fail "sold out" }
   }
 }
 ```
@@ -855,7 +1132,7 @@ shop {
 - The last line is the answer, so `order: db transaction { ... }` works too.
 - What the objects it calls change belongs to it. A `db transaction { }` inside another one is a part of the outer one.
 - One change alone needs nothing around it. It is kept at once, and stays when a later line fails.
-- An operation or a line that changes the database more than once with nothing around it is reported before running. Changes in different branches of `then` or `when` count as one, and a change inside `each` counts as many.
+- An operation or a line that changes the database more than once with nothing around it is reported before running. Changes in different branches of `if` or `when` count as one, and a change inside `for` or `map` counts as many.
 
 A failure that is caught puts back only what was changed on its way:
 
@@ -890,7 +1167,7 @@ select name, sum(price) as total
 from orders
 where created >= /* start */
   and shop in /* shops */
-  /* area given then { */ and area = /* area */ /* } */
+  /* if area given { */ and area = /* area */ /* } */
 group by name
 ```
 
@@ -907,30 +1184,30 @@ What the caller can do, the caller does. Sorting, shaping values, and filtering 
 ```sql
 select name, price
 from orders
-where ( /* words each(w) { */ name like /* w */ /* } join match */ )
+where ( /* words | map(w -> { */ name like /* w */ /* }) | join match */ )
 ```
 
 ```
 db search {words: ["%red%", "%apple%"], match: "or"}
 ```
 
-- Everything ore adds is in `/* */`, and what is inside is ordinary ore. Notes for people go after `--`.
+- Everything ore adds is in `/* */`, and what is inside is ordinary ore. Notes for people go after `--`, as SQL has it.
 - A sample may follow a value: `/* start */ '2026-01-01'`. ore ignores it. With samples written in, a database tool can run the file as it is (2-way SQL). Without them, only ore can.
 - A sample is one value as SQL writes it: a text, a number such as `-1.5` or `1e3`, `null`, `true`, `false`, or `current_date`. After `in` it is a list: `in /* shops */ ('tokyo', 'osaka')`.
 - What is in a comment can be worked out first: `name like /* "%$word%" */ '%tea%'`.
 - `area given` asks whether there is a value. What is `Optional` can be handed on as it is, and counts as not given when it is not there: `db sales {start: day, area: area}`. In an `insert` or an `update` it becomes an empty column.
-- `then` and `each` can stand inside each other. There is no `else` in SQL: write a second condition with `not area given then {`.
+- `map(w -> {` is closed with `})`, and `if area given {` with `}`. They can stand inside each other. There is no `else` in SQL: write a second condition with `if not area given {`.
 - A file holds one statement. A second one, and the marks `?` and `:name` of other tools, are reported before running.
 - `match` can only be `"and"` or `"or"`. Values are always sent apart from the SQL text, so input can never become SQL.
 - An empty list stops with a message, instead of leaving broken SQL.
 - Conditions can be left out only in `select`, so a forgotten value can never widen an `update` or a `delete`.
-- Names of tables and columns are checked against the database before running. A table that is not there yet, but is written in `tables.sql`, is left for `db tables` to make.
+- Names of tables and columns are checked against the database before running. A table that is not there yet, but that `db tables` will make, is left for it.
 - The SQL behind any line can be shown before it is sent.
 - A table and a `.sql` file with the same name are reported before running.
-- Numbers stay exact in the database too. ore stores and totals them itself, because SQLite alone does not.
+- Numbers stay exact in the database too. ore stores and totals them itself, because SQLite alone does not. A whole number of more than about 18 digits cannot be kept there, and is told.
 - The database is SQLite. It is the file `data.db` in the folder of the app. While the app runs, `data.db-wal` and `data.db-shm` stand beside it. An app that is stopped from outside, as with Ctrl-C, leaves them there, and the next run goes on with them.
 - `db run "..."` runs SQL as it is written. Several statements with `;` between them are kept as a whole. `begin`, `commit`, and `rollback` are not taken: `db transaction { }` does that.
-- `db tables` runs `tables.sql`, where the `create table` lines are written.
+- `db tables` makes the tables. See [Tables](#tables).
 
 ## Conventions instead of settings
 
@@ -940,11 +1217,11 @@ A name decides what would otherwise be written down. If there is a type `Order`,
 |---|---|
 | `db orders` | the table `orders`, holding `Order` |
 | `db orders find id` | one `Order` |
-| `db orders where price > 1000` | a list of `Order` |
+| `db orders \| filter price > 1000` | a list of `Order` |
 | `items` as an attribute | a list of `Item` |
 | `date`, `number`, `text`, `url` | a `Date`, a `Number`, a `String`, a `URL`: the same rule for the types of ore |
 | `numbers`, `dates` | a list of `Number`, a list of `Date` |
-| a name in `rules { }` | has the type and the rules that are written there |
+| `name`, and `shop_name` | follow the policy `name`. See [Policies](#policies) |
 | `place(order)` | takes one `Order` |
 | `sales.sql` | answers with a list of `Sale`, if there is such a type |
 | `member` as an attribute of `Order` | the column `member_id`, joined to the table `members` |
@@ -956,21 +1233,24 @@ An API answers a failure with the matching status:
 
 | Failure | Status |
 |---|---|
-| input that does not fit | 400 |
+| input that does not fit, a name given twice in the address, a request that is not clear, text that is not UTF-8 | 400 |
 | not found | 404 |
 | `fail` | 422 |
 | not expected | 500 |
+| a request without the size of its content | 411 |
+| content over 10 MB | 413 |
+| a head over 64 KB | 431 |
 
 - A type is written only when the name does not say it, as in `price Number`, or says something else, as in `buyer Member` and `winners List[Member]`. `List[Member]` is a list of `Member`.
 - A name that decides nothing and has no type is reported before running.
 - Common irregular plurals such as `people` are known. For others, write the type.
-- An attribute with no matching column is reported before running. A column with no matching attribute is ignored.
-- A name given to an answer is free. In `big: db orders where price > 1000`, the type comes from `db orders`, not from `big`.
+- An attribute with no matching column gets one from `db tables`, or is reported before running. A column with no matching attribute is ignored.
+- A name given to an answer is free. In `big: db orders | filter price > 1000`, the type comes from `db orders`, not from `big`.
 - Moving or renaming a folder changes its URL.
 - An API listens on port 8000 of this machine only. `PORT` and `HOST`, given from outside or named in `settings { }`, change that.
 - What is not expected is answered with "something went wrong", and the reason goes only to the log.
 - Anything can be asked what it is tied to: its table, its URL, and its tests.
-- What could lose data or open a door is never a convention. Tables are made and changed by hand, only `api open` opens an object, and `@share` and `@use` are always written.
+- What could lose data or open a door is never a convention. `db tables` has to be written, and only adds. Only `api open` opens an object, and `@share` and `@use` are always written.
 
 ### How ore is written
 
@@ -985,9 +1265,9 @@ ore tidy shop/index.ore
 
 - Two spaces for each line that is still open, one space around signs and after commas, two before a note.
 - A `{ }` that takes several lines has its `{` at the end of a line and its `}` at the beginning of one.
-- A line longer than 100 characters is cut: before `else` and `|`, inside `{ }`, before `then`, `||`, and `&&`, or after commas. A long text stays in one piece.
+- A line longer than 100 characters is cut: before `|`, inside `{ }`, before `||` and `&&`, or after commas. A long text stays in one piece.
 - Never two empty lines in a row, and one around whatever takes several lines at the top of a file.
-- Above one thing, `@share` comes first, then `@log`, then `@check`.
+- Above one thing, `@share` comes first, then `@log`, then `@policy`.
 - What a file means never changes. ore reads the new text before it writes it, and leaves the file as it is when the two do not say the same.
 - When one file cannot be read, the mistake is told and no file is changed.
 
@@ -998,7 +1278,7 @@ note: index.ore line 3: write my_value, not myValue
 ```
 
 - Names are written in small letters with `_`, as in `my_value`. Types begin with a capital letter and have no `_`, as in `MyType`.
-- `then` and `else` ask one question. Where another one follows `else`, `when { }` is written, with one question on each line.
+- `if` and `else` ask one question. Where another one follows `else`, `when { }` is written, with one question on each line.
 - An operation has up to 30 lines. A longer one is parted by giving a part of it a name.
 - The app runs all the same. `ore test` does not pass until the notes are gone.
 - What is typed at the prompt gets no notes.
@@ -1040,7 +1320,7 @@ Running on other platforms is for later. For now it runs on a Mac with Apple sil
 
 These are written above as ore should be. Today they are missing:
 
-- Pages, login, mail that is really sent, and the AI object. Mail can be given as an object of your own.
+- Pages, login, mail that is really sent, and the AI object. Mail can be given as an object of your own. How a page is meant to be is in [a sample of a screen](screens/README.md).
 - Asking ore questions: what a thing is tied to, what is in the container, which operations can fail, and which parts ore is made of.
 - Rehearsing a message, and waiting for a person's approval.
 - Running tests by itself when something changes, and keeping a real failure as a test.
@@ -1048,7 +1328,7 @@ These are written above as ore should be. Today they are missing:
 - An object that watches another and starts it again. A failure stays inside its request or batch, and is written down.
 - A batch that knows which items were already done.
 - Sending messages to another machine, other than over HTTP.
-- Another database in the place of SQLite.
+- Another database in the place of SQLite, or an object of your own shared as `db`.
 - Any system other than macOS on Apple silicon.
 
 ## Where it comes from

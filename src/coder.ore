@@ -1,33 +1,33 @@
--- Ways of writing bytes with letters that go through anywhere.
+# Ways of writing bytes with letters that go through anywhere.
 
 coders {
   signs: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
   base64(s String): core text_join(groups(s, 0, [])) + (when {
-    core mod(s _size, 3) = 1: "=="
-    core mod(s _size, 3) = 2: "="
-    else: ""
+    core mod(s _size, 3) = 1 -> "=="
+    core mod(s _size, 3) = 2 -> "="
+    else -> ""
   })
-  groups(s String, i Number, out List): i >= s _size then out else {
+  groups(s String, i Number, out List): if i >= s _size { out } else {
     left: s _size - i
-    n: s _byte i * 65536 + (left > 1 then s _byte (i + 1) * 256 else 0) + (left > 2 then s _byte (i + 2) else 0)
+    n: s _byte i * 65536 + (if left > 1 { s _byte (i + 1) * 256 } else { 0 }) + (if left > 2 { s _byte (i + 2) } else { 0 })
     four: [core div(n, 262144), core mod(core div(n, 4096), 64), core mod(core div(n, 64), 64), core mod(n, 64)]
-    groups(s, i + 3, out + (lists part(four, 0, left > 2 then 4 else left + 1) each(k) { signs _cut(k, k + 1) }))
+    groups(s, i + 3, out + (lists part(four, 0, if left > 2 { 4 } else { left + 1 }) map(k -> signs _cut(k, k + 1))))
   }
   from_base64(s String): {
     t: s replace("=", "") | replace("\n", "") | replace("-", "+") | replace("_", "/")
-    all: texts bytes(t) each(c) { value(c, s) }
-    core mod(all size, 4) = 1 then wrong s else core text_of(threes(all, 0, []))
+    all: texts bytes(t) map(c -> value(c, s))
+    if core mod(all size, 4) = 1 { wrong s } else { core text_of(threes(all, 0, [])) }
   }
   wrong(s String): core failure("input", texts quoted(s) + " is not base64")
   value(c Number, s String): when {
-    c >= 65 && c <= 90: c - 65
-    c >= 97 && c <= 122: c - 71
-    c >= 48 && c <= 57: c + 4
-    else: c when { 43: 62, 47: 63, else: wrong s }
+    c >= 65 && c <= 90 -> c - 65
+    c >= 97 && c <= 122 -> c - 71
+    c >= 48 && c <= 57 -> c + 4
+    else -> c when { 43 -> 62, 47 -> 63, else -> wrong s }
   }
-  threes(l List, i Number, out List): i >= l size then out else {
+  threes(l List, i Number, out List): if i >= l size { out } else {
     left: l size - i
-    n: l _at i * 262144 + l _at (i + 1) * 4096 + (left > 2 then l _at (i + 2) * 64 else 0) + (left > 3 then l _at (i + 3) else 0)
-    threes(l, i + 4, out + lists part([core div(n, 65536), core mod(core div(n, 256), 256), core mod(n, 256)], 0, left > 3 then 3 else left - 1))
+    n: l _at i * 262144 + l _at (i + 1) * 4096 + (if left > 2 { l _at (i + 2) * 64 } else { 0 }) + (if left > 3 { l _at (i + 3) } else { 0 })
+    threes(l, i + 4, out + lists part([core div(n, 65536), core mod(core div(n, 256), 256), core mod(n, 256)], 0, if left > 3 { 3 } else { left - 1 }))
   }
 }

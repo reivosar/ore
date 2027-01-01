@@ -1,0 +1,79 @@
+=== add_to puts one more under a name
+--- file index.ore
+Order {
+  shop String
+  price Number
+}
+shop {
+  by_shop(orders) Dict[String, List[Number]]: orders reduce({}, (all, o) -> all add_to(o shop, o price))
+}
+m: {tea: [1, 2]}
+m add_to("tea", 3)
+m add_to("rice", 5)
+m
+m add_to("rice", 5) | add_to("rice", 6) | find "rice"
+m add_to("rice", 5) | values | flat | sum
+m find "rice" | else []
+orders: [Order(shop: "a", price: 1), Order(shop: "b", price: 2), Order(shop: "a", price: 3)]
+shop by_shop orders
+shop by_shop(orders) find "a" | sum
+{} add_to("a", "x")
+{a: [[1, 2]]} add_to("a", [3]) | find "a" | last
+--- ore .
+{tea: [1, 2, 3]}
+{tea: [1, 2], rice: [5]}
+{tea: [1, 2]}
+[5, 6]
+8
+[]
+{a: [1, 3], b: [2]}
+4
+{a: ["x"]}
+[3]
+
+=== add_to needs a list for each name
+--- file index.ore
+m: {tea: 1}
+m add_to("tea", 3)
+--- ore .
+index.ore line 2: add_to needs a list for each name, and here each one has a Number
+(exit 2)
+--- file index.ore
+t {
+  more(m Dict): m add_to("tea", 3)
+}
+t more {tea: 1}
+--- ore .
+tea holds 1, not a list, so nothing can be added to it
+  index.ore line 2: more(m Dict): m add_to("tea", 3)
+  index.ore line 4: t more {tea: 1}
+(exit 1)
+--- file index.ore
+t {
+  more(m Dict[String, List[Number]]) Dict[String, List[Number]]: m add_to("tea", "x")
+}
+t more {tea: [1]}
+--- ore .
+tea should be a Number, not "x"
+  index.ore line 4: t more {tea: [1]}
+(exit 1)
+
+=== lists of lists are a table of values
+--- file index.ore
+grid {
+  sums(rows List[List[Number]]): rows map(row -> row sum)
+  cell(rows List[List[Number]], r Number, c Number) Number: rows at r | at c
+  turned(rows List[List[Number]]) List[List[Number]]: 1 to (rows first | size) | map(c -> rows map(row -> row at c))
+}
+g: [[1, 2, 3], [4, 5, 6]]
+grid sums g
+grid cell(g, 2, 1)
+grid turned g
+g flat
+g map(row -> row join " ") | join "/"
+--- ore .
+[6, 15]
+4
+[[1, 4], [2, 5], [3, 6]]
+[1, 2, 3, 4, 5, 6]
+"1 2 3/4 5 6"

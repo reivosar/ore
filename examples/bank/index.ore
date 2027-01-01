@@ -1,0 +1,93 @@
+# Every way to use db transaction { }: what belongs together is kept as a whole, or not at all.
+# bin/ore examples/bank
+# The tests get an empty database of their own: cd examples/bank, then ../../bin/ore test
+
+Account {
+  owner String
+  balance Number
+}
+
+Transfer {
+  from_owner String
+  to_owner String
+  amount Number
+}
+
+history {
+  @use(db)
+  note_down(from_owner String, to_owner String, amount Number): {
+    db transfers add Transfer(from_owner: from_owner, to_owner: to_owner, amount: amount)
+  }
+}
+
+bank {
+  # db comes from the container, like everything that is asked for with @use
+  @use(db)
+
+  # 1. One change alone needs nothing around it
+  open_for(owner String, balance Number): db accounts add Account(owner: owner, balance: balance)
+  account_of(owner String): db accounts | filter(a -> a owner = owner) | first
+
+  # 2. Three changes that belong together. What history changes is a part of it, though it is another object
+  send(from_owner String, to_owner String, amount Number): db transaction {
+    giver: account_of(from_owner)
+    taker: account_of(to_owner)
+    history note_down(from_owner, to_owner, amount)
+    db accounts update (taker id) {balance: taker balance + amount}
+    db accounts update (giver id) {balance: giver balance - amount}
+    "$from_owner gave $amount to $to_owner"
+  }
+
+  # 3. A transaction in another one is a part of it. When one of them fails, all of them are put back
+  send_to_all(from_owner String, owners List[String], amount Number): db transaction {
+    owners | map(o -> send(from_owner, o, amount))
+  }
+
+  # 4. With else, only the one that failed is put back, and the others stay
+  send_to_each(from_owner String, owners List[String], amount Number): db transaction {
+    owners | map(o -> send(from_owner, o, amount) | else(reason) { "$o got nothing: $reason" })
+  }
+
+  # 5. The answer can have a name, and what comes after it is outside
+  close(owner String, heir String): {
+    last: db transaction {
+      a: account_of(owner)
+      said: if a balance > 0 { send(owner, heir, a balance) } else { "nothing was left" }
+      db accounts delete (a id)
+      said
+    }
+    "$owner is closed. $last"
+  }
+
+  # 6. fail puts everything back, whatever was changed before it
+  try_out(owner String): db transaction {
+    db accounts delete
+    db transfers delete
+    fail "$owner only tried it out"
+  }
+  balances: db accounts | sort owner | map(a -> "$(a owner): $(a balance)")
+}
+
+db tables
+db accounts delete
+db transfers delete
+
+bank open_for("ann", 100) | balance
+bank open_for("bob", 0) | balance
+bank open_for("cat", 0) | balance
+
+bank send("ann", "bob", 30)
+bank send("ann", "bob", 500) | else(reason) reason
+bank send("ann", "nobody", 10) | else(reason) reason
+bank balances
+
+bank send_to_all("ann", ["bob", "cat", "dan"], 10) | else(reason) reason
+bank balances
+
+bank send_to_each("ann", ["bob", "cat", "dan"], 10)
+bank balances
+
+bank close("bob", "cat")
+bank try_out "ann" | else(reason) reason
+bank balances
+db transfers size

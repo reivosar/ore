@@ -1,0 +1,8 @@
+Wholesale {
+  order_in(name String, amount Number) String
+}
+
+@share
+wholesale {
+  order_in(name String, amount Number): "$amount of $name"
+}

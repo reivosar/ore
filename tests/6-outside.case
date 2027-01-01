@@ -1,6 +1,6 @@
 === a line opened as an API
 --- file index.ore
-big: files in "." | where size > 10
+big: files in "." | filter size > 10
 api open big
 api open answer
 answer: 6 * 7
@@ -41,7 +41,7 @@ shop {
     db orders add order
     "placed " + order name
   }
-  find(name String): db orders where (order_name(name)) | first
+  find(name String): db orders filter (order_name(name)) | first
   order_name(name String): name
   price_of(name String, times Number): times * 100
   close_it(reason String): db transaction {
@@ -57,7 +57,7 @@ Order {
   price Number
 }
 --- ore .
-shop/index.ore line 16: where needs something that is true or false, not a String
+shop/index.ore line 16: filter needs something that is true or false, not a String
 (exit 2)
 --- file shop/index.ore
 Shop {
@@ -75,7 +75,7 @@ shop {
     db orders add order
     "placed " + order name
   }
-  look(wanted String): db orders where name = wanted | first
+  look(wanted String): db orders filter name = wanted | first
   price_of(name String, times Number): times * 100
   close_it(reason String): db transaction {
     db orders delete
@@ -176,7 +176,11 @@ shop broken 0
 "apple4242"
 1
 (time)  shop broken 0 failed: nothing can be divided by 0  (ms)
+  index.ore line 7: broken(n Number): 1 / n
+  index.ore line 13: shop broken 0
 nothing can be divided by 0
+  index.ore line 7: broken(n Number): 1 / n
+  index.ore line 13: shop broken 0
 (exit 1)
 
 === @log on an object, and logs sent somewhere else
@@ -278,6 +282,8 @@ work {
 --- ore .
 "next"
 (time)  @async failed: nothing can be divided by 0
+  index.ore line 5: 1 / n
+  index.ore line 8: @async work slow 0
 
 === a batch runs again and again
 --- file tables.sql
@@ -309,12 +315,12 @@ taro: {name: "Taro", age: 30}
 create table if not exists orders (id text primary key, name text);
 --- file index.ore
 Network {
-  answer(request Map) String
+  answer(request Dict) String
 }
 @share(network)
 fakenet {
   @use(files)
-  answer(request Map): files append("sent.txt", request content + " ") | name
+  answer(request Dict): files append("sent.txt", request content + " ") | name
 }
 Order {
   name String
@@ -328,7 +334,7 @@ shop {
   place(name String): db transaction {
     db orders add Order(name: name)
     mail send ("thank you " + name)
-    name = "b" then { fail "no b" } else { "placed" }
+    if name = "b" { fail "no b" } else { "placed" }
   }
 }
 db tables
@@ -336,7 +342,7 @@ shop place "a"
 shop place "b" | else(e) { e }
 shop place "c"
 clock wait 200 ms
-files find "sent.txt" | read | split " " | where(w) { w size = 1 } | sort
+files find "sent.txt" | read | split " " | filter(w -> w size = 1) | sort
 db orders size
 --- ore .
 "placed"

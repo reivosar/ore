@@ -1,0 +1,269 @@
+# What an editor asks while it debugs an app, and what it is told. All of them speak the same way, which is called the
+# Debug Adapter Protocol: messages in JSON, each with its size in front. The editor starts ore debug --dap and talks with it.
+#
+# One piece of work reads what the editor says, as long as the app runs. What is about a place where the app has stopped
+# goes on to the piece of work that stands there, because only that one can look at its own values.
+
+editor {
+  on: core shared("editor") = true
+  # something that was asked for, or something else when it was not
+  part(m, name String, otherwise): if core type_of(m) = "Dict" && core dict_has(m, name) && core dict_get(m, name) != done { core dict_get(m, name) } else { otherwise }
+  given(m Dict, name String, otherwise): part(part(m, "arguments", {}), name, otherwise)
+
+  next_message: json read(core read_exactly(size_of_next(0)))
+  size_of_next(size Number): {
+    line: core line() trim
+    when {
+      line = "" && size > 0 -> size
+      line lower starts "content-length:" -> size_of_next(numbers read(line _cut(15, line _size) trim))
+      else -> size_of_next(size)
+    }
+  }
+  tell(m Dict): {
+    text: json write(m)
+    core tell(text _cut(1, text _size))
+  }
+  event(name String, body Dict): tell({type: "event", event: name, body: body})
+  reply(m Dict, body Dict): tell({type: "response", request_seq: m seq, command: m command, success: true, body: body})
+  refuse(m Dict, text String): tell({type: "response", request_seq: m seq, command: m command, success: false, message: text, body: {error: {id: 1, format: text replace("{", "(") replace("}", ")"), showUser: true}}})
+
+  # until the editor says what to run. The answer is what would be typed in a terminal for it
+  begin: {
+    core editor()
+    core share("editor", true)
+    core share("places", {})
+    core share("wanted", {})
+    core share("mail", [])
+    core lock("configured")
+    core lock("mail came")
+    m: launch
+    core share("launch", m)
+    core share("debug", given(m, "noDebug", false) != true)
+    core task(() -> listen | else(e) { core exit(0) })
+    program: given(m, "program", ".")
+    if given(m, "test", false) = true { ["test", program] } else { [program] + (given(m, "args", []) map(a -> shower text_of(a))) }
+  }
+  launch: {
+    m: next_message
+    m command when {
+      "launch" -> m
+      "initialize" -> {
+        reply(m, {supportsConfigurationDoneRequest: true, supportsConditionalBreakpoints: true, supportsEvaluateForHovers: true, supportsExceptionInfoRequest: true, exceptionBreakpointFilters: [
+          {filter: "failures", label: "Failures that nobody handles", default: true},
+          {filter: "handled", label: "Failures that an else handles", default: false}
+        ]})
+        launch
+      }
+      "disconnect" -> left(m)
+      else -> {
+        refuse(m, "ore can only start an app, with launch")
+        launch
+      }
+    }
+  }
+  left(m Dict): {
+    reply(m, {})
+    core exit(0)
+  }
+
+  # the app is read and has no mistake: now the editor says where to stop, and then it runs
+  ready: {
+    event("initialized", {})
+    core lock("configured")
+    if given(core shared("launch"), "stopOnEntry", false) = true { next_line("entry") } else { done }
+    if core shared("debug") { core watch_failures() } else { done }
+    reply(core shared("launch"), {})
+    core share("launched", true)
+  }
+  next_line(why String): {
+    core share("why", why)
+    core share("wanted", true)
+  }
+  # it did not start, or it failed in the end
+  lost(text String): {
+    if core shared("launched") = true { done } else { refuse(core shared("launch"), text) }
+    ended(1)
+  }
+  ended(code Number): {
+    event("exited", {exitCode: code})
+    event("terminated", {})
+    # the editor says good-bye
+    core wait(5000)
+    core exit(code)
+  }
+
+  listen: {
+    m: next_message
+    heard(m) | else(e) { refuse(m, e) }
+    listen
+  }
+  heard(m Dict): m command when {
+    "setBreakpoints" -> breakpoints(m)
+    "setExceptionBreakpoints" -> {
+      wanted: if core shared("debug") { given(m, "filters", []) } else { [] }
+      core share("stops at failures", wanted has "failures")
+      core share("stops at handled", wanted has "handled")
+      reply(m, {})
+    }
+    "configurationDone" -> {
+      reply(m, {})
+      core unlock("configured")
+    }
+    "threads" -> reply(m, {threads: [{id: 1, name: "ore"}]})
+    "pause" -> {
+      next_line("pause")
+      reply(m, {})
+    }
+    "disconnect" -> left(m)
+    "stackTrace", "scopes", "variables", "exceptionInfo", "next", "stepIn", "stepOut", "continue" -> passed_on(m)
+    "evaluate" -> if core shared("asking") = true { answered(m) } else { passed_on(m) }
+    else -> refuse(m, "ore does not know " + m command)
+  }
+
+  # where to stop in one file. The editor gives all of them each time
+  breakpoints(m Dict): {
+    path: part(given(m, "source", {}), "path", "")
+    real: real_path(path)
+    fits: file -> real_path(file) = real
+    found: given(m, "breakpoints", []) map(b -> {rule: part(b, "condition", true), x: stops nearest(fits, b line)})
+    good: found filter(f -> f x != done && f x != false)
+    for f in good { core share("paths", paths put(f x reader file, path)) }
+    others: core dict_keys(core shared("places")) filter(k -> not (fits_place(k, real))) | reduce({}, (all, k) -> all put(k, core dict_get(core shared("places"), k)))
+    stops places(good reduce(others, (all, f) -> all put(f x place, f rule)))
+    reply(m, {breakpoints: found map(f -> when {
+      f x = done -> {verified: false, message: if core shared("debug") { "this file is not a part of the app that runs" } else { "the app runs without stopping" }}
+      f x = false -> {verified: false, message: "nothing runs here, nor further down"}
+      else -> {verified: true, line: f x line}
+    })})
+  }
+  fits_place(place String, real String): {
+    parts: place split ":"
+    real_path(lists part(parts, 0, parts size - 1) join ":") = real
+  }
+  real_path(path String): core real_path(path) | else(e) { path }
+  # a file the way the editor wrote it
+  paths: if core shared("paths") = done { {} } else { core shared("paths") }
+  path_of(file String): if core dict_has(paths, file) { core dict_get(paths, file) } else { real_path(file) }
+
+  # to the one that has stopped
+  passed_on(m Dict): {
+    core lock("mail")
+    held: core shared("held") = true
+    if held { core share("mail", core shared("mail") add m) } else { done }
+    core unlock("mail")
+    if held { core unlock("mail came") } else { refuse(m, "the app runs now") }
+  }
+  mail: {
+    core lock("mail came")
+    core lock("mail")
+    all: core shared("mail")
+    core share("mail", [])
+    core unlock("mail")
+    all
+  }
+  # The app has stopped. levels: see stops. The answer is how it goes on: next, step, return or continue
+  stopped(why String, levels List): {
+    core share("held", true)
+    core share("opened", [])
+    event("stopped", if why = "exception" {reason: why, description: "Paused on a failure", text: core shared("failure") text, threadId: 1, allThreadsStopped: true} else {reason: why, threadId: 1, allThreadsStopped: true})
+    way: asked_there(levels, [], 0)
+    core lock("mail")
+    core share("held", false)
+    late: core shared("mail")
+    core share("mail", [])
+    core unlock("mail")
+    for m in late { refuse(m, "the app runs now") }
+    way
+  }
+  ways: {next: "next", stepIn: "step", stepOut: "return", continue: "continue"}
+  asked_there(levels List, all List, i Number): if i >= all size { asked_there(levels, mail, 0) } else {
+    m: all _at i
+    if core dict_has(ways, m command) {
+      reply(m, {allThreadsContinued: true})
+      for x in lists part(all, i + 1, all size) { refuse(x, "the app runs now") }
+      core dict_get(ways, m command)
+    } else {
+      looked(levels, m) | else(e) { refuse(m, e) }
+      asked_there(levels, all, i + 1)
+    }
+  }
+  looked(levels List, m Dict): m command when {
+    "stackTrace" -> {
+      from: given(m, "startFrame", 0)
+      count: given(m, "levels", 0)
+      to: if count < 1 || from + count > levels size { levels size } else { from + count }
+      reply(m, {totalFrames: levels size, stackFrames: lists numbers(from, to, []) map(i -> frame(levels _at i, i + 1))})
+    }
+    "scopes" -> {
+      level: levels _at(given(m, "frameId", 1) - 1)
+      reply(m, {scopes: [{name: "Values", presentationHint: "locals", expensive: false, variablesReference: opened(named_values(level))}]})
+    }
+    "exceptionInfo" -> {
+      f: core shared("failure")
+      kind: f kind when { "notfound" -> "not found", "input" -> "a wrong value", "fail" -> "fail", else -> "unexpected" }
+      reply(m, {exceptionId: kind, description: f text, breakMode: if f handled { "always" } else { "unhandled" }})
+    }
+    "variables" -> reply(m, {variables: core shared("opened") _at(given(m, "variablesReference", 1) - 1) map(v -> variable(v))})
+    else -> {
+      level: levels _at(given(m, "frameId", 1) - 1)
+      thing: stops asked_at(level, given(m, "expression", ""))
+      shown: variable(["", [thing]])
+      long: given(m, "context", "") = "repl" && shown variablesReference = 0
+      reply(m, {result: if long { shower answer(thing) } else { shown value }, type: shown type, variablesReference: shown variablesReference})
+    }
+  }
+  frame(level Dict, id Number): {
+    op: if level id = done { "" } else { core dict_get(core shared("stops"), level id) reader op }
+    type: if level id = done { "" } else { shower plain_name(core dict_get(core shared("stops"), level id) reader cur) }
+    name: if op = "" { trails source(level) } else { (if type = "" { op } else { type + " " + op }) }
+    {id: id, name: name, line: level line, column: 1, source: {name: (level file split "/") last, path: path_of(level file)}}
+  }
+
+  named_values(level Dict): if level id = done { [] } else {
+    stops seen(core dict_get(core shared("stops"), level id), core run(level values)) map(s -> [if s _at 0 = "" { "(this)" } else { s _at 0 }, s _at 1])
+  }
+  # what can be opened gets a number, which is good until the app goes on
+  opened(all List): {
+    core share("opened", core shared("opened") add all)
+    core shared("opened") size
+  }
+  # v: [name, [value]], or [name, why there is none]
+  variable(v List): if core type_of(v _at 1) = "String" {name: v _at 0, value: stops short(v _at 1), type: "", variablesReference: 0} else {
+    thing: v _at 1 _at 0
+    inside: parts(thing)
+    {name: v _at 0, value: stops short(v _at 1), type: shower type_name(core type_of(thing)), variablesReference: if inside size = 0 { 0 } else { opened(inside) }}
+  }
+  # what a value is made of. Of a long list only the beginning
+  most: 500
+  parts(thing): {
+    kind: core type_of(thing)
+    when {
+      kind = "List" -> {
+        n: if thing size > most { most } else { thing size }
+        all: lists numbers(0, n, []) map(i -> [(i + 1) text, [thing _at i]])
+        if n < thing size { all add ["...", [(thing size - n) text + " more"]] } else { all }
+      }
+      kind = "Dict" -> core dict_keys(thing) map(k -> [k, [core dict_get(thing, k)]])
+      core text_find(kind, "/", 0) < 0 || core is_object(thing) || core has_operation(thing, "_value") -> []
+      else -> {
+        names: core attributes(kind)
+        values: core fields(thing)
+        lists numbers(0, names size, []) filter(i -> not (names _at i _at 0 starts "_")) map(i -> [names _at i _at 0, [values _at i]])
+      }
+    }
+  }
+
+  # screen ask: what is typed in the editor while nothing has stopped
+  asked: {
+    if core shared("asking") = done { core lock("typed") } else { done }
+    core share("asking", true)
+    core lock("typed")
+    core share("asking", false)
+    core shared("typed line")
+  }
+  answered(m Dict): {
+    core share("typed line", given(m, "expression", ""))
+    reply(m, {result: "", variablesReference: 0})
+    core unlock("typed")
+  }
+}

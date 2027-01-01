@@ -1,4 +1,4 @@
--- Reads the words of a line into a tree. Every part knows where the next one starts.
+# Reads the words of a line into a tree. Every part knows where the next one starts.
 
 Node {
   kind String
@@ -10,10 +10,10 @@ Node {
   next Number
 }
 
--- How a word is written: how many values it takes, whether they can be left out, and whether the last is a block.
+# How a word is written: how many values it takes, whether they can be left out, and whether the last is a block.
 Shape {
   takes Number
-  least Number   -- the last ones can be left out down to this many
+  least Number   # the last ones can be left out down to this many
   block Bool
   public Bool
   others List
@@ -21,75 +21,75 @@ Shape {
 
 shapes {
   none: Shape(takes: 0, least: 0, block: false, public: false, others: [])
-  -- the words that a list of tokens makes, added to the ones known before
-  collect(t List, words Map): gather(t, 0, words)
-  gather(t List, i Number, words Map): {
-    i + 1 >= t _count then words else {
+  # the words that a list of tokens makes, added to the ones known before
+  collect(t List, words Dict): gather(t, 0, words)
+  gather(t List, i Number, words Dict): {
+    if i + 1 >= t _count { words } else {
       x: t _at i
-      begins(t, i) then {
+      if begins(t, i) {
         end: brackets closing(t, i + 1)
-        gather(t, end + 1, heads(t, i + 2, end) fold(all: words, h) { merged(all, h _at 0, h _at 1 with {public: x kind = "type" && not (["Lexer", "Reader", "World", "Lowerer", "Code", "Raw", "PatternReader"] has x text)}) })
-      } else gather(t, i + 1, words)
+        gather(t, end + 1, heads(t, i + 2, end) reduce(words, (all, h) -> merged(all, h _at 0, h _at 1 with {public: x kind = "type" && not (["Lexer", "Reader", "World", "Lowerer", "Code", "Raw", "PatternReader"] has x text)})))
+      } else { gather(t, i + 1, words) }
     }
   }
-  -- whether a type or an object begins here
+  # whether a type or an object begins here
   begins(t List, i Number): ["word", "type"] has t _at i kind && t _at (i + 1) kind = "{" && starts_line(t, i)
   starts_line(t List, i Number): i = 0 || t _at (i - 1) kind = "nl"
-  merged(words Map, word String, s Shape): {
-    old: core map_has(words, word) then core map_get(words, word) else none
-    -- the words of an object do not reach outside without ( )
+  merged(words Dict, word String, s Shape): {
+    old: if core dict_has(words, word) { core dict_get(words, word) } else { none }
+    # the words of an object do not reach outside without ( )
     when {
-      not s public: core map_put(words, word, s takes > 0 then old with {others: old others add s takes} else old)
-      not old public: core map_put(words, word, s with {others: old others})
-      old takes = s takes: core map_put(words, word, old with {least: old least < s least then old least else s least, block: old block || s block})
-      s takes < old takes: core map_put(words, word, s with {others: old others add old takes})
-      else: core map_put(words, word, old with {others: old others add s takes})
+      not s public -> core dict_put(words, word, if s takes > 0 { old with {others: old others add s takes} } else { old })
+      not old public -> core dict_put(words, word, s with {others: old others})
+      old takes = s takes -> core dict_put(words, word, old with {least: if old least < s least { old least } else { s least }, block: old block || s block})
+      s takes < old takes -> core dict_put(words, word, s with {others: old others add old takes})
+      else -> core dict_put(words, word, old with {others: old others add s takes})
     }
   }
   heads(t List, i Number, end Number): head(t, i, end, true, [])
   head(t List, i Number, end Number, start Bool, out List): {
-    i >= end then out else {
+    if i >= end { out } else {
       x: t _at i
       x kind when {
-        "nl": head(t, i + 1, end, true, out)
-        "@": head(t, t _at(i + 2) kind = "(" || t _at(i + 2) kind = "{" then brackets closing(t, i + 2) + 1 else i + 2, end, start, out)
-        else: {
-          more: start && (x kind = "word" || x kind = "op") then out add [x text, shape(t, i + 1), x line] else out
-          after: ["{", "(", "["] has x kind then brackets closing(t, i) + 1 else i + 1
+        "nl" -> head(t, i + 1, end, true, out)
+        "@" -> head(t, if t _at(i + 2) kind = "(" || t _at(i + 2) kind = "{" { brackets closing(t, i + 2) + 1 } else { i + 2 }, end, start, out)
+        else -> {
+          more: if start && (x kind = "word" || x kind = "op") { out add [x text, shape(t, i + 1), x line] } else { out }
+          after: if ["{", "(", "["] has x kind { brackets closing(t, i) + 1 } else { i + 1 }
           head(t, after, end, false, more)
         }
       }
     }
   }
   shape(t List, i Number): {
-    t _at i kind != "(" then none else {
+    if t _at i kind != "(" { none } else {
       c: brackets closing(t, i)
-      last: t _at (c - 1) kind = "]" then t _at (c - 2) else t _at (c - 1)
-      takes: c = i + 1 then 0 else 1 + commas(t, i + 1, c, 0, 0)
-      Shape(takes: takes, least: takes = 0 then 0 else needed(t, i + 1, c, 0, 1, false, 0), block: last kind = "type" && last text = "Block", public: false, others: [])
+      last: if t _at (c - 1) kind = "]" { t _at (c - 2) } else { t _at (c - 1) }
+      takes: if c = i + 1 { 0 } else { 1 + commas(t, i + 1, c, 0, 0) }
+      Shape(takes: takes, least: if takes = 0 { 0 } else { needed(t, i + 1, c, 0, 1, false, 0) }, block: last kind = "type" && last text = "Block", public: false, others: [])
     }
   }
-  -- how many values there have to be: the place of the last one that is not Optional[ ]
+  # how many values there have to be: the place of the last one that is not Optional[ ]
   needed(t List, i Number, end Number, depth Number, n Number, free Bool, out Number): {
-    k: i >= end then "," else t _at i kind
+    k: if i >= end { "," } else { t _at i kind }
     when {
-      k = "," && (depth = 0 || i >= end): {
-        now: free then out else n
-        i >= end then now else needed(t, i + 1, end, 0, n + 1, false, now)
+      k = "," && (depth = 0 || i >= end) -> {
+        now: if free { out } else { n }
+        if i >= end { now } else { needed(t, i + 1, end, 0, n + 1, false, now) }
       }
-      ["(", "[", "{"] has k: needed(t, i + 1, end, depth + 1, n, free, out)
-      [")", "]", "}"] has k: needed(t, i + 1, end, depth - 1, n, free, out)
-      else: needed(t, i + 1, end, depth, n, free || depth = 0 && optional(t _at i), out)
+      ["(", "[", "{"] has k -> needed(t, i + 1, end, depth + 1, n, free, out)
+      [")", "]", "}"] has k -> needed(t, i + 1, end, depth - 1, n, free, out)
+      else -> needed(t, i + 1, end, depth, n, free || depth = 0 && optional(t _at i), out)
     }
   }
   optional(x Token): x kind = "type" && x text = "Optional"
   commas(t List, i Number, end Number, depth Number, n Number): {
-    i >= end then n else {
+    if i >= end { n } else {
       k: t _at i kind
       k when {
-        "(", "[", "{": commas(t, i + 1, end, depth + 1, n)
-        ")", "]", "}": commas(t, i + 1, end, depth - 1, n)
-        else: commas(t, i + 1, end, depth, k = "," && depth = 0 then n + 1 else n)
+        "(", "[", "{" -> commas(t, i + 1, end, depth + 1, n)
+        ")", "]", "}" -> commas(t, i + 1, end, depth - 1, n)
+        else -> commas(t, i + 1, end, depth, if k = "," && depth = 0 { n + 1 } else { n })
       }
     }
   }
@@ -98,12 +98,12 @@ shapes {
 brackets {
   closing(t List, i Number): close(t, i, 0)
   close(t List, i Number, depth Number): {
-    i >= t _count then t _count - 1 else {
+    if i >= t _count { t _count - 1 } else {
       k: t _at i kind
       k when {
-        "(", "[", "{": close(t, i + 1, depth + 1)
-        ")", "]", "}": depth = 1 then i else close(t, i + 1, depth - 1)
-        else: close(t, i + 1, depth)
+        "(", "[", "{" -> close(t, i + 1, depth + 1)
+        ")", "]", "}" -> if depth = 1 { i } else { close(t, i + 1, depth - 1) }
+        else -> close(t, i + 1, depth)
       }
     }
   }
@@ -112,43 +112,90 @@ brackets {
 Reader {
   file String
   t List
-  words Map
-  own Map   -- operations of the object that is being read
-  near Map  -- names made nearby, which come before operations
+  words Dict
+  own Dict   # operations of the object that is being read
+  near Dict  # names made nearby, which come before operations
   lib Bool
+  asks Bool  # whether the { } that comes next is the answer of an if, or what a for does
 
   wrong(i Number, what String): core failure("input", file + " line " + t _at i line text + ": " + what)
   at(i Number, kind String): t _at i kind = kind
   word(i Number, text String): t _at i kind = "word" && t _at i text = text
   sign(i Number, text String): t _at i kind = "op" && t _at i text = text
-  need(i Number, kind String): t _at i kind = kind then t _at i else wrong(i, (kind = "word" then "a name" else kind) + " is expected here, not " + told(t _at i))
+  need(i Number, kind String): if t _at i kind = kind { t _at i } else { wrong(i, if other_word(i) != "" { other_word i } else { (if kind = "word" { "a name" } else { kind }) + " is expected here, not " + told(t _at i) }) }
+  # xs where x > 1: ore has the same by another name
+  other_word(i Number): if i > 1 && at(i - 1, "word") && not core dict_has(words, t _at (i - 1) text) { known instead(t _at (i - 1) text) } else { "" }
   told(x Token): {
     k: x kind
     k when {
-      "nl", "end": "the end of the line"
-      "word", "type", "op", "date": x text
-      "str": texts quoted(x text)
-      "weave": "a text"
-      "num", "dur": "a number"
-      else: k
+      "nl", "end" -> "the end of the line"
+      "word", "type", "op", "date" -> x text
+      "str" -> texts quoted(x text)
+      "weave" -> "a text"
+      "num", "dur" -> "a number"
+      else -> k
     }
   }
-  values(n Number): n when { 0: "no value", 1: "one value", else: n text + " values" }
-  node(kind String, text String, kids List, next Number): Node(kind: kind, text: text, n: 0, d: 1, line: t _at(next > 0 then next - 1 else 0) line, kids: kids, next: next)
-  lines(i Number): t _at i kind = "nl" then lines(i + 1) else i
-  knowing(names List): Reader(file: file, t: t, words: words, own: own, near: names fold(m: near, x) { core map_put(m, x, true) }, lib: lib)
-  inside(ops Map): Reader(file: file, t: t, words: words, own: ops, near: near, lib: lib)
-  reserved(i Number): chooses(i) || t _at i kind = "word" && (["then", "else", "and", "or"] has t _at i text)
+  values(n Number): n when { 0 -> "no value", 1 -> "one value", else -> n text + " values" }
+  node(kind String, text String, kids List, next Number): Node(kind: kind, text: text, n: 0, d: 1, line: t _at(if next > 0 { next - 1 } else { 0 }) line, kids: kids, next: next)
+  lines(i Number): if t _at i kind = "nl" { lines(i + 1) } else { i }
+  knowing(names List): Reader(file: file, t: t, words: words, own: own, near: names reduce(near, (m, x) -> core dict_put(m, x, true)), lib: lib, asks: false)
+  inside(ops Dict): Reader(file: file, t: t, words: words, own: core dict_keys(ops) reduce(own, (m, w) -> core dict_put(m, w, core dict_get(ops, w))), near: near, lib: lib, asks: false)
+  asking: Reader(file: file, t: t, words: words, own: own, near: near, lib: lib, asks: true)
+  # inside brackets nothing is waiting for an answer
+  apart: if asks { knowing [] } else { self }
+  reserved(i Number): chooses(i) || t _at i kind = "word" && (["if", "for", "then", "else", "and", "or"] has t _at i text)
   chooses(i Number): word(i, "when") && at(i + 1, "{")
-  ended(i Number, close String): t _at i kind = "nl" || t _at i kind = close then i else wrong(i, "the line should end before " + told(t _at i))
+  ended(i Number, close String): if t _at i kind = "nl" || t _at i kind = close { i } else { wrong(i, stray i) }
+  # what stands where the line should have ended
+  stray(i Number): {
+    before: if i > 0 && at(i - 1, "word") { t _at (i - 1) text } else { "" }
+    first: before != "" && (i = 1 || at(i - 2, "nl"))
+    when {
+      ["print", "echo", "puts", "printf", "println"] has before -> "to show something, write screen show"
+      i > 1 && at(i - 2, "word") && (["def", "function", "func", "fn", "fun"] has t _at (i - 2) text) -> "an operation is written without " + t _at (i - 2) text + ", as in double(n Number): n * 2"
+      first && at(i, "(") && at(brackets closing(t, i) + 1, "{") -> "a : stands between an operation and what it does, as in double(n Number): n * 2"
+      first && at(i, "(") && core dict_has(own, before) -> before + " takes no value"
+      first && at(i, "(") -> "there is no operation " + before + " here. One is written as in double(n Number): n * 2"
+      word(i, "then") -> with_if
+      other_word(i) != "" -> other_word i
+      at(i, "->") -> "what to do with each one stands in ( ), as in map(n -> n * 2)"
+      else -> "the line should end before " + told(t _at i)
+    }
+  }
 
-  program: programs(lines 0, [])
+  # double(n Number): n * 2, an operation outside { }
+  lone(i Number): at(i, "word") && at(i + 1, "(") && not reserved i && {
+    c: brackets closing(t, i + 1) + 1
+    at(if type_end(c) > 0 { type_end(c) } else { c }, ":")
+  }
+  lone_such: "an operation is written with what it takes in front of the :, as in double(n Number): n * 2"
+  # all of them, with the values they take
+  lones(i Number, out Dict): when {
+    i >= t _count -> out
+    lone i -> lones(brackets closing(t, i + 1) + 1, core dict_put(out, t _at i text, shapes shape(t, i + 1)))
+    ["(", "[", "{"] has t _at i kind -> lones(brackets closing(t, i) + 1, out)
+    else -> lones(i + 1, out)
+  }
+  # it is read as an object of the same name, which knows nothing else
+  lone_thing(i Number): {
+    x: t _at i
+    if ["policies", "messages", "settings"] has x text { wrong(i, x text + " is a name of ore itself. Choose another") } else { done }
+    m: member i
+    node("object", x text, [m], m next) with {line: x line, n: 1}
+  }
+  # a mark above it is about the operation
+  around(mark Node, s Node): if s kind != "object" || s n != 1 { mark } else {
+    s with {kids: [mark with {kids: [mark kids _at 0, s kids _at 0]}]}
+  }
+
+  program: inside(lones(0, {})) programs(lines 0, [])
   programs(i Number, out List): {
-    t _at i kind = "end" then out else {
+    if t _at i kind = "end" { out } else {
       s: statement(i, true)
       j: ended(s next, "end")
       gap: t _at j kind = "nl" && t _at j n > 0
-      programs(lines j, gap then (out add s) add node("gap", "", [], j) else out add s)
+      programs(lines j, if gap { (out add s) add node("gap", "", [], j) } else { out add s })
     }
   }
 
@@ -156,102 +203,108 @@ Reader {
     x: t _at i
     k: x kind
     when {
-      k = "@": marked(i, top)
-      top && shapes begins(t, i) && not (chooses i): define i
-      k = "word" && t _at(i + 1) kind = ":": {
-        e: expr(i + 2)
+      k = "@" -> marked(i, top)
+      top && shapes begins(t, i) && not (chooses i) -> define i
+      lone i -> if top { lone_thing i } else { wrong(i, x text + " is an operation. It is written outside { }, or as a part of an object") }
+      k = "word" && t _at(i + 1) kind = ":" -> {
+        e: if not lib && arrowed(i + 2) { wrong(i, lone_such) } else { given(i + 2) }
         node("named", x text, [e], e next) with {line: x line}
       }
-      k = "word" && type_end(i + 1) > 0 && at(type_end(i + 1), ":"): {
+      k = "word" && type_end(i + 1) > 0 && at(type_end(i + 1), ":") -> {
         ty: typ(i + 1)
         e: expr(ty next + 1)
         node("named", x text, [e, ty], e next) with {line: x line}
       }
-      else: expr i
+      else -> expr i
     }
   }
 
   marked(i Number, top Bool): {
     m: need(i + 1, "word")
-    args: at(i + 2, "(") && not (t _at(i + 2) space) then mark_args(i + 3, m text, []) else node("args", "", [], i + 2)
+    args: if at(i + 2, "(") && not (t _at(i + 2) space) { mark_args(i + 3, m text, []) } else { node("args", "", [], i + 2) }
     when {
-      m text = "check": top then checked(i, true) else wrong(i, "@check is written above the operation, not in it")
-      m text = "use": node("mark", m text, [args], args next)
-      else: {
-        s: statement(lines(args next), top)
-        node("mark", m text, [args, s], s next) with {line: m line}
+      m text = "policy" -> if top { ruled(i, true) } else { wrong(i, "@policy is written above the operation, not in it") }
+      m text = "check" -> wrong(i, "@check is written @policy")
+      m text = "use" -> node("mark", m text, [args], args next)
+      else -> {
+        j: lines(args next)
+        if lone j && m text != "log" { wrong(i, "@" + m text + " cannot be written above an operation outside { }") } else { done }
+        s: statement(j, top)
+        around(node("mark", m text, [args, s], s next) with {line: m line}, s)
       }
     }
   }
   mark_args(i Number, mark String, out List): {
-    at(i, ")") then node("args", "", out, i + 1) else {
+    if at(i, ")") { node("args", "", out, i + 1) } else {
       a: when {
-        mark = "every": expr i
-        at(i + 1, "word"): {
+        mark = "every" -> expr i
+        at(i + 1, "word") -> {
           need(i, "word")
           node("names", t _at(i + 1) text, [node("folder", t _at i text, [], i + 1)], i + 2)
         }
-        else: node("names", need(i, "word") text, [], i + 1)
+        else -> node("names", need(i, "word") text, [], i + 1)
       }
-      mark_args(at(a next, ")") then a next else {
+      mark_args(if at(a next, ")") { a next } else {
         need(a next, ",")
         a next + 1
       }, mark, out add a)
     }
   }
 
-  -- where a written type ends, or 0 when there is none
+  # where a written type ends, or 0 when there is none
   type_end(i Number): when {
-    at(i, "type"): {
-      end: at(i + 1, "[") then brackets closing(t, i + 1) else i
-      at(end, "]") || end = i then end + 1 else end
+    at(i, "type") -> {
+      end: if at(i + 1, "[") { brackets closing(t, i + 1) } else { i }
+      if at(end, "]") || end = i { end + 1 } else { end }
     }
-    -- [Number] is not a type any more, and is told so
-    at(i, "[") && at(i + 1, "type") && at(i + 2, "]"): i + 3
-    at(i, "[") && at(i + 1, "[") && at(i + 2, "type") && at(i + 3, "]") && at(i + 4, "]"): i + 5
-    else: 0
+    # [Number] is not a type any more, and is told so
+    at(i, "[") && at(i + 1, "type") && at(i + 2, "]") -> i + 3
+    at(i, "[") && at(i + 1, "[") && at(i + 2, "type") && at(i + 3, "]") && at(i + 4, "]") -> i + 5
+    else -> 0
   }
   holds(i Number, name String): at(i, "type") && t _at i text = name && at(i + 1, "[")
   typ(i Number): when {
-    holds(i, "Optional"): when {
-      holds(i + 2, "Optional"): wrong(i, "one Optional is enough")
-      holds(i + 2, "List") || at(i + 2, "["): wrong(i, "a list can be empty, so it needs no Optional")
-      else: holding("optional", i + 2)
+    holds(i, "Optional") -> when {
+      holds(i + 2, "Optional") -> wrong(i, "one Optional is enough")
+      holds(i + 2, "List") || at(i + 2, "[") -> wrong(i, "a list can be empty, so it needs no Optional")
+      else -> holding("optional", i + 2)
     }
-    holds(i, "List"): holding("listof", i + 2)
-    holds(i, "Map"): {
-      at(i + 2, "type") && t _at (i + 2) text = "String" && at(i + 3, ",") then holding("mapof", i + 4)
-      else wrong(i, "a Map is written with the type of its keys, which is String, and the type of its values, as in Map[String, Number]")
+    holds(i, "List") -> holding("listof", i + 2)
+    holds(i, "Dict") -> {
+      if at(i + 2, "type") && t _at (i + 2) text = "String" && at(i + 3, ",") { holding("dictof", i + 4) } else { wrong(i, "a Dict is written with the type of its keys, which is String, and the type of its values, as in Dict[String, Number]") }
     }
-    at(i, "type") && at(i + 1, "["): wrong(i, t _at i text + " takes no type in [ ]. Only List, Map, and Optional do")
-    at(i, "type") && t _at i text = "Optional": wrong(i, "Optional needs the type in [ ], as in Optional[String]")
-    at(i, "[") && at(i + 1, "["): wrong(i, "a list of lists is written List[List[" + t _at (i + 2) text + "]]")
-    at(i, "["): wrong(i, "a list of " + t _at (i + 1) text + " is written List[" + t _at (i + 1) text + "]")
-    else: node("typed", need(i, "type") text, [], i + 1)
+    at(i, "type") && at(i + 1, "[") -> wrong(i, if known instead(t _at i text) != "" { known instead(t _at i text) } else { t _at i text + " takes no type in [ ]. Only List, Dict, and Optional do" })
+    at(i, "type") && t _at i text = "Optional" -> wrong(i, "Optional needs the type in [ ], as in Optional[String]")
+    at(i, "[") && at(i + 1, "[") -> wrong(i, "a list of lists is written List[List[" + t _at (i + 2) text + "]]")
+    at(i, "[") -> wrong(i, "a list of " + t _at (i + 1) text + " is written List[" + t _at (i + 1) text + "]")
+    else -> node("typed", need(i, "type") text, [], i + 1)
   }
-  -- what stands in [ ]. The innermost name is kept in text
+  # what stands in [ ]. The innermost name is kept in text
   holding(kind String, i Number): {
     one: t _at (i - 2) text + " takes one type in [ ], as in " + t _at (i - 2) text + "[String]"
-    at(i, "]") then wrong(i, kind = "mapof" then "what the Map holds is missing, as in Map[String, Number]" else one) else done
+    if at(i, "]") { wrong(i, if kind = "dictof" { "what the Dict holds is missing, as in Dict[String, Number]" } else { one }) } else { done }
     x: typ i
-    at(x next, ",") && kind != "mapof" then wrong(i, one) else need(x next, "]")
+    if at(x next, ",") && kind != "dictof" { wrong(i, one) } else { need(x next, "]") }
     node(kind, x text, [x], x next + 1)
   }
 
-  define(i Number): {
+  define(i Number): if word(i, "policies") {
+    p: policy_lines(lines(i + 2), [])
+    p with {line: t _at i line}
+  } else {
     x: t _at i
     end: brackets closing(t, i + 1)
-    ops: shapes heads(t, i + 2, end) fold(m: {}, h) { core map_put(m, h _at 0, h _at 1) }
-    kids: x text = "messages" then { inside(ops) knowing(message_names) members(lines(i + 2), []) each(m) { with_names m } } else { inside(ops) members(lines(i + 2), []) }
-    node(x kind = "type" then "typedef" else "object", x text, kids, end + 1) with {line: x line}
+    ops: shapes heads(t, i + 2, end) reduce({}, (m, h) -> core dict_put(m, h _at 0, h _at 1))
+    kids: if x text = "messages" { inside(ops) knowing(message_names) members(lines(i + 2), []) map(m -> with_names m) } else { inside(ops) members(lines(i + 2), []) }
+    node(if x kind = "type" { "typedef" } else { "object" }, x text, kids, end + 1) with {line: x line}
   }
-  -- what a message can speak of
+  # what a message can speak of
   message_names: ["name", "min", "max", "value", "type", "unit"]
-  with_names(m Node): m kind != "operation" || m kids _at 0 kids _count > 0 then m else {
-    m with {kids: [m kids _at 0 with {kids: message_names each(x) { node("param", x, [node("typed", "unknown", [], 0)], 0) }}] + lists part(m kids, 1, m kids _count)}
+  with_names(m Node): if m kind != "operation" || m kids _at 0 kids _count > 0 { m } else {
+    m with {kids: [m kids _at 0 with {kids: message_names map(x -> node("param", x, [node("typed", "unknown", [], 0)], 0))}] + lists part(m kids, 1, m kids _count)}
   }
   members(i Number, out List): {
-    at(i, "}") then out else {
+    if at(i, "}") { out } else {
       m: member i
       members(lines(ended(m next, "}")), out add m)
     }
@@ -259,113 +312,134 @@ Reader {
   member(i Number): {
     x: t _at i
     when {
-      at(i, "@"): {
+      at(i, "@") -> {
         m: need(i + 1, "word")
-        args: at(i + 2, "(") then mark_args(i + 3, m text, []) else node("args", "", [], i + 2)
+        args: if at(i + 2, "(") { mark_args(i + 3, m text, []) } else { node("args", "", [], i + 2) }
         when {
-          m text = "check": checked(i, false)
-          m text = "use": node("mark", "use", [args], args next)
-          else: {
+          m text = "policy" -> ruled(i, false)
+          m text = "check" -> wrong(i, "@check is written @policy")
+          m text = "use" -> node("mark", "use", [args], args next)
+          else -> {
             s: member(lines(args next))
             node("mark", m text, [args, s], s next) with {line: m line}
           }
         }
       }
-      x kind != "word" && x kind != "op": wrong(i, "a name is expected here, not " + told x)
-      word(i, "check") && at(i + 1, "{"): wrong(i, "a check is written above what it is about, as @check { }")
-      else: {
+      x kind != "word" && x kind != "op" -> wrong(i, "a name is expected here, not " + told x)
+      word(i, "policy") && at(i + 1, "{") -> wrong(i, "a policy is chosen above what it is about, as @policy { }")
+      else -> {
         op: at(i + 1, "(")
-        params: op then parameters(i + 2, []) else node("params", "", [], i + 1)
+        params: if op { parameters(i + 2, []) } else { node("params", "", [], i + 1) }
         typed: type_end(params next) > 0
-        result: typed then [typ(params next)] else []
-        after: typed then type_end(params next) else params next
-        at(after, ":") then {
-          r: knowing(params kids each(q) { q text })
-          body: r expr(after + 1)
-          -- n: how many lines it takes
+        result: if typed { [typ(params next)] } else { [] }
+        after: if typed { type_end(params next) } else { params next }
+        if at(after, ":") {
+          r: knowing(params kids map(q -> q text))
+          body: if not lib && arrowed(after + 1) { wrong(i, lone_such) } else { r given(after + 1) }
+          # n: how many lines it takes
           node("operation", x text, [params, body] + result, body next) with {line: x line, n: t _at(body next - 1) line - x line + 1}
         } else {
-          node(op then "promise" else "attribute", x text, [params] + result, after) with {line: x line}
+          node(if op { "promise" } else { "attribute" }, x text, [params] + result, after) with {line: x line}
         }
       }
     }
   }
-  -- @check { name: not empty, max 50 } and what it is about, a type or an operation
-  checked(i Number, top Bool): {
-    at(i + 2, "{") then done else wrong(i, "@check holds its rules in { }, as in @check { name: not empty }")
+  # @policy(period) or @policy { name: not empty, max 50 }, and what it is about, a type or an operation
+  ruled(i Number, top Bool): {
     about: marked_thing i
-    at(about, "end") then wrong(i, "@check is written above a type, an operation with a body, rules { }, or settings { }") else done
-    rules: seeing(about) rule_lines(lines(i + 3), [], [])
-    s: when {
-      top: statement(lines(rules next), true)
-      at(lines(rules next), "}"): wrong(i, "@check is written above a type, an operation with a body, rules { }, or settings { }")
-      else: member lines(rules next)
+    if at(about, "end") { wrong(i, above_what) } else { done }
+    rules: when {
+      at(i + 2, "(") -> chosen i
+      at(i + 2, "{") -> seeing(about) rule_lines(lines(i + 3), [], [])
+      else -> wrong(i, "@policy takes the name of a policy, as in @policy(period), or rules, as in @policy { name: not empty }")
     }
-    node("mark", "check", [rules, s], s next) with {line: t _at i line}
+    s: when {
+      top -> statement(lines(rules next), true)
+      at(lines(rules next), "}") -> wrong(i, above_what)
+      else -> member lines(rules next)
+    }
+    around(node("mark", "policy", [rules, s], s next) with {line: t _at i line}, s)
   }
-  -- where the thing itself begins, behind all of its marks
+  above_what: "@policy is written above a type, an operation with a body, or settings { }"
+  chosen(i Number): {
+    a: mark_args(i + 3, "policy", [])
+    if a kids _count = 0 || (a kids any(k -> k kids _count > 0)) { wrong(i, "@policy takes the name of a policy, as in @policy(period)") } else { done }
+    node("checks", "", [node("chosen", "", a kids, a next)], a next)
+  }
+  # where the thing itself begins, behind all of its marks
   marked_thing(i Number): {
     j: lines i
-    at(j, "@") then marked_thing(at(j + 2, "(") || at(j + 2, "{") then brackets closing(t, j + 2) + 1 else j + 2) else j
+    if at(j, "@") { marked_thing(if at(j + 2, "(") || at(j + 2, "{") { brackets closing(t, j + 2) + 1 } else { j + 2 }) } else { j }
   }
-  -- the rules know the names of what they are about, though it comes after them
+  # the rules know the names of what they are about, though it comes after them
   seeing(i Number): when {
-    at(i + 1, "("): knowing(parameters(i + 2, []) kids each(q) { q text })
-    at(i + 1, "{"): inside(shapes heads(t, i + 2, brackets closing(t, i + 1)) fold(m: {}, h) { core map_put(m, h _at 0, h _at 1) })
-    else: self
+    at(i + 1, "(") -> knowing(parameters(i + 2, []) kids map(q -> q text))
+    at(i + 1, "{") -> inside(shapes heads(t, i + 2, brackets closing(t, i + 1)) reduce({}, (m, h) -> core dict_put(m, h _at 0, h _at 1)))
+    else -> self
   }
   rule_lines(i Number, out List, cases List): when {
-    at(i, "}"): node("checks", "", [node("check", "", out, i), node("wrongs", "", cases, i)], i + 1)
-    word(i, "fail") && chooses(i + 1): {
+    at(i, "}") -> node("checks", "", [node("check", "", out, i), node("wrongs", "", cases, i)], i + 1)
+    word(i, "fail") && chooses(i + 1) -> {
       w: wrong_cases(lines(i + 3), [])
       rule_lines(lines(ended(w next, "}")), out, cases + w kids)
     }
-    else: {
+    else -> {
       x: need(i, "word")
       need(i + 1, ":")
       r: rule_list(i + 2, [])
-      rule_lines(at(r next, "}") then r next else lines(r next), out add node("rule", x text, [node("word", x text, [], i) with {line: x line}] + r kids, r next) with {line: x line}, cases)
+      rule_lines(if at(r next, "}") { r next } else { lines(r next) }, out add node("rule", x text, [node("word", x text, [], i) with {line: x line}] + r kids, r next) with {line: x line}, cases)
     }
   }
+  # policies { name: not empty, max 50 }. One in { } looks at several values
+  policy_lines(i Number, out List): if at(i, "}") { node("object", "policies", out, i + 1) } else {
+    x: need(i, "word")
+    need(i + 1, ":")
+    r: if at(i + 2, "{") { rule_lines(lines(i + 3), [], []) } else { rule_list(i + 2, []) }
+    one: node(if at(i + 2, "{") { "group" } else { "rule" }, x text, r kids, r next) with {line: x line}
+    policy_lines(next_policy(r next), out add one)
+  }
+  next_policy(i Number): if at(i, "word") { i } else { lines(ended(i, "}")) }
   rule_list(i Number, out List): {
     r: one_rule i
     all: out add r
-    at(r next, ",") then {
+    if at(r next, ",") {
       j: lines(r next + 1)
-      at(j, "word") && at(j + 1, ":") then node("rules", "", all, j) else rule_list(j, all)
-    } else node("rules", "", all, ended(r next, "}"))
+      if at(j, "word") && at(j + 1, ":") { node("rules", "", all, j) } else { rule_list(j, all) }
+    } else { node("rules", "", all, ended(r next, "}")) }
   }
   one_rule(i Number): {
     x: t _at i
     when {
-      word(i, "not") && word(i + 1, "empty"): node("needs", "empty", [], i + 2) with {line: x line}
-      word(i, "email"): node("needs", "email", [], i + 1) with {line: x line}
-      ["min", "max", "like"] any(rule) { word(i, rule) }: {
+      word(i, "not") && word(i + 1, "empty") -> node("needs", "empty", [], i + 2) with {line: x line}
+      word(i, "email") -> node("needs", "email", [], i + 1) with {line: x line}
+      ["min", "max", "like"] any(rule -> word(i, rule)) -> {
         v: sum(i + 1)
         node("needs", x text, [v], v next) with {line: x line}
       }
-      ["nl", "}", "word"] has t _at i kind: no_rule i
-      else: {
+      # the name of a policy
+      at(i, "word") && not reserved(i) -> node("needs", "policy", [node("word", x text, [], i + 1)], i + 1) with {line: x line}
+      ["nl", "}", "word"] has t _at i kind -> no_rule i
+      else -> {
         v: sum i
-        v kind = "send" && v text = "to" && v kids _count = 2 then node("needs", "to", v kids, v next) with {line: x line} else no_rule i
+        if v kind = "send" && v text = "to" && v kids _count = 2 { node("needs", "to", v kids, v next) with {line: x line} } else { no_rule i }
       }
     }
   }
-  no_rule(i Number): wrong(i, "a rule is expected here, not " + told(t _at i) + ". The rules are: not empty, min 1, max 50, 1 to 100, like \"[A-Z]+\", email")
-  -- fail when { end <= start: "what to say" }
-  wrong_cases(i Number, out List): at(i, "}") then node("wrongs", "", out, i + 1) else {
+  no_rule(i Number): wrong(i, "a rule is expected here, not " + told(t _at i) + ". The rules are: not empty, min 1, max 50, 1 to 100, like \"[A-Z]+\", email, and the names in policies { }")
+  # fail when { end <= start -> "what to say" }
+  wrong_cases(i Number, out List): if at(i, "}") { node("wrongs", "", out, i + 1) } else {
     q: either i
-    need(q next, ":")
+    arrow(q next)
     a: answer_of(q next + 1)
     wrong_cases(next_case(a next), out add node("cross", "", [q, a], a next) with {line: t _at i line})
   }
   parameters(i Number, out List): {
-    at(i, ")") then node("params", "", out, i + 1) else {
+    if at(i, ")") { node("params", "", out, i + 1) } else {
       x: need(i, "word")
       typed: type_end(i + 1) > 0
-      after: typed then type_end(i + 1) else i + 1
-      q: node("param", x text, typed then [typ(i + 1)] else [], after)
-      parameters(at(q next, ")") then q next else {
+      after: if typed { type_end(i + 1) } else { i + 1 }
+      q: node("param", x text, if typed { [typ(i + 1)] } else { [] }, after)
+      parameters(if at(q next, ")") { q next } else {
         need(q next, ",")
         q next + 1
       }, out add q)
@@ -374,32 +448,31 @@ Reader {
 
   steps(i Number): {
     need(i, "{")
-    mapped i then primary i else step(lines(i + 1), [])
+    if dict_literal i { primary i } else { step(lines(i + 1), []) }
   }
-  mapped(i Number): {
+  dict_literal(i Number): {
     end: brackets closing(t, i)
     last: last_line(i + 1, end, i + 1, 0)
     last = end || ["word", "str", "type"] has t _at last kind && at(last + 1, ":")
   }
-  -- where the last line inside { } starts. When it is a name with a value, the { } holds a Map.
+  # where the last line inside { } starts. When it is a name with a value, the { } holds a Dict.
   last_line(i Number, end Number, last Number, depth Number): {
-    i >= end then last else {
+    if i >= end { last } else {
       k: t _at i kind
       k when {
-        "(", "[", "{": last_line(i + 1, end, last, depth + 1)
-        ")", "]", "}": last_line(i + 1, end, last, depth - 1)
-        else: {
-          depth = 0 && (["nl", ","] has k) && i + 1 < end then last_line(i + 1, end, i + 1, depth)
-          else last_line(i + 1, end, last, depth)
+        "(", "[", "{" -> last_line(i + 1, end, last, depth + 1)
+        ")", "]", "}" -> last_line(i + 1, end, last, depth - 1)
+        else -> {
+          if depth = 0 && (["nl", ","] has k) && i + 1 < end { last_line(i + 1, end, i + 1, depth) } else { last_line(i + 1, end, last, depth) }
         }
       }
     }
   }
   step(i Number, out List): {
-    at(i, "}") then node("steps", "", out, i + 1) else {
+    if at(i, "}") { node("steps", "", out, i + 1) } else {
       s: statement(i, false)
-      r: s kind = "named" then knowing([s text]) else self
-      j: t _at(s next) kind = "nl" || t _at(s next) kind = "}" then s next else wrong(s next, "the line should end before " + told(t _at(s next)))
+      r: if s kind = "named" { knowing([s text]) } else { self }
+      j: if t _at(s next) kind = "nl" || t _at(s next) kind = "}" { s next } else { wrong(s next, stray(s next)) }
       r step(lines j, out add s)
     }
   }
@@ -408,141 +481,164 @@ Reader {
   piped(e Node): {
     i: e next
     when {
-      not at(i, "|"): e
-      not at(i + 1, "word"): wrong(i + 1, "a message is expected after |, not " + told(t _at(i + 1)))
-      word(i + 1, "else"): {
+      not at(i, "|") -> e
+      not at(i + 1, "word") -> wrong(i + 1, "a message is expected after |, not " + told(t _at(i + 1)))
+      word(i + 1, "else") -> {
         named: at(i + 2, "(")
-        name: named then need(i + 3, "word") text else ""
-        named then need(i + 4, ")") else done
-        from: named then i + 5 else i + 2
-        b: at(from, "{") then knowing([name]) steps(from) else knowing([name]) either(from)
+        name: if named { need(i + 3, "word") text } else { "" }
+        if named { need(i + 4, ")") } else { done }
+        from: if named { i + 5 } else { i + 2 }
+        b: if at(from, "{") { knowing([name]) steps(from) } else { knowing([name]) either(from) }
         piped(node("catch", name, [e, b], b next))
       }
-      else: {
+      else -> {
         m: chained(message(i + 1, e))
         piped(decided m)
       }
     }
   }
-  chained(e Node): at(e next, "word") && not reserved(e next) then chained(message(e next, e)) else e
+  chained(e Node): if at(e next, "word") && not reserved(e next) { chained(message(e next, e)) } else { e }
 
-  choice(i Number): chooses i then questions(lines(i + 2)) else decided(either i)
+  choice(i Number): if chooses i { questions(lines(i + 2)) } else { decided(either i) }
   decided(c Node): when {
-    word(c next, "then"): then_else c
-    chooses(c next): compared c
-    else: c
+    word(c next, "then") -> wrong(c next, with_if)
+    chooses(c next) -> compared c
+    else -> c
   }
-  then_else(c Node): {
-    a: at(c next + 1, "{") then steps(c next + 1) else either(c next + 1)
-    -- n: 1 says that it was written with then, and not with when
-    not word(a next, "else") then node("then", "", [c, a], a next) with {n: 1} else {
-      b: at(a next + 1, "{") then steps(a next + 1) else choice(a next + 1)
-      node("then", "", [c, a, b], b next) with {n: 1}
+  with_if: "two ways are written with if, as in if x > 3 { \"big\" } else { \"small\" }"
+  # if x > 3 { "big" } else { "small" }
+  asked_if(i Number): {
+    q: asking piped(asking either(i + 1))
+    a: answer_in(q next, "if x > 3 { \"big\" } else { \"small\" }")
+    j: a next
+    # n: 1 says that it was written with if, and not with when
+    if not word(j, "else") || at(j + 1, "->") { node("then", "", [q, a], j) with {n: 1, line: t _at i line} } else {
+      b: if word(j + 1, "if") { asked_if(j + 1) } else { answer_in(j + 1, "else { \"small\" }") }
+      node("then", "", [q, a, b], b next) with {n: 1, line: t _at i line}
     }
   }
-  -- k when { "a": 1, "b", "c": 2, else: 3 } is read as k = "a" then { 1 } else k = "b" or k = "c" then { 2 } else { 3 }.
-  -- What is not a name yet gets one, so that it is asked once
-  compared(c Node): {
-    plain: c kind = "word" && core map_has(near, c text)
-    name: plain then c text else "_when" + c next text
-    b: cases(lines(c next + 2), node("word", name, [], c next), {})
-    plain then b else node("steps", "", [node("named", name, [c], c next) with {line: c line}, b], b next) with {line: c line}
+  answer_in(i Number, such String): if at(i, "{") { steps i } else { wrong(i, "what to do stands in { }, as in " + such) }
+  # for order in orders { } does something for each one, and answers nothing
+  each_of(i Number): {
+    x: t _at (i + 1)
+    if at(i + 1, "word") && word(i + 2, "in") { done } else { wrong(i + 2, "for is written for order in orders { }") }
+    all: asking piped(asking either(i + 3))
+    if at(all next, "{") && dict_literal(all next) { wrong(all next + 1, keeps) } else { done }
+    b: knowing([x text]) answer_in(all next, "for order in orders { screen show order }")
+    block: node("block", "", [node("params", "", [node("param", x text, [], i + 2)], i + 2), b], b next)
+    node("steps", "", [node("send", "map", [all, block], b next) with {line: x line}, node("word", "done", [], b next)], b next) with {line: x line}
   }
-  cases(i Number, it Node, seen Map): {
+  # sum: sum + n, where sum comes from outside
+  adds_up(p Node, names List): not (names has p text) && p kids _at 0 kind = "send" && ["+", "-", "*", "/"] has p kids _at 0 text && {
+    left: p kids _at 0 kids _at 0
+    left kind = "word" && left text = p text
+  }
+  keeps: "a name keeps its value, so nothing can be added to it here. Write numbers | sum, or numbers | reduce(0, (all, n) -> all + n)"
+  # k when { "a" -> 1, "b", "c" -> 2, else -> 3 } is read as if k = "a" { 1 } else if k = "b" || k = "c" { 2 } else { 3 }.
+  # What is not a name yet gets one, so that it is asked once
+  compared(c Node): {
+    plain: c kind = "word" && core dict_has(near, c text)
+    name: if plain { c text } else { "_when" + c next text }
+    b: cases(lines(c next + 2), node("word", name, [], c next), {})
+    if plain { b } else { node("steps", "", [node("named", name, [c], c next) with {line: c line}, b], b next) with {line: c line} }
+  }
+  cases(i Number, it Node, seen Dict): {
     q: values_of(i, it, seen, done)
     a: answer_of(q test next + 1)
-    after_case(q test, a, (j) { cases(j, it, q seen) })
+    after_case(q test, a, j -> cases(j, it, q seen))
   }
-  -- when { a > b: 1, c empty: 2, else: 3 } asks a question on each line. It is read as a > b then { 1 } else c empty then { 2 } else { 3 }
-  questions(i Number): at(i, "}") || word(i, "else") then wrong(i, "a question and its answer are expected here, such as price > 100: \"high\"") else {
+  # when { a > b -> 1, c empty -> 2, else -> 3 } asks a question on each line. It is read as if a > b { 1 } else if c empty { 2 } else { 3 }
+  questions(i Number): if at(i, "}") || word(i, "else") { wrong(i, "a question and its answer are expected here, such as price > 100 -> \"high\"") } else {
     q: either i
-    need(q next, ":")
+    arrow(q next)
     a: answer_of(q next + 1)
-    after_case(q, a, (j) { questions j })
+    after_case(q, a, j -> questions j)
   }
-  -- what follows an answer in when { }: the end, else:, or the next line
+  # what follows an answer in when { }: the end, else ->, or the next line
   after_case(test Node, a Node, more Block): {
     j: next_case(a next)
-    at(j, "}") then node("then", "", [test, a], j + 1) else {
-      last: word(j, "else") && at(j + 1, ":")
-      b: last then answer_of(j + 2) else core run(more, j)
-      end: last then next_case(b next) else b next - 1
-      at(end, "}") then node("then", "", [test, a, b], end + 1) else wrong(end, "else is the last one, so } is expected here, not " + told(t _at end))
+    if at(j, "}") { node("then", "", [test, a], j + 1) } else {
+      last: word(j, "else")
+      if last { arrow(j + 1) } else { done }
+      b: if last { answer_of(j + 2) } else { core run(more, j) }
+      end: if last { next_case(b next) } else { b next - 1 }
+      if at(end, "}") { node("then", "", [test, a, b], end + 1) } else { wrong(end, "else is the last one, so } is expected here, not " + told(t _at end)) }
     }
   }
-  -- "a", "b" or >= 10: the test for all of them, and the values that were written so far
-  values_of(i Number, it Node, seen Map, before): {
-    at(i, "}") || word(i, "else") then wrong(i, "a value and its answer are expected here, such as 1: \"one\"") else {
-      sign: at(i, "op") && signs compares(t _at i text) then t _at i text else "="
-      v: sum(sign = "=" then i else i + 1)
+  # "a", "b" or >= 10: the test for all of them, and the values that were written so far
+  values_of(i Number, it Node, seen Dict, before): {
+    if at(i, "}") || word(i, "else") { wrong(i, "a value and its answer are expected here, such as 1 -> \"one\"") } else {
+      sign: if at(i, "op") && signs compares(t _at i text) { t _at i text } else { "=" }
+      v: sum(if sign = "=" { i } else { i + 1 })
       key: sign + " " + v kind + " " + v text + " " + v n text + "/" + v d text
       fixed: v kind = "str" || v kind = "num"
-      fixed && core map_has(seen, key) then wrong(i, told(t _at i) + " is written twice") else {
-        now: fixed then core map_put(seen, key, true) else seen
+      if fixed && core dict_has(seen, key) { wrong(i, told(t _at i) + " is written twice") } else {
+        now: if fixed { core dict_put(seen, key, true) } else { seen }
         one: node("send", sign, [it, v], v next) with {line: t _at i line}
-        test: before = done then one else node("||", "", [before, one], v next)
-        at(v next, ",") then values_of(lines(v next + 1), it, now, test) else {
-          need(v next, ":")
+        test: if before = done { one } else { node("||", "", [before, one], v next) }
+        if at(v next, ",") { values_of(lines(v next + 1), it, now, test) } else {
+          arrow(v next)
           {test: test, seen: now}
         }
       }
     }
   }
-  answer_of(i Number): at(i, "{") then steps i else expr i
+  arrow(i Number): if at(i, ":") { wrong(i, "a question and its answer are parted with ->, as in price > 100 -> \"high\"") } else { need(i, "->") }
+  answer_of(i Number): if at(i, "{") { steps i } else { expr i }
   next_case(i Number): when {
-    at(i, ",") || at(i, "nl"): lines(i + 1)
-    at(i, "}"): i
-    else: wrong(i, "the line should end before " + told(t _at i))
+    at(i, ",") || at(i, "nl") -> lines(i + 1)
+    at(i, "}") -> i
+    else -> wrong(i, "the line should end before " + told(t _at i))
   }
   either(i Number): eithers(both i)
-  eithers(l Node): sign(l next, "||") then {
+  eithers(l Node): if sign(l next, "||") {
     r: both(l next + 1)
     eithers(node("||", "", [l, r], r next))
-  } else l
+  } else { l }
   both(i Number): boths(opposite i)
   boths(l Node): when {
-    sign(l next, "&&"): {
+    sign(l next, "&&") -> {
       r: opposite(l next + 1)
       boths(node("&&", "", [l, r], r next))
     }
-    word(l next, "and"): wrong(l next, "and is written &&")
-    word(l next, "or"): wrong(l next, "or is written ||")
-    else: l
+    word(l next, "and") -> wrong(l next, "and is written &&")
+    word(l next, "or") -> wrong(l next, "or is written ||")
+    else -> l
   }
-  opposite(i Number): word(i, "not") then {
+  opposite(i Number): if word(i, "not") {
     e: opposite(i + 1)
     node("not", "", [e], e next)
-  } else compare i
+  } else { compare i }
   compare(i Number): {
     l: sum i
     x: t _at(l next)
-    x kind = "op" && not (["+", "-", "*", "/", "&&", "||"] has x text) then {
+    if x kind = "op" && not (["+", "-", "*", "/", "&&", "||"] has x text) {
       r: sum(l next + 1)
       node("send", x text, [l, r], r next)
-    } else l
+    } else { l }
   }
   sum(i Number): sums(product i)
-  sums(l Node): sign(l next, "+") || sign(l next, "-") then {
+  sums(l Node): if sign(l next, "+") || sign(l next, "-") {
     r: product(l next + 1)
     sums(node("send", t _at(l next) text, [l, r], r next))
-  } else l
+  } else { l }
   product(i Number): products(unary i)
-  products(l Node): sign(l next, "*") || sign(l next, "/") then {
+  products(l Node): if sign(l next, "*") || sign(l next, "/") {
     r: unary(l next + 1)
     products(node("send", t _at(l next) text, [l, r], r next))
-  } else l
-  -- 2 ** 3 ** 2 is 2 ** 9, and -2 ** 2 is -4
-  raised(l Node): sign(l next, "**") then {
+  } else { l }
+  # 2 ** 3 ** 2 is 2 ** 9, and -2 ** 2 is -4
+  raised(l Node): if sign(l next, "**") {
     r: unary(l next + 1)
     node("send", "**", [l, r], r next)
-  } else l
+  } else { l }
   unary(i Number): when {
-    not sign(i, "-"): raised(chained(primary i))
-    at(i + 1, "num") && not sign(i + 2, "**"): {
+    not sign(i, "-") -> raised(chained(primary i))
+    at(i + 1, "num") && not sign(i + 2, "**") -> {
       p: primary(i + 1)
-      chained(p with {n: 0 - p n, text: p text = "" then "" else "-" + p text})
+      chained(p with {n: 0 - p n, text: if p text = "" { "" } else { "-" + p text }})
     }
-    else: {
+    else -> {
       e: unary(i + 1)
       node("send", "-", [node("num", "", [], i + 1), e], e next)
     }
@@ -551,172 +647,165 @@ Reader {
   starts(i Number, needed Bool): {
     k: t _at i kind
     k when {
-      "word": not reserved i
-      "op": needed && sign(i, "-")
-      else: ["num", "dur", "date", "str", "weave", "type", "(", "[", "{"] has k
+      "word" -> not reserved i || word(i, "if")
+      "op" -> needed && sign(i, "-")
+      else -> ["num", "dur", "date", "str", "weave", "type", "(", "[", "{"] has k
     }
   }
   whole(i Number): word(i, "transaction") && at(i + 1, "{")
-  message(i Number, to Node): to kind = "word" && to text = "db" && whole(i) then {
+  message(i Number, to Node): if to kind = "word" && to text = "db" && whole(i) {
     b: steps(i + 1)
     node("transaction", "", [to, b], b next) with {line: t _at i line}
   } else {
     x: t _at i
-    s: core map_has(words, x text) then core map_get(words, x text) else shapes none
+    s: if core dict_has(words, x text) { core dict_get(words, x text) } else { shapes none }
     a: arguments(i + 1, x text, s)
     node("send", x text, [to] + a kids, a next) with {line: x line}
   }
   arguments(i Number, w String, s Shape): {
     tight: at(i, "(") && not (t _at i space)
     when {
-      tight && s block && t _at(brackets closing(t, i) + 1) kind = "{": blocks(i + 1, w, s, [], [])
-      tight && (s takes > 0 || s others _count > 0): {
-        a: listed(i + 1, ")", [])
+      tight && s block && named_old(i + 1) -> wrong(i, w + " takes what to do with -> in the ( ), as in " + w + (if s takes > 1 { "(0, (all, n) -> all + n)" } else { "(n -> n * 2)" }))
+      tight && (s takes > 0 || s others _count > 0) -> {
+        a: apart listed(i + 1, ")", [])
         n: a kids _count
         when {
-          n < s takes && n >= s least && not (s others has n): a with {kids: a kids + absent(s takes - n, i)}
-          n != s takes && not (s others has n): wrong(i, w + " takes " + values(s takes) + ", not " + n text)
-          s block && n = s takes: a with {kids: lists part(a kids, 0, n - 1) add about(a kids _at (n - 1))}
-          else: a
+          n < s takes && n >= s least && not (s others has n) -> a with {kids: a kids + absent(s takes - n, i)}
+          n != s takes && not (s others has n) -> wrong(i, w + " takes " + values(s takes) + ", not " + n text)
+          s block && n = s takes -> {
+            b: about(a kids _at (n - 1))
+            if w = "map" && not lib && counts_up(b) { wrong(i + 1, keeps) } else { done }
+            a with {kids: lists part(a kids, 0, n - 1) add b}
+          }
+          else -> a
         }
       }
-      else: loose(i, w, s, 0, [])
+      else -> loose(i, w, s, 0, [])
     }
   }
-  -- each(n) { }   fold(sum: 0, n) { }
-  blocks(i Number, w String, s Shape, names List, out List): {
-    at(i, ")") then {
-      b: knowing(names) steps(i + 1)
-      params: node("params", "", names each(x) { node("param", x, [], i + 1) }, i + 1)
-      all: out add node("block", "", [params, b], b next)
-      all _count = s takes then node("args", "", all, b next) else wrong(i, w + " takes " + values(s takes))
-    } else {
-      x: need(i, "word")
-      valued: at(i + 1, ":")
-      e: valued then expr(i + 2) else node("", "", [], i + 1)
-      blocks(at(e next, ")") then e next else {
-        need(e next, ",")
-        e next + 1
-      }, w, s, names add x text, valued then out add e else out)
-    }
-  }
+  # n) { or sum: 0, n) {, as it was written before
+  named_old(i Number): at(i, "word") && ([",", ")", ":"] has t _at (i + 1) kind) && at(brackets closing(t, i - 1) + 1, "{") && not asks
+  # n -> {sum: sum + n}
+  counts_up(b Node): b kind = "block" && b kids _at 1 kind = "dict" && (b kids _at 1 kids any(p -> adds_up(p, b kids _at 0 kids map(q -> q text))))
   listed(i Number, close String, out List): {
-    at(i, close) then node("args", "", out, i + 1) else {
-      e: expr i
-      listed(at(e next, close) then e next else {
+    if at(i, close) { node("args", "", out, i + 1) } else {
+      e: if close = ")" { given i } else { expr i }
+      listed(if at(e next, close) { e next } else {
         need(e next, ",")
         e next + 1
       }, close, out add e)
     }
   }
-  -- values that were left out: done, with a mark that nobody wrote it
-  absent(n Number, i Number): lists numbers(0, n, []) each(x) { node("word", "done", [], i) with {n: 1} }
-  loose(i Number, w String, s Shape, k Number, out List): when {
-    k = s takes: node("args", "", out, i)
-    not starts(i, k < s least): {
-      k >= s least then node("args", "", out + absent(s takes - k, i), i) else wrong(i, w + " takes " + values(s takes) + ", and something is missing")
+  # n -> n * 2, or (all, n) -> all + n: what to do with what is given. It stands in ( ), or behind a :
+  arrowed(i Number): at(i, "word") && at(i + 1, "->") || at(i, "(") && names_in(i + 1) && at(brackets closing(t, i) + 1, "->")
+  given(i Number): if not arrowed i { expr i } else {
+    end: if at(i, "(") { brackets closing(t, i) } else { i }
+    names: lists numbers(i, end + 1, []) filter(j -> at(j, "word")) map(j -> t _at j text)
+    r: knowing names
+    whole: at(end + 2, "{") && ([")", ",", "nl", "}"] has t _at (brackets closing(t, end + 2) + 1) kind)
+    b: if whole { r steps(end + 2) } else {
+      e: r expr(end + 2)
+      node("steps", "", [e], e next)
     }
-    else: {
+    node("block", "", [node("params", "", names map(x -> node("param", x, [], end + 1)), end + 1), b], b next)
+  }
+  # values that were left out: done, with a mark that nobody wrote it
+  absent(n Number, i Number): lists numbers(0, n, []) map(x -> node("word", "done", [], i) with {n: 1})
+  loose(i Number, w String, s Shape, k Number, out List): when {
+    k = s takes -> node("args", "", out, i)
+    not starts(i, k < s least) -> {
+      if k >= s least { node("args", "", out + absent(s takes - k, i), i) } else { wrong(i, w + " takes " + values(s takes) + ", and something is missing") }
+    }
+    else -> {
       e: when {
-        k < s takes - 1: primary i
-        s block && at(i, "{"): about(steps i)
-        s block: about(either i)
-        w _byte 0 = 95: primary i
-        else: sum i
+        k < s takes - 1 -> primary i
+        s block && at(i, "{") -> about(steps i)
+        s block -> about(either i)
+        w _byte 0 = 95 -> primary i
+        else -> sum i
       }
       loose(e next, w, s, k + 1, out add e)
     }
   }
-  -- price > 1000 becomes a block that is asked about each thing
-  about(e Node): e kind = "block" || e kind = "word" && e text = "done" then e else node("about", "", [e], e next) with {line: e line}
+  # price > 1000 becomes a block that is asked about each thing
+  about(e Node): if e kind = "block" || e kind = "word" && e text = "done" { e } else { node("about", "", [e], e next) with {line: e line} }
 
   pairs(i0 Number, close String, out List): {
     i: lines i0
-    at(i, close) then node("pairs", "", out, i + 1) else {
+    if at(i, close) { node("pairs", "", out, i + 1) } else {
       k: t _at i
-      not (["word", "str", "type"] has k kind) then wrong(i, "a name is expected here, not " + told k) else {
+      if not (["word", "str", "type"] has k kind) { wrong(i, "a name is expected here, not " + told k) } else {
         need(i + 1, ":")
-        e: expr(i + 2)
+        e: given(i + 2)
         p: node("pair", k text, [e], e next)
         j: when {
-          at(e next, ","): e next + 1
-          at(e next, close) || at(e next, "nl"): e next
-          else: wrong(e next, ", is expected here, not " + told(t _at(e next)))
+          at(e next, ",") -> e next + 1
+          at(e next, close) || at(e next, "nl") -> e next
+          else -> wrong(e next, ", is expected here, not " + told(t _at(e next)))
         }
         pairs(j, close, out add p)
       }
     }
   }
 
-  -- ( ), (a) or (a, b): what stands before { } when it is handed over by itself
+  # ( ), (a) or (a, b): what stands before ->
   names_in(i Number): at(i, ")") || at(i, "word") && ([",", ")"] has t _at (i + 1) kind)
   primary(i Number): {
     x: t _at i
     k: x kind
     k when {
-      "num", "dur", "date", "str": Node(kind: k, text: x text, n: x n, d: x d, line: x line, kids: [], next: i + 1)
-      "(": {
+      "num", "dur", "date", "str" -> Node(kind: k, text: x text, n: x n, d: x d, line: x line, kids: [], next: i + 1)
+      "(" -> {
         c: brackets closing(t, i)
-        alone: at(c + 1, "{") && names_in(i + 1)
-        alone then alone_block(i + 1, []) else {
-          e: expr(lines(i + 1))
+        if not asks && at(c + 1, "{") && names_in(i + 1) { wrong(i, "what to do is written with ->, as in (a, b) -> a + b") } else {
+          e: apart expr(lines(i + 1))
           need(lines(e next), ")")
           e with {next: lines(e next) + 1}
         }
       }
-      "weave": {
-        a: listed(i + 2, ")", [])
+      "weave" -> {
+        a: apart listed(i + 2, ")", [])
         a with {kind: "woven", line: x line}
       }
-      "[": {
-        a: listed(i + 1, "]", [])
+      "[" -> {
+        a: apart listed(i + 1, "]", [])
         a with {kind: "list", line: x line}
       }
-      else: when {
-        k = "{" && not mapped(i): steps(i)
-        k = "{": {
-          a: pairs(i + 1, "}", [])
-          a with {kind: "map", line: x line}
+      else -> when {
+        k = "{" && not dict_literal(i) -> apart steps(i)
+        k = "{" -> {
+          a: apart pairs(i + 1, "}", [])
+          a with {kind: "dict", line: x line}
         }
-        k = "type": {
-          at(i + 1, "(") then {
-            a: pairs(i + 2, ")", [])
+        k = "type" -> {
+          if at(i + 1, "(") {
+            a: apart pairs(i + 2, ")", [])
             a with {kind: "new", text: x text, line: x line}
-          } else node("typename", x text, [], i + 1)
+          } else { node("typename", x text, [], i + 1) }
         }
-        k != "word": wrong(i, "something is missing before " + told x)
-        x text = "fail": {
+        k != "word" -> wrong(i, "something is missing before " + told x)
+        x text = "fail" -> {
           e: either(i + 1)
           node("fail", "", [e], e next) with {line: x line}
         }
-        reserved(i): wrong(i, "something is missing before " + x text)
-        lib && x text = "core": {
+        x text = "if" -> apart asked_if(i)
+        x text = "for" -> apart each_of(i)
+        x text = "then" -> wrong(i, with_if)
+        x text = "while" && starts(i + 1, true) && not core dict_has(own, "while") && not core dict_has(near, "while") -> wrong(i, "there is no while. Write for order in orders { }, or an operation that asks itself")
+        reserved(i) -> wrong(i, "something is missing before " + x text)
+        lib && x text = "core" -> {
           need(i + 2, "(")
-          a: listed(i + 3, ")", [])
+          a: apart listed(i + 3, ")", [])
           a with {kind: "prim", text: t _at(i + 1) text, line: x line}
         }
-        core map_has(own, x text) && core map_get(own, x text) takes > 0 && not core map_has(near, x text): {
-          a: arguments(i + 1, x text, core map_get(own, x text))
+        core dict_has(own, x text) && core dict_get(own, x text) takes > 0 && not core dict_has(near, x text) -> {
+          a: arguments(i + 1, x text, core dict_get(own, x text))
           a with {kind: "own", text: x text, line: x line}
         }
-        else: node("word", x text, [], i + 1)
+        # hello()
+        core dict_has(own, x text) && not core dict_has(near, x text) && at(i + 1, "(") && not (t _at (i + 1) space) && at(i + 2, ")") -> node("word", x text, [], i + 3)
+        else -> node("word", x text, [], i + 1)
       }
-    }
-  }
-  alone_block(i Number, names List): {
-    at(i, ")") then {
-      b: steps(i + 1)
-      node("block", "", [node("params", "", [], i), b], b next)
-    } else alone_named(i, names)
-  }
-  alone_named(i Number, names List): {
-    all: names add need(i, "word") text
-    at(i + 1, ")") then {
-      b: knowing(all) steps(i + 2)
-      node("block", "", [node("params", "", all each(x) { node("param", x, [], i) }, i), b], b next)
-    } else {
-      need(i + 1, ",")
-      alone_named(i + 2, all)
     }
   }
 }

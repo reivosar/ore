@@ -1,21 +1,21 @@
--- CSV, for spreadsheets and other programs. The first line holds the names, and every line after it is one row.
+# CSV, for spreadsheets and other programs. The first line holds the names, and every line after it is one row.
 
 csv {
   read(all String): {
-    -- some programs write these three bytes first, to say that it is UTF-8
-    s: all starts (core text_of([239, 187, 191])) then all _cut(3, all _size) else all
-    core text_sound(s) then done else core failure("input", "this is not written in UTF-8. Save the file as CSV UTF-8")
-    rows: core text_find(s, "\"", 0) < 0 then plain(s) else quoted(s)
-    rows size = 0 then [] else {
+    # some programs write these three bytes first, to say that it is UTF-8
+    s: if all starts (core text_of([239, 187, 191])) { all _cut(3, all _size) } else { all }
+    if core text_sound(s) { done } else { core failure("input", "this is not written in UTF-8. Save the file as CSV UTF-8") }
+    rows: if core text_find(s, "\"", 0) < 0 { plain(s) } else { quoted(s) }
+    if rows size = 0 { [] } else {
       names: titles(rows _at 0)
       width: names size
-      rows skip 1 | each(r) { row(names, r _at 0, r _at 1, width) }
+      rows skip 1 | map(r -> row(names, r _at 0, r _at 1, width))
     }
   }
-  -- [the line it begins on, its cells] for each row. Without quotes, a line is a row
+  # [the line it begins on, its cells] for each row. Without quotes, a line is a row
   plain(s String): {
-    lines: texts lines_of(core text_find(s, "\r", 0) < 0 then s else core text_changed(s, "\r\n", "\n"))
-    lists numbers(0, lines size, []) where(i) { lines _at i != "" } each(i) { [i + 1, lines _at i split ","] }
+    lines: texts lines_of(if core text_find(s, "\r", 0) < 0 { s } else { core text_changed(s, "\r\n", "\n") })
+    lists numbers(0, lines size, []) filter(i -> lines _at i != "") map(i -> [i + 1, lines _at i split ","])
   }
   quoted(s String): rows(s, 0, 1, 1, [], [])
   rows(s String, i Number, line Number, began Number, cells List, out List): {
@@ -23,109 +23,109 @@ csv {
     next: c _at 1
     now: c _at 2
     all: cells add c _at 0
-    next < s _size && s _byte next = 44 then rows(s, next + 1, now, began, all, out) else {
-      after: cells size = 0 && next = i then out else out add [began, all]
-      next >= s _size then after else rows(s, next + (s _byte next = 13 then 2 else 1), now + 1, now + 1, [], after)
+    if next < s _size && s _byte next = 44 { rows(s, next + 1, now, began, all, out) } else {
+      after: if cells size = 0 && next = i { out } else { out add [began, all] }
+      if next >= s _size { after } else { rows(s, next + (if s _byte next = 13 { 2 } else { 1 }), now + 1, now + 1, [], after) }
     }
   }
-  -- [what is in it, the byte after it, the line that byte is on]
-  cell(s String, i Number, line Number): i < s _size && s _byte i = 34 then inside(s, i + 1, line, line, []) else {
+  # [what is in it, the byte after it, the line that byte is on]
+  cell(s String, i Number, line Number): if i < s _size && s _byte i = 34 { inside(s, i + 1, line, line, []) } else {
     end: until(s, i)
     [s _cut(i, end), end, line]
   }
-  until(s String, i Number): i >= s _size || s _byte i = 44 || ends(s, i) then i else until(s, i + 1)
+  until(s String, i Number): if i >= s _size || s _byte i = 44 || ends(s, i) { i } else { until(s, i + 1) }
   ends(s String, i Number): s _byte i when {
-    10: true
-    13: i + 1 < s _size && s _byte (i + 1) = 10
-    else: false
+    10 -> true
+    13 -> i + 1 < s _size && s _byte (i + 1) = 10
+    else -> false
   }
-  -- "" inside of quotes is one "
+  # "" inside of quotes is one "
   inside(s String, from Number, line Number, began Number, parts List): {
     at: core text_find(s, "\"", from)
-    at < 0 then core failure("input", "line " + began text + ": a quote is not closed") else {
+    if at < 0 { core failure("input", "line " + began text + ": a quote is not closed") } else {
       piece: s _cut(from, at)
       now: line + breaks(piece, 0, 0)
       after: at + 1
       when {
-        after < s _size && s _byte after = 34: inside(s, after + 1, now, began, parts add piece + "\"")
-        after < s _size && s _byte after != 44 && not ends(s, after): core failure("input", "line " + now text + ": after a closing quote, a comma or the end of the line is expected")
-        else: [core text_join(parts add piece), after, now]
+        after < s _size && s _byte after = 34 -> inside(s, after + 1, now, began, parts add piece + "\"")
+        after < s _size && s _byte after != 44 && not ends(s, after) -> core failure("input", "line " + now text + ": after a closing quote, a comma or the end of the line is expected")
+        else -> [core text_join(parts add piece), after, now]
       }
     }
   }
   breaks(s String, from Number, n Number): {
     at: core text_find(s, "\n", from)
-    at < 0 then n else breaks(s, at + 1, n + 1)
+    if at < 0 { n } else { breaks(s, at + 1, n + 1) }
   }
   row(names List, line Number, cells List, width Number): {
-    cells size != width then core failure("input", "line " + line text + " has " + amount(cells size, "value") + ", and the first line has " + amount(width, "name")) else core map_from(filled(names, cells, 0, width, {}), line)
+    if cells size != width { core failure("input", "line " + line text + " has " + amount(cells size, "value") + ", and the first line has " + amount(width, "name")) } else { core dict_from(filled(names, cells, 0, width, {}), line) }
   }
-  filled(names List, cells List, i Number, n Number, out Map): i = n then out else filled(names, cells, i + 1, n, core map_put(out, names _at i, cells _at i))
-  amount(n Number, what String): n = 1 then "1 " + what else n text + " " + what + "s"
+  filled(names List, cells List, i Number, n Number, out Dict): if i = n { out } else { filled(names, cells, i + 1, n, core dict_put(out, names _at i, cells _at i)) }
+  amount(n Number, what String): if n = 1 { "1 " + what } else { n text + " " + what + "s" }
 
   titles(first List): {
-    all: first _at 1 each(t) { title(t trim) }
-    lists numbers(0, all size, []) each(i) {
+    all: first _at 1 map(t -> title(t trim))
+    lists numbers(0, all size, []) map(i -> {
       t: all _at i
       when {
-        t = "": core failure("input", "column " + (i + 1) text + " has no name in the first line")
-        all place_of t <= i: core failure("input", "two columns are named " + t + " in the first line")
-        else: t
+        t = "" -> core failure("input", "column " + (i + 1) text + " has no name in the first line")
+        all place_of t <= i -> core failure("input", "two columns are named " + t + " in the first line")
+        else -> t
       }
-    }
+    })
   }
-  -- Unit Price and unitPrice are unit_price here. A name that is not in ASCII stays as it is
+  # Unit Price and unitPrice are unit_price here. A name that is not in ASCII stays as it is
   title(t String): {
     bytes: texts bytes(t)
-    name: bytes all(c) { c < 128 } then core text_of(letters(bytes, 0, [])) else ""
-    name = "" || numbers digit(name _byte 0) then t else name
+    name: if bytes all(c -> c < 128) { core text_of(letters(bytes, 0, [])) } else { "" }
+    if name = "" || numbers digit(name _byte 0) { t } else { name }
   }
-  letters(b List, i Number, out List): i = b size then { out size > 0 && out last = 95 then lists part(out, 0, out size - 1) else out } else {
+  letters(b List, i Number, out List): if i = b size { if out size > 0 && out last = 95 { lists part(out, 0, out size - 1) } else { out } } else {
     c: b _at i
-    before: i = 0 then 0 else b _at (i - 1)
+    before: if i = 0 { 0 } else { b _at (i - 1) }
     big: c >= 65 && c <= 90
     apart: out size > 0 && out last != 95
     small: ascii small(before) || numbers digit(before)
     when {
-      big: letters(b, i + 1, (small && apart then out add 95 else out) add c + 32)
-      ascii small(c) || numbers digit(c): letters(b, i + 1, out add c)
-      else: letters(b, i + 1, apart then out add 95 else out)
+      big -> letters(b, i + 1, (if small && apart { out add 95 } else { out }) add c + 32)
+      ascii small(c) || numbers digit(c) -> letters(b, i + 1, out add c)
+      else -> letters(b, i + 1, if apart { out add 95 } else { out })
     }
   }
 
   write(rows List): {
-    all: rows each(r) { fields(r) }
-    names: all fold(out: [], r) { r fold(o: out, f) { o has f _at 0 then o else o add f _at 0 } }
-    all size = 0 then "" else line(names) + (all each(r) { line(values(r, names)) } | join)
+    all: rows map(r -> fields(r))
+    names: all reduce([], (out, r) -> r reduce(out, (o, f) -> if o has f _at 0 { o } else { o add f _at 0 }))
+    if all size = 0 { "" } else { line(names) + (all map(r -> line(values(r, names))) | join) }
   }
-  -- [name, value] for each
+  # [name, value] for each
   fields(r): {
     kind: core type_of(r)
     when {
-      kind = "Map": core map_keys(r) each(k) { [k, core map_get(r, k)] }
-      core text_find(kind, "/", 0) < 0 || core is_object(r): core failure("input", "only a list of records or Maps can be written as CSV, not of " + shower plain_name(kind))
-      else: {
+      kind = "Dict" -> core dict_keys(r) map(k -> [k, core dict_get(r, k)])
+      core text_find(kind, "/", 0) < 0 || core is_object(r) -> core failure("input", "only a list of records or Dicts can be written as CSV, not of " + shower plain_name(kind))
+      else -> {
         names: core attributes(kind)
         values: core fields(r)
-        own: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") } each(i) { [names _at i _at 0, values _at i] }
-        known_id: records kept(r) && not (names any(a) { a _at 0 = "id" }) && core map_has(records notes(r), "id")
-        known_id then [["id", records saved(r, "id")]] + own else own
+        own: (lists numbers(0, names size, [])) filter(i -> not (names _at i _at 0 starts "_")) map(i -> [names _at i _at 0, values _at i])
+        known_id: records kept(r) && not (names any(a -> a _at 0 = "id")) && core dict_has(records notes(r), "id")
+        if known_id { [["id", records saved(r, "id")]] + own } else { own }
       }
     }
   }
-  values(r List, names List): names each(n) { r where(f) { f _at 0 = n } | fold(out: done, f) { f _at 1 } }
+  values(r List, names List): names map(n -> r filter(f -> f _at 0 = n) | reduce(done, (out, f) -> f _at 1))
   line(cells List): {
-    all: cells each(c) { kept_cell(c) } | join ","
-    (all = "" then "\"\"" else all) + "\n"
+    all: cells map(c -> kept_cell(c)) | join ","
+    (if all = "" { "\"\"" } else { all }) + "\n"
   }
   kept_cell(thing): {
     t: core type_of(thing) when {
-      "String": thing
-      "Done": ""
-      "List", "Map": json write(thing)
-      else: core text_find(core type_of(thing), "/", 0) >= 0 then json write(thing) else thing text
+      "String" -> thing
+      "Done" -> ""
+      "List", "Dict" -> json write(thing)
+      else -> if core text_find(core type_of(thing), "/", 0) >= 0 { json write(thing) } else { thing text }
     }
-    apart: t != t trim || ([",", "\"", "\n", "\r"] any(c) { t has c })
-    apart then "\"" + t replace("\"", "\"\"") + "\"" else t
+    apart: t != t trim || ([",", "\"", "\n", "\r"] any(c -> t has c))
+    if apart { "\"" + t replace("\"", "\"\"") + "\"" } else { t }
   }
 }

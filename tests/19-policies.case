@@ -1,0 +1,241 @@
+=== a value follows the policy of its name, and another one is chosen with @policy
+--- file policies.ore
+policies {
+  name: not empty, max 10
+  short: name, max 5
+  email: email, max 12
+  amount: 1 to 100
+  item_name: max 3
+  period: {
+    start: min 2026-01-01
+    fail when {
+      finish <= start -> "the end must be after $start"
+    }
+  }
+}
+--- file index.ore
+Order {
+  name String
+  shop_name Optional[String]
+  amount Number
+  item_name String
+  paid Bool
+  email String
+}
+@policy(period)
+@policy {
+  name: short
+  mail_to: email
+  people: 1 to 10
+}
+Booking {
+  name String
+  people Number
+  start Date
+  finish Date
+  mail_to String
+}
+desk {
+  greet(name String, amount Number): "$name $amount"
+  @policy { name: max 3 }
+  tiny(name String): name
+  @policy(period)
+  nights(start Date, finish Date): (finish - start) days
+}
+Order(name: "", amount: 0, shop_name: "abcdefghijk", item_name: "abcd", paid: true, email: "abcdefgh@example.com") | else(e) e
+Order(name: "ok", amount: 5, item_name: "", paid: true, email: "a@b.jp")
+Booking(name: "abcdef", people: 11, start: 2025-01-01, finish: 2026-01-01, mail_to: "x") | else(e) e
+Booking(name: "abcde", people: 1, start: 2026-01-05, finish: 2026-01-01, mail_to: "a@b.jp") | else(e) e
+desk greet("", 101) | else(e) e
+desk tiny ""
+desk tiny "abcd" | else(e) e
+desk nights(2026-01-02, 2026-01-01) | else(e) e
+desk nights(2026-01-02, 2026-01-05)
+shop sell("abcd", 6) | else(e) e
+shop sell("ab", 5)
+shop buy "abcdefghijk" | else(e) e
+--- file shop/policies.ore
+policies {
+  item_name: max 2
+  amount: max 5
+}
+--- file shop/index.ore
+Shop {
+  sell(item_name String, amount Number) String
+  buy(name String) String
+}
+@share
+shop {
+  sell(item_name String, amount Number): item_name
+  buy(name String): name
+}
+--- ore .
+"name must not be empty\nshop_name must have at most 10 characters\namount must be from 1 to 100\nitem_name must have at most 3 characters\nemail must have at most 12 characters"
+Order(name: "ok", amount: 5, item_name: "", paid: true, email: "a@b.jp")
+"name must have at most 5 characters\npeople must be from 1 to 10\nstart must be 2026-01-01 or more\nmail_to must be an email address"
+"the end must be after 2026-01-05"
+"name must not be empty\namount must be from 1 to 100"
+""
+"name must have at most 3 characters"
+"the end must be after 2026-01-02"
+3
+"item_name must have at most 2 characters\namount must be 5 or less"
+"ab"
+"name must have at most 10 characters"
+--- ore . desk greet ann 500
+amount must be from 1 to 100
+(exit 1)
+
+=== mistakes in policies are told before running
+--- file policies.ore
+policies {
+  name: not empty
+  one: two
+  two: one
+  gone: nowhere
+  name: max 3
+  period: {
+    start: min 2026-01-01
+    fail when { finish <= start -> "no" }
+  }
+}
+--- file index.ore
+@policy(period, name, missing)
+Order {
+  a String
+}
+@policy {
+  a: period
+  b: big
+}
+Two {
+  a String
+  b String
+}
+--- ore .
+policies.ore line 6: the policy name is written twice
+policies.ore line 3: the policy one speaks of itself
+policies.ore line 4: the policy two speaks of itself
+policies.ore line 5: there is no rule and no policy named nowhere
+index.ore line 1: Order has no start, which the policy period looks at
+index.ore line 1: the policy name looks at one value, so it is chosen for one, as in @policy { a: name }
+index.ore line 1: there is no policy named missing
+index.ore line 6: the policy period looks at several values, so it is chosen with @policy(period)
+index.ore line 7: there is no rule and no policy named big
+(exit 2)
+
+=== a policy that does not suit its value says where it comes from
+--- file index.ore
+policies {
+  name: not empty
+  few: max 3
+  period: {
+    fail when { finish <= start -> "no" }
+  }
+}
+Order {
+  file_name Number
+}
+@policy { day: name }
+Two {
+  day Date
+}
+@policy(period)
+Three {
+  start Date
+}
+--- ore .
+index.ore line 9: not empty cannot be asked of file_name, which is a Number. It follows the policy name because of its name. Choose another with @policy { file_name: ... }
+index.ore line 11: not empty cannot be asked of day, which is a Date. It comes from the policy name
+index.ore line 15: finish is not known here
+(exit 2)
+
+=== policies { } is written once in a folder
+--- file index.ore
+policies { a: max 1 }
+policies { b: max 1 }
+--- ore .
+index.ore line 2: policies is already a name in this folder
+(exit 2)
+
+=== a policy needs a name or rules
+--- file index.ore
+@policy()
+A {
+  x Number
+}
+--- ore .
+index.ore line 1: @policy takes the name of a policy, as in @policy(period)
+(exit 2)
+
+=== the old word is told
+--- file index.ore
+@check { x: max 3 }
+A {
+  x Number
+}
+--- ore .
+index.ore line 1: @check is written @policy
+(exit 2)
+
+=== settings follow the policies too
+--- file index.ore
+policies {
+  workers: 1 to 8
+}
+settings {
+  night_workers Number: 9
+}
+settings night_workers
+--- ore .
+settings: NIGHT_WORKERS must be from 1 to 8
+(exit 2)
+
+=== policies at the prompt reach the types that are there already
+--- type
+Order { x Number }
+policies { x: max 5 }
+Order(x: 9)
+Order(x: 3)
+--- ore
+x must be 5 or less
+Order(x: 3)
+
+=== the layout of policies
+--- file messy.ore
+policies {
+x:max 3,like "a"
+  y:{
+  x:min 3
+  }
+# a note
+ z:email
+}
+@policy {x:max 3}
+@policy(y)
+@log
+A {
+x Number
+}
+--- file see.ore
+screen show ((files find "messy.ore") read)
+--- ore tidy messy.ore
+messy.ore is laid out
+--- ore see.ore
+policies {
+  x: max 3, like "a"
+  y: {
+    x: min 3
+  }
+  # a note
+  z: email
+}
+
+@log
+@policy { x: max 3 }
+@policy(y)
+A {
+  x Number
+}
+--- ore tidy messy.ore
+everything is tidy

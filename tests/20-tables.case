@@ -1,0 +1,176 @@
+=== a table is made from its type
+--- file look.sql
+select name, type, "notnull" as needed from pragma_table_info(/* one */)
+--- file index.ore
+Member {
+  name String
+}
+Item {
+  name String
+  price Money
+}
+Order {
+  code String
+  amount Number
+  paid Bool
+  tags List[String]
+  extra Dict[String, Number]
+  took Duration
+  day Date
+  memo Optional[String]
+  member
+  friend Optional[Member]
+  items
+}
+Stock {
+  id Number
+  name String
+}
+Loose { a String }
+db tables
+db tables
+ann: db members add Member(name: "ann")
+db orders add Order(code: "007", amount: 0.1, paid: true, tags: ["a"], extra: {x: 1}, took: 3 minutes, day: 2027-01-01, member: ann, items: [Item(name: "pen", price: Money(amount: 3, currency: "USD"))])
+db orders filter paid | map code
+db orders filter member name = "ann" | size
+db stocks add {name: "tea"}
+db stocks add {name: "ink"} | id
+["members", "orders", "items", "stocks", "looses"] map(t -> looks columns t)
+--- file looks.ore
+looks {
+  @use(db)
+  columns(one String): db look {one: one} | map(c -> "$(c name) $(c type lower) $(c needed)") | join ", "
+}
+--- ore .
+Order(code: "007", amount: 0.1, paid: true, tags: ["a"], extra: {x: 1}, took: 3 minutes, day: 2027-01-01, member: Member(name: "ann"), items: [Item(name: "pen", price: 3.00 USD)])
+["007"]
+1
+Stock(id: 1, name: "tea")
+2
+"id text 1, name text 1, created text 0, updated text 0"
+"id text 1, code text 1, amount numeric 1, paid numeric 1, tags text 1, extra text 1, took numeric 1, day text 1, memo text 0, member_id text 1, friend_id text 0, created text 0, updated text 0"
+"id text 1, name text 1, price text 1, order_id text 0, created text 0, updated text 0"
+"id integer 0, name text 1, created text 0, updated text 0"
+""
+--- ore . looks columns loose
+""
+
+=== a new attribute becomes a column, and nothing that is kept is lost
+--- file first.ore
+base: "db tables\ndb orders add {code: \"a\"} | code\ndb orders add {} | else(e) e\n"
+files write("myapp/index.ore", "Order {\n  code String\n}\n" + base) | size
+--- file more.ore
+base: "db tables\ndb orders map(o -> o memo | else \"-\")\ndb orders add {memo: \"x\"} | memo\n"
+files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optional[String]\n}\n" + base) | size
+--- file needed.ore
+files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optional[String]\n  paid Bool\n}\ndb tables\ndb orders size\n") | size
+--- file changed.ore
+files write("myapp/index.ore", "Order {\n  code Number\n  memo Optional[String]\n}\ndb tables\ndb orders size\n") | size
+--- file later.ore
+files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optional[String]\n  late Optional[String]\n}\nDesk { count() Number }\ndesk {\n  @use(db)\n  count: db orders size\n}\ndb tables\ndb orders size\n") | size
+--- file myapp/keep.txt
+--- ore first.ore
+96
+--- ore myapp
+"a"
+"code is required"
+--- ore more.ore
+139
+--- ore myapp
+["-"]
+"x"
+--- ore needed.ore
+95
+--- ore myapp
+myapp/index.ore line 1: the table orders has 2 records without paid. Write paid Optional[Bool] in Order, or add the column with db run
+(exit 2)
+--- ore changed.ore
+73
+--- ore myapp
+myapp/index.ore line 1: the column code of the table orders keeps text, and Order says Number. ore does not change a column that is there: change it with db run
+(exit 2)
+--- ore later.ore
+175
+--- ore myapp desk count
+myapp/index.ore line 1: the table orders has no column late. Run the app once, and db tables adds it
+(exit 2)
+--- ore myapp
+2
+--- ore myapp desk count
+2
+
+=== tables.sql adds what a type cannot say
+--- file tables.sql
+-- create table orders (this is only a note)
+create unique index if not exists orders_by_code on orders (code);
+--- file index.ore
+Order {
+  code String
+}
+db tables
+db orders add Order(code: "a")
+db orders add Order(code: "a") | else(e) e
+--- ore .
+Order(code: "a")
+"the database says: UNIQUE constraint failed: orders.code"
+
+=== a table that is written by hand is left alone, and is held against its type
+--- file tables.sql
+create table if not exists orders (id text primary key, amount text, paid numeric);
+--- file index.ore
+Order {
+  amount Number
+  paid Bool
+}
+db tables
+db orders add Order(amount: 3, paid: true)
+--- ore .
+the column amount of the table orders keeps text, and Order says Number. ore does not change a column that is there: change it with db run
+  index.ore line 5: db tables
+(exit 1)
+--- ore .
+index.ore line 1: the column amount of the table orders keeps text, and Order says Number. ore does not change a column that is there: change it with db run
+(exit 2)
+
+=== two types cannot be kept in one table
+--- file index.ore
+Order { x String }
+db tables
+db orders size
+--- file shop/index.ore
+Order { y String }
+list {
+  @use(db)
+  count: db orders size
+}
+--- ore .
+shop/index.ore line 1: Order and Order in index.ore are both kept in the table orders. Give one of them another name
+(exit 2)
+
+=== each test has its own tables
+--- file index.ore
+Order { x String }
+orders_kept {
+  @use(db)
+  keep_one(x String): db orders add Order(x: x)
+  count: db orders size
+}
+--- file index.test.ore
+orders_kept keep_one "a"
+orders_kept count
+1
+
+orders_kept count
+0
+--- ore test .
+2 passed, 0 failed
+
+=== tables at the prompt
+--- type
+Order { x Number }
+db tables
+db orders add Order(x: 3)
+db orders size
+--- ore
+Order(x: 3)
+1

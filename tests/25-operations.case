@@ -1,0 +1,241 @@
+=== an operation can be written outside { }
+--- file index.ore
+double(n Number): n * 2
+double(3)
+double 4
+add(a Number, b Number) Number: a + b
+add(1, 2)
+add(double(1), double 2) + 1
+[1, 2, 3] map(n -> double n)
+[1] add 2
+fact(n Number) Number: if n < 2 { 1 } else { n * fact(n - 1) }
+fact 20
+hello(name String): "hello $name"
+hello "ann"
+"$(hello("bob"))!"
+greeting(): hello("you")
+greeting()
+greeting
+rate: 10
+taxed(price Number): price + price / rate
+t: [100] map(p -> taxed p)
+t
+maybe_two(a Number, b Optional[Number]): b | else a
+maybe_two 1
+maybe_two(1, 2)
+Item {
+  price Number
+  cost: double price
+}
+Item(price: 5) cost
+box {
+  taxed(n Number): "mine"
+  a: taxed 1
+  b: fact 3
+}
+box a
+box b
+even(n Number) Bool: if n = 0 { true } else { odd(n - 1) }
+odd(n Number) Bool: if n = 0 { false } else { even(n - 1) }
+even 10
+for n in [1, 2] { screen show double(n) }
+--- ore .
+6
+8
+3
+7
+[2, 4, 6]
+[1, 2]
+2432902008176640000
+"hello ann"
+"hello bob!"
+"hello you"
+"hello you"
+[110]
+1
+2
+10
+"mine"
+6
+true
+2
+4
+--- ore . double 21
+42
+--- ore . add 1
+add takes 2 values (a, b), not 1
+(exit 1)
+--- ore . double x
+n should be a Number, not "x"
+(exit 1)
+
+=== it is known in its whole folder, and only there
+--- file tools.ore
+double(n Number): n * 2
+--- file index.ore
+double 3
+--- file inner/index.ore
+half(n Number): n / 2
+--- file inner/more.ore
+a: half 4
+--- ore .
+6
+--- file index.ore
+half(3)
+--- ore .
+index.ore line 1: there is no operation half here. One is written as in double(n Number): n * 2
+(exit 2)
+
+=== it sees what the lines around it see
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+db tables
+keep(name String, price Number): db orders add Order(name: name, price: price)
+expensive(): db orders filter price > 100
+keep("tea", 50)
+keep("pot", 500)
+expensive()
+read_it(): files find "a.txt" | read
+"x" | else "y"
+files write("a.txt", "inside")
+read_it()
+@log
+twice_as(n Number): n * 2
+twice_as 4
+@policy { n: min 1 }
+half(n Number): n / 2
+half 4
+half 0
+--- ore .
+Order(name: "tea", price: 50)
+Order(name: "pot", price: 500)
+id                                    name  price
+(id)  pot     500
+"x"
+a.txt
+"inside"
+(time)  twice_as 4: 8  (ms)
+8
+2
+n must be 1 or more
+  index.ore line 19: half(n Number): n / 2
+  index.ore line 21: half 0
+(exit 1)
+
+=== a mistake is told with how it is written
+--- file index.ore
+def double(n): n * 2
+--- ore .
+index.ore line 1: an operation is written without def, as in double(n Number): n * 2
+(exit 2)
+--- file index.ore
+double(n Number) { n * 2 }
+--- ore .
+index.ore line 1: a : stands between an operation and what it does, as in double(n Number): n * 2
+(exit 2)
+--- file index.ore
+double(n): n * 2
+--- ore .
+index.ore line 1: what n is cannot be told from its name. Write its type, as in n Number
+(exit 2)
+--- file index.ore
+add(1, 2)
+--- ore .
+index.ore line 1: there is no operation add here. One is written as in double(n Number): n * 2
+(exit 2)
+--- file index.ore
+double(n Number): n * 2
+double "x"
+--- ore .
+index.ore line 2: n should be a Number, not a String
+(exit 2)
+--- file index.ore
+double(n Number): n * 2
+double(1, 2)
+--- ore .
+index.ore line 2: double takes one value, not 2
+(exit 2)
+--- file index.ore
+double(n Number): n * 2
+double: 3
+--- ore .
+index.ore line 2: double is already a name in this folder
+(exit 2)
+--- file index.ore
+double(n Number): n * 2
+double
+--- ore .
+index.ore line 2: double takes one value, and something is missing
+(exit 2)
+--- file index.ore
+settings(n Number): n * 2
+--- ore .
+index.ore line 1: settings is a name of ore itself. Choose another
+(exit 2)
+--- file index.ore
+files(n Number): n * 2
+--- ore .
+index.ore line 1: files is a name of ore itself. Choose another
+(exit 2)
+--- file index.ore
+@every(1 day)
+double(n Number): n * 2
+--- ore .
+index.ore line 1: @every cannot be written above an operation outside { }
+(exit 2)
+--- file index.ore
+hi(): "hi"
+hi(3)
+--- ore .
+index.ore line 2: hi takes no value
+(exit 2)
+--- file index.ore
+box {
+  a: {
+    f(n Number): n * 2
+    f(3)
+  }
+}
+--- ore .
+index.ore line 3: f is an operation. It is written outside { }, or as a part of an object
+(exit 2)
+--- file index.ore
+deep(n Number): n / 0
+deep 1
+--- ore .
+nothing can be divided by 0
+  index.ore line 1: deep(n Number): n / 0
+  index.ore line 2: deep 1
+(exit 1)
+
+=== the prompt and the tests know it too
+--- file index.ore
+double(n Number): n * 2
+--- file index.test.ore
+double 4
+8
+
+double(5)
+11
+--- ore test
+index.test.ore line 4
+  wanted  11
+  got     10
+1 passed, 1 failed
+(exit 1)
+--- type
+double 2
+triple(n Number): n * 3
+triple 2
+triple(double 2)
+double(n Number): n * 200
+double 2
+triple(n Number, m Number): n
+--- ore
+4
+6
+12
+400

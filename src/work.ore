@@ -1,12 +1,12 @@
--- How work is carried out: all or nothing, later, at set times, and written down.
+# How work is carried out: all or nothing, later, at set times, and written down.
 
--- What is changed inside db transaction { } is kept as a whole, or not at all.
+# What is changed inside db transaction { } is kept as a whole, or not at all.
 wholes {
-  -- whether this runs inside one that is still open. Work that was sent off and outlives it is outside again
+  # whether this runs inside one that is still open. Work that was sent off and outlives it is outside again
   inside: core cell("whole") != done && core cell("whole") = core shared("whole")
-  run(do Block): inside then core run(do) else {
+  run(do Block): if inside { core run(do) } else {
     core lock("database")
-    turn: (core shared("turns") = done then 0 else core shared("turns")) + 1
+    turn: (if core shared("turns") = done { 0 } else { core shared("turns") }) + 1
     core share("turns", turn)
     core share("whole", turn)
     core set_cell("whole", turn)
@@ -17,17 +17,17 @@ wholes {
     core share("whole", done)
     core set_cell("whole", done)
     core unlock("database")
-    r _at 0 = "" then {
-      core cell("later") each(b) { later go(b) }
+    if r _at 0 = "" {
+      for b in core cell("later") { later go(b) }
       r _at 1
-    } else core failure(r _at 0, r _at 1)
+    } else { core passes(r _at 0, r _at 1) }
   }
   attempt(do Block): {
     started: begin | else(e) { e }
-    started != "" then ["unexpected", started] else {
+    if started != "" { ["unexpected", started] } else {
       r: { ["", keep(do)] } | else(e) { [core cell("kind"), e] }
-      r _at 0 = "" then r else {
-        -- after a full disk SQLite has already put everything back by itself
+      if r _at 0 = "" { r } else {
+        # after a full disk SQLite has already put everything back by itself
         { base do("rollback") } | else(e) { done }
         r
       }
@@ -40,91 +40,95 @@ wholes {
   keep(do Block): {
     v: core run(do)
     going("commit", [])
-    views opened > 0 then core share("behind", true) else done
+    if views opened > 0 { core share("behind", true) } else { done }
     v
   }
 
-  -- After a full disk, SQLite puts everything back by itself. What comes after it is not to be kept alone,
-  -- even when that failure was caught, so nothing goes on from there.
+  # After a full disk, SQLite puts everything back by itself. What comes after it is not to be kept alone,
+  # even when that failure was caught, so nothing goes on from there.
   going(sql String, args List): {
-    core sql_whole(base handle) then done else {
+    if core sql_whole(base handle) { done } else {
       why: core cell("lost")
-      core failure("unexpected", "the database has put back everything in db transaction { }" + (why = "" then "" else ": " + why))
+      core failure("unexpected", "the database has put back everything in db transaction { }" + (if why = "" { "" } else { ": " + why }))
     }
     core sql(base handle, sql, args)
   }
 
-  -- A failure that is caught puts back what was changed on its way, and nothing else.
-  mark: inside then {
+  # A failure that is caught puts back what was changed on its way, and nothing else.
+  mark: if inside {
     parts: core cell("parts")
     core set_cell("parts", parts add (core cell("later")))
     going("savepoint part" + parts size text, [])
     done
-  } else done
+  } else { done }
   settle(v): {
-    inside then {
+    if inside {
       parts: lists part(core cell("parts"), 0, core cell("parts") size - 1)
       going("release part" + parts size text, [])
       core set_cell("parts", parts)
-    } else done
+    } else { done }
     v
   }
   undo(e String): {
     kind: core cell("kind")
-    inside then {
+    if inside {
       all: core cell("parts")
       parts: lists part(all, 0, all size - 1)
       core set_cell("parts", parts)
       core set_cell("later", all last)
       when {
-        core sql_whole(base handle): {
+        core sql_whole(base handle) -> {
           base do("rollback to part" + parts size text)
           base do("release part" + parts size text)
         }
-        core cell("lost") = "": core set_cell("lost", e)
-        else: done
+        core cell("lost") = "" -> core set_cell("lost", e)
+        else -> done
       }
-    } else done
-    core failure(kind, e)
+    } else { done }
+    core passes(kind, e)
   }
 }
 
--- @async and @every
+# @async and @every
 later {
-  start(do Block): wholes inside then core set_cell("later", core list_add(core cell("later"), do)) else go(do)
-  -- what cannot be taken back waits for the end of the transaction, when there is one
-  send(do Block): wholes inside then start(do) else core run(do)
+  start(do Block): if wholes inside { core set_cell("later", core list_add(core cell("later"), do)) } else { go(do) }
+  # what cannot be taken back waits for the end of the transaction, when there is one
+  send(do Block): if wholes inside { start(do) } else { core run(do) }
   go(do Block): {
     core lock("later")
-    core shared("serving") = true then core task(careful(do)) else core share("later", core list_add(all, core task(careful(do))))
+    if core shared("serving") = true { core task(careful(do)) } else { core share("later", core list_add(all, core task(careful(do)))) }
     core unlock("later")
     done
   }
-  all: core shared("later") = done then [] else core shared("later")
-  careful(do Block): () {
-    core run(do) | else(e) { logs failed("@async", e) }
+  all: if core shared("later") = done { [] } else { core shared("later") }
+  careful(do Block): () -> {
+    core run(do) | else(e) { lost("@async", e, trails failed) }
     done
   }
-  -- before the program ends, what was sent off is waited for
+  lost(what String, e String, place String): {
+    stops failed(e, false)
+    logs failed(what, e + place)
+  }
+  # before the program ends, what was sent off is waited for
   finish: {
     waiting: all
-    waiting size = 0 then done else {
+    if waiting size = 0 { done } else {
       core share("later", [])
-      waiting each(t) { core settle(t) }
+      for t in waiting { core settle(t) }
       finish
     }
   }
   every(length Duration, text String, do Block): {
-    length _ms < 1 then core failure("unexpected", "@every needs a time longer than nothing") else {
+    if length _ms < 1 { core failure("unexpected", "@every needs a time longer than nothing") } else {
       core share("batches", true)
-      core task(() { turn(length _ms, text, do) })
+      core task(() -> turn(length _ms, text, do))
       done
     }
   }
-  -- the next run waits for the last one to end
+  # the next run waits for the last one to end
   turn(ms Number, text String, do Block): {
     core wait(ms)
-    core renew(core shared("again"), do) | else(e) { logs failed(text, e) }
+    core renew(core shared("again"), do) | else(e) { lost(text, e, trails failed) }
     turn(ms, text, do)
   }
 }
@@ -133,32 +137,34 @@ logs {
   watch(object String, word String, names List, args List, shown, do Block): {
     start: core now()
     said: message(object, word, names, args, shown)
-    r: { ["", core run(do)] } | else(e) { [core cell("kind"), e] }
+    r: { ["", core run(do)] } | else(e) { [core cell("kind"), e, core trail()] }
     took: "  " + (core now() - start) text + "ms"
-    r _at 0 = "" then {
-      write(said + ": " + (shown = done then shower literal(r _at 1) else "...") + took)
+    if r _at 0 = "" {
+      write(said + ": " + (if shown = done { shower literal(r _at 1) } else { "..." }) + took)
       r _at 1
     } else {
-      write(said + " failed: " + r _at 1 + took)
+      place: trails surprising(r _at 0, r _at 2)
+      # the operation inside has written down the same failure, with the place
+      write(said + " failed: " + r _at 1 + took + (if core cell("written") = r _at 1 { "" } else { place }))
       core set_cell("written", r _at 1)
-      core failure(r _at 0, r _at 1)
+      core passes(r _at 0, r _at 1)
     }
   }
   message(object String, word String, names List, args List, shown): {
-    parts: (lists numbers(0, names size, [])) each(i) {
+    parts: (lists numbers(0, names size, [])) map(i -> {
       when {
-        shown = done: " " + shower literal(args _at i)
-        shown has names _at i: " " + names _at i + ": " + shower literal(args _at i)
-        else: ""
+        shown = done -> " " + shower literal(args _at i)
+        shown has names _at i -> " " + names _at i + ": " + shower literal(args _at i)
+        else -> ""
       }
-    }
-    object + " " + word + (parts join)
+    })
+    (if object = "" { "" } else { object + " " }) + word + (parts join)
   }
-  failed(what String, e String): core cell("written") = e then done else write(what + " failed: " + e)
+  failed(what String, e String): if core type_of(core cell("written")) = "String" && core cell("written") != "" && (e split "\n  ") _at 0 = core cell("written") { done } else { write(what + " failed: " + e) }
   write(text String): {
-    core shared("testing") = true then done else {
+    if core shared("testing") = true { done } else {
       line: dates day_text(clock now _parts) + " " + dates time_text(clock now _parts) + "  " + text
-      core shared("log") = done then core err(line + "\n") else core send(core shared("log"), "note", [line])
+      if core shared("log") = done { core err(line + "\n") } else { core send(core shared("log"), "note", [line]) }
       done
     }
   }

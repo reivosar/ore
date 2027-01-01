@@ -1,0 +1,345 @@
+# ore debug: the app waits in front of a line, and a person looks at what is there. Nothing is written in the app for it.
+
+stops {
+  # the line where something begins
+  first_line(n Node): n kids reduce(n line, (l, k) -> {
+    x: first_line(k)
+    if x > 0 && (l = 0 || x < l) { x } else { l }
+  })
+
+  # { } around one line, so that it can be stopped there like any other
+  alone(n Node): if n kind = "steps" { n } else { projects node("steps", "", [n], n line) }
+  body(world World, n Node): if (world stops || coverage on) && (world lib || not (n text starts "_")) { alone(n kids _at 1) } else { n kids _at 1 }
+  # a line at the top, and a name that is given there
+  top(world World, n Node): {
+    at: when { n kind = "named" -> 0, n kind = "mark" && n text = "every" -> 1, else -> 0 - 1 }
+    when {
+      not (world stops || coverage on) -> n
+      at < 0 -> alone(n)
+      else -> n with {kids: (lists numbers(0, n kids size, [])) map(i -> if i = at { alone(n kids _at i) } else { n kids _at i })}
+    }
+  }
+  # what follows if or else, when it has a line of its own
+  arm(world World, n Node, i Number): {
+    k: n kids _at i
+    own: world stops && not world lib && k kind != "then"
+    if own && first_line(k) != first_line(n kids _at 0) { alone(k) } else { k }
+  }
+
+  # the steps so far, and a place to stop before the next one
+  before(l Lowerer, kids List, i Number, e Env, out List): if not (l world stops) || i = kids size { out } else {
+    k: kids _at i
+    if real k { out add place(l, k, e) } else { out }
+  }
+  # a step that is written in the app, and not one that ore added
+  real(k Node): {
+    added: k kind = "inner" && not (k text starts "tests.")
+    when {
+      added || ["gap", "steps"] has k kind -> false
+      k kind = "named" && k text starts "_" || k kind = "word" && k text = "done" -> false
+      else -> true
+    }
+  }
+  # what is inside of a step knows the line of it, because a line is stopped at once, and not again for each of its parts
+  under(l Lowerer, kids List, i Number, e Env): if l world stops && i < kids size { e with {line: first_line(kids _at i)} } else { e }
+  place(l Lowerer, k Node, e Env): {
+    line: first_line(k)
+    at: l file + ":" + line text
+    id: at + ":" + e next text + (if line = e line { "-" } else { "" })
+    core share("stops", (if core shared("stops") = done { {} } else { core shared("stops") }) put(id, {reader: l, env: e, line: line, place: at, whole: line != e line}))
+    irs of("call", "stops.at", [irs of("global", "stops", []), irs of("str", id, []), irs of("str", if line = e line { "" } else { at }, []), values(e)]) with {line: line}
+  }
+  # what follows else, where a person may want to see the failure first
+  handled(r IR, slot Number): irs of("steps", "", [irs of("call", "stops.failed", [irs of("global", "stops", []), irs at("slot", "", slot, []), irs of("true", "", [])]), r])
+  slots(e Env): (e names map(w -> core dict_get(e slots, w))) + (if e about < 0 { [] } else { [e about] })
+  # a block with every value that has a name. A name can still be waited for, and can fail
+  values(e Env): {
+    from: slots(e)
+    n: from size
+    one: i -> irs at("catch", "", n, [irs of("list", "", [irs at("slot", "", i, [])]), irs at("slot", "", n, [])])
+    all: irs of("list", "", lists numbers(0, n, []) map(i -> core run(one, i)))
+    IR(k: "block", s: "", i: 0, n: n + 1, d: 1, a: [all], l: (lists numbers(0, n, [])) reduce([], (l, i) -> (l add (from _at i)) add i), keys: [], line: 0)
+  }
+
+  # Asked before every line of an app that runs under ore debug.
+  # wanted: the lines to stop at, each with what has to be true there, or true for the next line
+  # step: how a person goes on from the last stop, {way, task, frame, place}
+  # frames: where each operation is that has not answered yet, [frame, id, values, the ones before]
+  at(id String, line String, values Block): if core cell("looking") = true { done } else {
+    here: core here()
+    core set_cell("frames", [here _at 1, id, values, above(core cell("frames"), here _at 1)])
+    wanted: core shared("wanted")
+    asked: when {
+      wanted = true -> true
+      line != "" && core dict_has(wanted, line) -> holds(id, values, core dict_get(wanted, line))
+      else -> false
+    }
+    if asked || core cell("step") != done && follows(core cell("step"), here, id) { pause(id, here, values, asked) } else { done }
+    done
+  }
+  # a frame that is further down has answered
+  above(frames, frame Number): if frames = done { done } else { if frames _at 0 > frame { frames } else { above(frames _at 3, frame) } }
+  follows(step Dict, here List, id String): {
+    same: step frame = here _at 1
+    when {
+      step task != here _at 0 -> false
+      step way = "step" -> true
+      step way = "return" -> here _at 1 > step frame
+      same && step place = core dict_get(core shared("stops"), id) place -> false
+      else -> here _at 1 >= step frame
+    }
+  }
+  # what has to be true: a text, or nothing but true. When it cannot be worked out, the app stops, and a person sees why
+  holds(id String, values Block, rule): if rule = true { true } else {
+    core set_cell("looking", true)
+    r: { worked(id, core run(values), rule) } | else(e) { core err(rule + ": " + e + "\n") }
+    core set_cell("looking", done)
+    r != false
+  }
+
+  pause(id String, here List, values Block, asked Bool): {
+    core lock("stopped")
+    core set_cell("looking", true)
+    x: core dict_get(core shared("stops"), id)
+    why: when { core shared("wanted") = true -> core shared("why"), asked -> "breakpoint", else -> "step" }
+    if core shared("wanted") = true { core share("wanted", core shared("places")) } else { done }
+    way: looked_at(why, levels(core frames(), 0, core cell("frames"), []))
+    core set_cell("looking", done)
+    core set_cell("step", if way = "continue" { done } else { {way: way, task: here _at 0, frame: here _at 1, place: x place} })
+    core unlock("stopped")
+  }
+  looked_at(why String, levels List): if editor on { editor stopped(why, levels) } else {
+    show(levels)
+    ask(text -> shower answer(asked_at(levels _at 0, text)))
+  }
+  asked_at(level Dict, text String): if level id = done { core failure("input", "the values of this place are not known") } else { worked(level id, core run(level values), text) }
+
+  # Something has failed. What there was then is kept, because it is known only later who takes the failure
+  noticed(text String): if core cell("looking") = true { done } else {
+    all: if core shared("failures") = done { [] } else { core shared("failures") }
+    core share("failures", (if all size > 20 { lists part(all, 1, all size) } else { all }) add {text: text, frames: core frames(), known: core cell("frames")})
+  }
+  # A failure has come to its end. handled: an else of the app takes it. Otherwise nobody does
+  failed(text String, handled Bool): if core shared(if handled { "stops at handled" } else { "stops at failures" }) != true || core cell("looking") = true { done } else {
+    kind: core cell("kind")
+    core lock("stopped")
+    core set_cell("looking", true)
+    there: (if core shared("failures") = done { [] } else { core shared("failures") }) filter(f -> f text = text)
+    levels: if there size = 0 { trails of(core trail()) map(x -> {file: x file, line: x line, id: done, values: done}) } else {
+      f: there last
+      levels(f frames, 0, f known, [])
+    }
+    if levels size > 0 {
+      core share("failure", {text: text, kind: kind, handled: handled})
+      if editor on { done } else { core err("\n" + text + "\n") }
+      way: looked_at("exception", levels)
+      if handled && way != "continue" {
+        core share("why", "step")
+        core share("wanted", true)
+      } else { done }
+    } else { done }
+    core set_cell("looking", done)
+    core set_cell("step", done)
+    core set_cell("kind", kind)
+    core unlock("stopped")
+    done
+  }
+  # an answer such as 404 is not a mistake of the app
+  unexpected(kind String, text String): if ["input", "notfound", "fail"] has kind { done } else { failed(text, false) }
+  watch: {
+    core share("stops at failures", true)
+    core watch_failures()
+  }
+
+  # who asked, the innermost first: {file, line, id, values}. id is done where the values are not known
+  levels(all List, i Number, frames, out List): if i >= all size { out } else {
+    place: trails place(all _at(i + 1))
+    rest: above_or_at(frames, all _at i)
+    known: rest != done && rest _at 0 = all _at i
+    # ore can take more than one step for a line. The one where the values are known is of interest
+    same: place != done && out size > 0 && (out last) file = place file && (out last) line = place line
+    before: if same && known && (out last) id = done { lists part(out, 0, out size - 1) } else { out }
+    levels(all, i + 2, rest, when {
+      place = done || same && not known -> out
+      known -> before add {file: place file, line: place line, id: rest _at 1, values: rest _at 2}
+      else -> out add {file: place file, line: place line, id: done, values: done}
+    })
+  }
+  above_or_at(frames, frame Number): if frames = done { done } else { if frames _at 0 >= frame { frames } else { above_or_at(frames _at 3, frame) } }
+
+  # the names that can be seen, each with its value: [name, [value]], or [name, why there is none]
+  seen(x Dict, all List): {
+    e: x env
+    lists numbers(0, all size, []) reduce([], (out, i) -> {
+      w: if i < e names size { e names _at i } else { "" }
+      hidden: w starts "_" || w = "self" && is_object(x reader) || w != "" && core dict_get(e blocks, w)
+      if hidden { out } else { out add [w, all _at i] }
+    })
+  }
+  show(levels List): {
+    first: levels _at 0
+    core err("\n" + trails line_text(first) + "\n")
+    if first id = done { done } else { seen(core dict_get(core shared("stops"), first id), core run(first values)) map(s -> {
+      w: s _at 0
+      core err("  " + (if w = "" || w = "self" { "" } else { w + ": " }) + short(s _at 1) + "\n")
+    }) }
+    path: levels map(x -> {file: x file, line: x line}) | reduce([], (out, x) -> if out size > 0 && out last = x { out } else { out add x })
+    if path size > 1 { core err("  asked by" + trails told(lists part(path, 1, path size)) replace("\n", "\n  ") + "\n") } else { done }
+  }
+  is_object(l Lowerer): l cur = "" || l world def(l cur) object
+  short(value): {
+    text: if core type_of(value) = "String" { "failed: " + value } else { shower literal(value _at 0) }
+    if text size > 200 { text first(200) + " ..." } else { text }
+  }
+
+  # before anything runs: where to stop
+  begin(path String): when {
+    editor on -> editor ready
+    core shared("debug") = true -> {
+      core share("places", {})
+      core share("wanted", {})
+      folder: core file_info(path) _at 3
+      bare: if path ends "/" { path _cut(0, path _size - 1) } else { path }
+      core share("root", if folder { if bare = "." { "" } else { bare + "/" } } else { main folder_of(path) })
+      core share("entrance", if folder { "index.ore" } else { (path split "/") last })
+      core err("Type break and the number of a line, as in break 10, and then continue. next goes to the first line.\n")
+      way: ask(text -> core failure("input", text + " can be asked when it has stopped. Type break and the number of a line, or continue"))
+      core share("wanted", if ["next", "step"] has way { true } else { core shared("places") })
+      if core shared("alone") = true { done } else { watch }
+    }
+    else -> done
+  }
+
+  # What is typed has the names that debuggers have everywhere: break, clear, next, step, return, continue, print and quit, or
+  # the first letter of them. Everything else is something of ore. Only Enter does the last one again.
+  # When nobody is left, it goes on to the end
+  ask(other Block): {
+    core err("> ")
+    typed: core line() trim | else(e) { done }
+    text: if typed = "" { if core shared("last way") = done { "next" } else { core shared("last way") } } else { typed }
+    words: if text = done { [] } else { (text split " ") filter(w -> w != "") }
+    first: if text = done { "" } else { whole_word(words _at 0) }
+    when {
+      text = done -> {
+        places({})
+        core share("stops at failures", false)
+        core share("alone", true)
+        "continue"
+      }
+      words size = 1 && ["next", "step", "return", "continue"] has first -> {
+        core share("last way", first)
+        first
+      }
+      words size = 1 && first = "quit" -> core exit(0)
+      else -> {
+        rest: text _cut(words _at 0 _size, text _size) trim
+        core err((told(first, rest, text, other) | else(e) e) + "\n")
+        ask(other)
+      }
+    }
+  }
+  whole_word(w String): if core dict_has(short_words, w) { core dict_get(short_words, w) } else { w }
+  short_words: {b: "break", n: "next", s: "step", r: "return", c: "continue", p: "print", q: "quit"}
+  told(first String, rest String, text String, other Block): when {
+    first = "break" && (rest = "" || text starts "break" || place_like(rest)) -> chosen(rest)
+    first = "clear" && (rest = "" || place_like(rest)) -> cleared(rest)
+    first = "print" && rest != "" -> core run(other, rest)
+    else -> core run(other, text)
+  }
+  # 10, or shop/order.ore:10
+  place_like(text String): {
+    ending: ((text split ",") _at 0 split ":") last
+    (numbers read(ending trim) | else(e) { 0 }) > 0
+  }
+  places(all Dict): {
+    core share("places", all)
+    if core shared("wanted") = true { done } else { core share("wanted", all) }
+  }
+  where_is(text String): {
+    parts: text split ":"
+    number: numbers read((parts last) trim) | else(e) { 0 }
+    if parts size > 2 || number < 1 { core failure("input", "type the number of a line after break, as in break 10, or break shop/order.ore:10") } else { done }
+    name: if parts size = 2 { parts _at 0 } else { core shared("entrance") }
+    x: nearest(file -> file = name || file = core shared("root") + name, number)
+    when {
+      x = done -> core failure("input", "there is no line to stop at in " + name)
+      x = false -> core failure("input", "nothing runs in $name from line $number on")
+      else -> x
+    }
+  }
+  # the first line from there on where something runs: done when the file is not known, and false when there is none
+  nearest(fits Block, number Number): {
+    lines: dicts values(if core shared("stops") = done { {} } else { core shared("stops") }) filter(x -> x whole && core run(fits, x reader file))
+    after: lines filter(x -> x line >= number)
+    when {
+      lines size = 0 -> done
+      after size = 0 -> false
+      else -> after reduce(after _at 0, (k, y) -> if y line < k line { y } else { k })
+    }
+  }
+  # break 10, or break shop/order.ore:10. After a comma comes what has to be true there
+  chosen(text String): if text = "" {
+    all: core dict_keys(core shared("places")) map(k -> named_place(k) + condition(core dict_get(core shared("places"), k)))
+    if all size = 0 { "there is no place to stop at yet" } else { all join "\n" }
+  } else {
+    cut: core text_find(text, ",", 0)
+    x: where_is(if cut < 0 { text } else { text _cut(0, cut) })
+    rule: if cut < 0 { true } else { text _cut(cut + 1, text _size) trim }
+    places(core shared("places") put(x place, rule))
+    "stops at " + named_place(x place) + condition(rule)
+  }
+  condition(rule): if rule = true { "" } else { "\n  when " + rule }
+  cleared(text String): if text = "" {
+    places({})
+    "does not stop anywhere any more"
+  } else {
+    x: where_is(text)
+    if core dict_has(core shared("places"), x place) { places(core shared("places") without(x place)) } else { core failure("input", "it does not stop there: " + named_place(x place)) }
+    "does not stop any more at " + named_place(x place)
+  }
+  named_place(place String): {
+    at: place split ":"
+    trails line_text({file: lists part(at, 0, at size - 1) join ":", line: numbers read(at last)})
+  }
+
+  # something of ore, worked out with the names of a place
+  worked(id String, all List, text String): {
+    asks: if core shared("asks") = done { {} } else { core shared("asks") }
+    key: id + " " + text
+    made: if core dict_has(asks, key) { core dict_get(asks, key) } else {
+      name: "/_stop" + core dict_size(asks) text
+      code(name, core dict_get(core shared("stops"), id), text)
+      core share("asks", asks put(key, name))
+      name
+    }
+    core send(core global(made), "ask", all map(v -> if core type_of(v) = "String" { done } else { v _at 0 }))
+  }
+  code(name String, x Dict, text String): {
+    l: x reader
+    e: x env
+    n: read(l, e, text)
+    names: e names + (if e about < 0 { [] } else { ["_it"] })
+    start: names reduce(envs bind(envs empty, "_stop", "unknown", false), (out, w) -> {
+      if w = "_it" { envs bind(out, w, e item, false) } else { envs bind(out, w, core dict_get(e kinds, w), core dict_get(e blocks, w)) }
+    })
+    p: l expr(n, if e about < 0 { start } else { start with {about: names size, item: e item} })
+    if p wrong size > 0 { core failure("input", p wrong map(w -> w text) | join "\n") } else {
+      op: MadeOp(word: "ask", params: names size + 1, slots: irs room(p ir, names size + 1), body: p ir, file: "")
+      machine load(Unit(types: [Made(id: name, attrs: [], kinds: [], object: true, ops: [op])], names: []))
+    }
+  }
+  read(l Lowerer, e Env, text String): {
+    tokens: prompt told(() -> Lexer(file: "", src: text) tokens)
+    prompt stop(projects private(tokens, ""))
+    d: if l cur = "" { done } else { l world def(l cur) }
+    ops: if d = done { [] } else { dicts values(d ops) }
+    names: if core dict_has(l world names, l folder) { dicts values(core dict_get(l world names, l folder)) } else { [] }
+    lones: names filter(t -> t how = "lone") map(t -> dicts values(l world def(t id) ops) _at 0)
+    own: (lones + ops) reduce({}, (m, s) -> core dict_put(m, s word, Shape(takes: s params size, least: main needed(s kinds, s kinds size), block: false, public: false, others: [])))
+    r: Reader(file: "", t: tokens, words: core shared("stop words"), own: own, near: {}, lib: false, asks: false) knowing(e names)
+    nodes: prompt told(() -> r program)
+    if nodes size = 1 && not (["typedef", "object", "named", "mark"] has nodes _at 0 kind) { nodes _at 0 } else {
+      core failure("input", "a value can be asked for here, as in " + (e names filter(w -> w != "self" && not (w starts "_")) add "1 + 2") _at 0)
+    }
+  }
+}

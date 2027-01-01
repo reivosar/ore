@@ -25,22 +25,22 @@ The Python programs above are written to be fast, and most of them are long beca
 
 | Program | Lines: ore | Short Python | Fast Python | Words and symbols: ore | Short Python | Fast Python |
 |---|---|---|---|---|---|---|
-| nbody | 45 | 55 | 89 | 679 | 721 | 907 |
-| fannkuchredux | 16 | 21 | 85 | 233 | 190 | 710 |
-| spectralnorm | 17 | 13 | 42 | 197 | 199 | 282 |
-| mandelbrot | 8 | 15 | 59 | 211 | 183 | 426 |
-| pidigits | 18 | 19 | 43 | 178 | 141 | 235 |
-| regexredux | 14 | 15 | 37 | 327 | 321 | 385 |
-| fasta | 27 | 33 | 162 | 389 | 392 | 1288 |
-| knucleotide | 13 | 13 | 156 | 159 | 190 | 1502 |
-| revcomp | 11 | 8 | 88 | 107 | 112 | 522 |
-| binarytrees | 15 | 13 | 34 | 203 | 201 | 304 |
-| all ten | 184 | 205 | 795 | 2683 | 2650 | 6561 |
+| nbody | 45 | 55 | 89 | 703 | 721 | 907 |
+| fannkuchredux | 16 | 21 | 85 | 244 | 190 | 710 |
+| spectralnorm | 17 | 13 | 42 | 203 | 199 | 282 |
+| mandelbrot | 8 | 15 | 59 | 223 | 183 | 426 |
+| pidigits | 18 | 19 | 43 | 185 | 141 | 235 |
+| regexredux | 14 | 15 | 37 | 330 | 321 | 385 |
+| fasta | 27 | 33 | 162 | 398 | 392 | 1288 |
+| knucleotide | 13 | 13 | 156 | 160 | 190 | 1502 |
+| revcomp | 11 | 8 | 88 | 105 | 112 | 522 |
+| binarytrees | 15 | 13 | 34 | 210 | 201 | 304 |
+| all ten | 184 | 205 | 795 | 2761 | 2650 | 6561 |
 
-- ore needs fewer lines than short Python, 184 against 205, and about as many words and symbols, 2683 against 2650.
-- ore takes fewer words where the work is a chain of steps, as in `knucleotide` and `fasta`. Python takes fewer where one number is changed again and again, as in `pidigits` and `fannkuchredux`: ore has no loop that writes over a value, so an operation hands the new one on.
+- ore needs fewer lines than short Python, 184 against 205, and about as many words and symbols, 2761 against 2650.
+- ore takes fewer words where the work is a chain of steps, as in `knucleotide` and `revcomp`. Python takes fewer where one number is changed again and again, as in `pidigits` and `fannkuchredux`: ore has no loop that writes over a value, so an operation hands the new one on.
 - The fast Python programs have four times as many lines as the ones in ore, and more than twice as many words and symbols.
-- For everyday work the difference is larger. In [seven small tasks](../languages/README.md), such as listing files, opening an API, or a batch, ore takes 47 lines and 239 words and symbols. Python takes 74 and 605.
+- For everyday work the difference is larger. In [seven small tasks](../languages/README.md), such as listing files, opening an API, or a batch, ore takes 47 lines and 242 words and symbols. Python takes 74 and 605.
 - Empty lines and notes are not counted. A word, a number, or a single symbol counts as one.
 
 This is how long ore and the short Python programs take. The sizes are smaller, because short Python takes long:
@@ -92,7 +92,7 @@ ore keeps a value until it is worth cleaning up, so it takes more memory than Py
 - One Mac with an Apple M6 processor, 12 cores, on 2026-12-31. The programs ran one after another. Each one ran three times or more, except `nbody` in ore, which ran twice in its last version. The fastest run counts.
 - The time is from starting the program to its end. For ore that includes turning the program into machine code, which happens every time.
 - Python 3.15.2, Erlang 27, Java 21.0.6, Go 1.22.4, and Rust 1.75.0, with programs from the Benchmarks Game. There may be faster ones. The Python programs are among those that need nothing besides Python, which leaves out the ones with `numpy` and `gmpy2`. The Rust programs use libraries from outside. Python 3.15 starts new processes in another way than these programs were written for, so they were run with the old way, `fork`.
-- ore uses all cores where the program says `each`. Most of the Python programs use several processes for the same reason. In `nbody`, `pidigits`, and `fasta`, ore uses one core.
+- ore uses all cores where the program says `map` or `sum`. Most of the Python programs use several processes for the same reason. In `nbody`, `pidigits`, and `fasta`, ore uses one core.
 - This is one computer and ten small programs. It says nothing about a whole app, where most of the time goes to waiting for a database or a network.
 
 ## Try it

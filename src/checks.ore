@@ -1,196 +1,274 @@
--- What is written in @check { }, and in fail when { } inside it. A mistake is {fields, message}, and all of them are told together.
+# What is written in policies { } and @policy { }, and in fail when { } inside them. A mistake is {fields, message}, and all of them are told together.
 checks {
-  -- items: the mistakes of each name. crosses: [names, the wrong case, what to say]. bad: names that are known to be wrong already
+  # items: the mistakes of each name. crosses: [names, the wrong case, what to say]. bad: names that are known to be wrong already
   all(items List, crosses List, bad List): {
-    first: items fold(out: [], x) { x size > 0 && not (bad has (x _at 0 fields _at 0)) then out + x else out }
-    wrong: first fold(out: bad, x) { out + x fields }
-    crosses fold(out: first, c) {
+    first: items reduce([], (out, x) -> if x size > 0 && not (bad has (x _at 0 fields _at 0)) { out + x } else { out })
+    wrong: first reduce(bad, (out, x) -> out + x fields)
+    crosses reduce(first, (out, c) -> {
       when {
-        c _at 0 any(n) { wrong has n }: out
-        core run(c _at 1): out add {fields: c _at 0, message: core run(c _at 2)}
-        else: out
+        c _at 0 any(n -> wrong has n) -> out
+        core run(c _at 1) -> out add {fields: c _at 0, message: core run(c _at 2)}
+        else -> out
       }
-    }
+    })
   }
-  -- the first rule that x breaks. What was left out breaks none
+  # the first rule that x breaks. What was left out breaks none
   one(name String, thing, rules List, message): {
-    v: core has_operation(thing, "_value") then thing _value else thing
-    text: v = done then "" else rules fold(out: "", r) { out = "" then broken(name, v, r) else out }
-    text = "" then [] else [{fields: [name], message: message = done then text else core run(message)}]
+    v: if core has_operation(thing, "_value") { thing _value } else { thing }
+    text: if v = done { "" } else { rules reduce("", (out, r) -> if out = "" { broken(name, v, r) } else { out }) }
+    if text = "" { [] } else { [{fields: [name], message: if message = done { text } else { core run(message) }}] }
   }
   broken(name String, thing, rule List): {
     counted: core type_of(thing) = "String" || core type_of(thing) = "List"
-    n: counted then thing size else thing
-    a: rule _count > 1 then rule _at 1 else done
-    b: rule _count > 2 then rule _at 2 else done
-    suffix: counted then "_size" else ""
-    tell: (w, low, high, limit) { wording(w, {name: name, min: low, max: high, value: doors shown(thing), unit: unit(thing, limit)}) }
+    n: if counted { thing size } else { thing }
+    a: if rule _count > 1 { rule _at 1 } else { done }
+    b: if rule _count > 2 { rule _at 2 } else { done }
+    suffix: if counted { "_size" } else { "" }
+    tell: (w, low, high, limit) -> wording(w, {name: name, min: low, max: high, value: doors shown(thing), unit: unit(thing, limit)})
     rule _at 0 when {
-      "empty": nothing(thing) then core run(tell, "empty", done, done, 1) else ""
-      "min": n < a then core run(tell, "min" + suffix, a, done, a) else ""
-      "max": n > a then core run(tell, "max" + suffix, done, a, a) else ""
-      "to": n < a || n > b then core run(tell, "between" + suffix, a, b, b) else ""
-      "like": thing has (("^(?:" + a + ")$") pattern) then "" else core run(tell, "like", done, done, 1)
-      "email": thing has ("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" pattern) then "" else core run(tell, "email", done, done, 1)
-      else: core failure("unexpected", rule _at 0 + " is not a rule")
+      "empty" -> if nothing(thing) { core run(tell, "empty", done, done, 1) } else { "" }
+      "min" -> if n < a { core run(tell, "min" + suffix, a, done, a) } else { "" }
+      "max" -> if n > a { core run(tell, "max" + suffix, done, a, a) } else { "" }
+      "to" -> if n < a || n > b { core run(tell, "between" + suffix, a, b, b) } else { "" }
+      "like" -> if thing has (("^(?:" + a + ")$") pattern) { "" } else { core run(tell, "like", done, done, 1) }
+      "email" -> if thing has ("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" pattern) { "" } else { core run(tell, "email", done, done, 1) }
+      else -> core failure("unexpected", rule _at 0 + " is not a rule")
     }
   }
   unit(thing, limit): when {
-    core type_of(thing) = "String": limit = 1 then "character" else "characters"
-    core type_of(thing) = "List": limit = 1 then "item" else "items"
-    else: ""
+    core type_of(thing) = "String" -> if limit = 1 { "character" } else { "characters" }
+    core type_of(thing) = "List" -> if limit = 1 { "item" } else { "items" }
+    else -> ""
   }
-  -- nothing there, only spaces, or an empty list
+  # nothing there, only spaces, or an empty list
   nothing(thing): core type_of(thing) when {
-    "Done": true
-    "String": thing trim = ""
-    "List", "Map": thing size = 0
-    "Column": core failure("unexpected", "this cannot be asked in SQL")
-    else: core has_operation(thing, "_value") && thing _value size = 0
+    "Done" -> true
+    "String" -> thing trim = ""
+    "List", "Dict" -> thing size = 0
+    "Column" -> core failure("unexpected", "this cannot be asked in SQL")
+    else -> core has_operation(thing, "_value") && thing _value size = 0
   }
-  -- an Optional that is asked for: what is not there is a failure, so | else says what to use
+  # an Optional that is asked for: what is not there is a failure, so | else says what to use
   present(thing, name String): core type_of(thing) when {
-    "Done": core failure("notfound", name + " is not there")
-    "Column": {
+    "Done" -> core failure("notfound", name + " is not there")
+    "Column" -> {
       core set_cell("not in sql", true)
       thing
     }
-    else: thing
+    else -> thing
   }
 
-  stop(all List): all size = 0 then done else {
-    text: all each(x) { x message } | join "\n"
+  stop(all List): if all size = 0 { done } else {
+    text: all map(x -> x message) | join "\n"
     core set_cell("errors", all)
     core set_cell("errors text", text)
     core failure("input", text)
   }
-  -- a new thing, once it keeps its own rules
+  # a new thing, once it keeps its own rules
   made(thing): {
-    core has_operation(thing, "_check") then stop(core send(thing, "_check", [[]])) else done
+    if core has_operation(thing, "_check") { stop(core send(thing, "_check", [[]])) } else { done }
     thing
   }
-  -- {value, errors} of something that may be refused. Its mistakes are known under the name it has here
+  # {value, errors} of something that may be refused. Its mistakes are known under the name it has here
   tried(name String, do Block): {
-    -- what an earlier mistake left behind is not told again
+    # what an earlier mistake left behind is not told again
     core set_cell("errors", done)
     {value: core run(do), errors: []}
   } | else(e) {
-    core cell("kind") != "input" then core failure(core cell("kind"), e) else {value: done, errors: within(name, told(e), e)}
+    if core cell("kind") != "input" { core passes(core cell("kind"), e) } else {value: done, errors: within(name, told(e), e)}
   }
-  told(e String): core cell("errors text") = e && core cell("errors") != done then core cell("errors") else []
-  within(name String, all List, e String): all size = 0 then [{fields: [name], message: e}] else all each(x) { {fields: x fields each(f) { name + "." + f }, message: x message} }
+  told(e String): if core cell("errors text") = e && core cell("errors") != done { core cell("errors") } else { [] }
+  within(name String, all List, e String): if all size = 0 { [{fields: [name], message: e}] } else { all map(x -> {fields: x fields map(f -> name + "." + f), message: x message}) }
 
-  -- how a mistake is told: the way the app says it in messages { }, or the way ore does
-  wording(w String, given Map): {
+  # how a mistake is told: the way the app says it in messages { }, or the way ore does
+  wording(w String, given Dict): {
     own: core shared("messages")
-    to: own != done && core has_operation(own, w) then own else messages
-    core send(to, w, ["name", "min", "max", "value", "type", "unit"] each(k) { core map_has(given, k) then core map_get(given, k) else "" })
+    to: if own != done && core has_operation(own, w) { own } else { messages }
+    core send(to, w, ["name", "min", "max", "value", "type", "unit"] map(k -> if core dict_has(given, k) { core dict_get(given, k) } else { "" }))
   }
 }
 
--- Where the rules of types, operations and rules { } come together, before anything runs.
+# Where the rules of types and operations, and the policies they follow, come together, before anything runs.
 checking {
   no_rules: {items: [], crosses: [], ops: [], wrong: []}
-  none: {kinds: {}, checks: [], wrong: []}
-  here(l Lowerer): core map_has(l world rules, l folder) then core map_get(l world rules, l folder) else none
-  rule_kinds(l Lowerer): here(l) kinds
 
-  -- the rules in the marks of a thing
-  written(marks List): projects mark(marks, "check") fold(out: [], m) { out + m kids _at 0 kids }
-  -- a check above something that has no values to look at
-  lost(items List): items fold(out: [], x) {
-    m: projects mark(x marks, "check")
+  # the rules in the marks of a thing
+  written(marks List): projects mark(marks, "policy") reduce([], (out, m) -> out + m kids _at 0 kids)
+  # a policy above something that has no values to look at
+  lost(items List): items reduce([], (out, x) -> {
+    m: projects mark(x marks, "policy")
     n: x node
     fits: n kind when {
-      "typedef": not projects is_interface(n)
-      "object": n text = "rules" || n text = "settings"
-      else: false
+      "typedef" -> not projects is_interface(n)
+      "object" -> n text = "settings"
+      else -> false
     }
-    inner: n kind = "typedef" || n kind = "object" then n kids each(k) { projects unmarked(k, []) } where(k) { projects mark(k marks, "check") size > 0 && k node kind != "operation" } each(k) { projects mark(k marks, "check") _at 0 } else []
-    all: (m size > 0 && not fits then [m _at 0] else []) + inner
-    out + all each(k) { projects mistake(x file path, k line, "@check is written above a type, an operation with a body, rules { }, or settings { }") }
-  }
+    inner: if n kind = "typedef" || n kind = "object" { n kids map(k -> projects unmarked(k, [])) filter(k -> projects mark(k marks, "policy") size > 0 && k node kind != "operation") map(k -> projects mark(k marks, "policy") _at 0) } else { [] }
+    all: (if m size > 0 && not fits { [m _at 0] } else { [] }) + inner
+    out + all map(k -> projects mistake(x file path, k line, "@policy is written above a type, an operation with a body, or settings { }"))
+  })
 
-  -- @check { amount: 1 to 100 }  rules { amount Number }
-  shared_rules(x Map, world World): {
-    n: x node
-    l: Lowerer(world: world, file: x file path, folder: x file folder, cur: "", within: "")
-    attrs: n kids where(k) { k kind = "attribute" }
-    kinds: attrs each(a) { projects kind_of(l, a, a kids size > 1 then a kids _at 1 else done) }
-    checks: written(x marks)
-    other: n kids where(k) { k kind != "attribute" && k kind != "gap" }
-    names: attrs each(a) { a text }
-    tried: gathered(l, "rules", names, kinds each(k) { k kind }, [], checks)
-    {
-      kinds: (lists numbers(0, names size, [])) fold(m: {}, i) { core map_put(m, names _at i, kinds _at i kind) }
-      checks: checks
-      wrong: kinds fold(out: tried wrong, k) { out + k wrong } + (other each(o) { projects mistake(x file path, o line, "rules { } holds only names with their types") })
-    }
+  # policies { } of one folder, by their names, and what is wrong in them
+  policies_of(x Dict): x node kids reduce({named: {}, wrong: []}, (s, p) -> {
+    if core dict_has(s named, p text) { s with {wrong: s wrong add projects mistake(x file path, p line, "the policy " + p text + " is written twice")} } else { s with {named: core dict_put(s named, p text, p)} }
+  })
+  # a policy may speak of others, and not of itself
+  unsound(x Dict, world World): {
+    l: Lowerer(world: world, file: x file path, folder: x file folder, cur: "", within: "", op: "")
+    x node kids reduce([], (out, p) -> {
+      rules: if p kind = "rule" { [p] } else { p kids _at 0 kids }
+      out + rules reduce([], (o, r) -> o + (spelled(l, x file folder, needs_of(r), [x file folder + "/" + p text]) wrong map(w -> l problem(p, w text))))
+    })
   }
-
-  -- which rules hold for these names. free: the ones without a type of their own, which take the rules of the folder
-  gathered(l Lowerer, owner String, names List, kinds List, free List, own List): {
-    lines: (kind) { own fold(out: [], c) { c kind = kind then out + c kids else out } }
-    mine: core run(lines, "check")
-    general: here(l) checks
-    theirs: general fold(out: [], c) { c kind = "check" then out + (c kids where(r) { free has r text && not (mine any(m) { m text = r text }) }) else out }
-    rules: mine + theirs
-    ruled: (c) { c kids _at 0 kind = "word" && (rules any(r) { r text = c kids _at 0 text }) }
-    cases: core run(lines, "wrongs") + general fold(out: [], c) {
-      c kind = "wrongs" then out + (c kids where(w) { core run(ruled, w) then free has w kids _at 0 text else speaks(w kids _at 0, names) size > 0 && (speaks(w kids _at 0, core map_keys(here(l) kinds)) all(x) { free has x }) }) else out
-    }
-    says: cases where(c) { core run(ruled, c) }
-    crosses: cases where(c) { not core run(ruled, c) }
-    lost: mine where(r) { not (names has r text) }
-    again: mine where(r) { mine where(m) { m text = r text } size > 1 }
-    silent: crosses where(c) { speaks(c kids _at 0, names) size = 0 }
-    unruled: crosses where(c) {
-      w: c kids _at 0
-      i: w kind = "word" then place(names, w text, 0) else 0 - 1
-      i >= 0 && not (["Bool", "unknown"] has kinds _at i)
-    }
-    {
-      items: rules where(r) { names has r text } each(r) {
-        words: says where(c) { c kids _at 0 text = r text }
-        words size = 0 then r else r with {kids: r kids add projects node("says", "", [words _at 0 kids _at 1], r line)}
+  needs_of(r Node): r kids filter(k -> k kind = "needs")
+  # the folders from here to the folder of the app. The nearest comes first
+  nearest(folder String): if folder = "" { [""] } else {
+    parts: folder split "/"
+    [folder] + nearest(lists part(parts, 0, parts size - 1) | join "/")
+  }
+  # where a policy of this name is found: [folder, policy], or done
+  found(l Lowerer, folder String, name String, seen List): {
+    there: nearest(folder) filter(f -> core dict_has(l world policies, f) && core dict_has(core dict_get(l world policies, f), name)) filter(f -> not (seen has (f + "/" + name)))
+    if there size = 0 { done } else { [there _at 0, core dict_get(core dict_get(l world policies, there _at 0), name)] }
+  }
+  # the rules with each policy opened. seen: the policies that are open already, which is how email can be written in email
+  spelled(l Lowerer, folder String, rules List, seen List): rules reduce({needs: [], from: [], wrong: []}, (s, r) -> {
+    name: if r text = "policy" { r kids _at 0 text } else { r text }
+    p: if r text = "policy" || name = "email" { found(l, folder, name, seen) } else { done }
+    bad: (text, deep) -> s with {wrong: s wrong add {node: r, text: text, deep: deep}}
+    when {
+      p = done && r text != "policy" -> s with {needs: s needs add r}
+      p = done && (seen any(x -> x ends ("/" + name))) -> core run(bad, "the policy " + name + " speaks of itself", true)
+      p = done -> core run(bad, "there is no rule and no policy named " + name, false)
+      p _at 1 kind = "group" -> core run(bad, "the policy " + name + " looks at several values, so it is chosen with @policy(" + name + ")", false)
+      else -> {
+        inner: spelled(l, p _at 0, needs_of(p _at 1), seen add (p _at 0 + "/" + name))
+        {
+          needs: s needs + inner needs
+          from: s from add projects node("from", name, inner needs, r line)
+          # what is missing in a policy is told where the policy is written
+          wrong: s wrong + (inner wrong filter(w -> w deep))
+        }
       }
-      crosses: crosses each(c) { c with {text: speaks(c kids _at 0, names) join ","} }
+    }
+  })
+  at_line(n Node, line Number): n with {line: line, kids: n kids map(k -> at_line(k, line))}
+
+  # the rule for one value: what is written for it, or what the name of a policy stands for
+  ruled(name String, s Dict, line Number): projects node("rule", name, [projects node("word", name, [], line)] + ((s needs + s from) map(k -> at_line(k, line))), line)
+  # shop_name follows the policy shop_name, or else the policy name
+  tails(name String): {
+    at: core text_find(name, "_", 0)
+    if at < 0 { [name] } else { [name] + tails(name _cut(at + 1, name _size)) }
+  }
+  by_name(l Lowerer, v Node): {
+    fitting: tails(v text) map(w -> [w, found(l, l folder, w, [])]) filter(f -> f _at 1 != done && f _at 1 _at 1 kind = "rule")
+    if fitting size = 0 { [] } else {
+      w: fitting _at 0 _at 0
+      s: spelled(l, l folder, [projects node("needs", "policy", [projects node("word", w, [], v line)], v line)], [])
+      # n: 1 says that nobody chose it
+      [ruled(v text, s with {from: s from map(f -> f with {n: 1})}, v line)]
+    }
+  }
+  # what rules can be asked of at all. Nothing else follows a policy by its name
+  askable(kind String): {
+    k: if kind starts "Optional[" { doors inner(kind) } else { kind }
+    k starts "List[" || (["String", "Number", "Date", "Duration", "Money"] has k)
+  }
+
+  # @policy(period): its rules and its cases, as if they were written here
+  chosen(l Lowerer, owner String, c Node, names List): {
+    p: found(l, l folder, c text, [])
+    nothing: text -> {rules: [], cases: [], wrong: [l problem(c, text)]}
+    when {
+      p = done -> core run(nothing, "there is no policy named " + c text)
+      p _at 1 kind = "rule" -> core run(nothing, "the policy " + c text + " looks at one value, so it is chosen for one, as in @policy { " + (if names size > 0 { names _at 0 } else { "name" }) + ": " + c text + " }")
+      else -> {
+        rules: p _at 1 kids _at 0 kids
+        cases: p _at 1 kids _at 1 kids map(w -> at_line(w, c line))
+        unseen: cases filter(w -> speaks(w kids _at 0, names) size = 0)
+        # a policy has no types, so a name that is not here can only be told by who chose it
+        lost: rules filter(r -> not (names has r text)) map(r -> r text) | unique
+        {
+          rules: rules filter(r -> names has r text) map(r -> ruled(r text, spelled(l, p _at 0, needs_of(r), [p _at 0 + "/" + c text]), c line))
+          cases: cases filter(w -> not (unseen has w))
+          wrong: when {
+            lost size > 0 -> lost map(w -> l problem(c, owner + " has no " + w + ", which the policy " + c text + " looks at"))
+            unseen size > 0 -> [l problem(c, "the policy " + c text + " speaks of nothing that " + owner + " has")]
+            else -> []
+          }
+        }
+      }
+    }
+  }
+
+  # which rules hold for these values: what is written here, what was chosen, and for the rest what their names say
+  gathered(l Lowerer, owner String, values List, kinds List, own List): {
+    names: values map(v -> v text)
+    lines: kind -> own reduce([], (out, c) -> if c kind = kind { out + c kids } else { out })
+    mine: core run(lines, "check")
+    opened: mine map(r -> spelled(l, l folder, needs_of(r), []))
+    picked: core run(lines, "chosen") map(c -> chosen(l, owner, c, names))
+    groups: picked reduce([], (out, p) -> out + p rules) filter(r -> not (mine any(m -> m text = r text)))
+    here: (lists numbers(0, mine size, [])) map(i -> ruled(mine _at i text, opened _at i, mine _at i line)) + groups
+    rest: (lists numbers(0, values size, [])) filter(i -> askable(kinds _at i) && not (here any(r -> r text = names _at i))) reduce([], (out, i) -> out + by_name(l, values _at i))
+    rules: here + rest
+    alone: c -> c kids _at 0 kind = "word" && (rules any(r -> r text = c kids _at 0 text))
+    cases: core run(lines, "wrongs") + picked reduce([], (out, p) -> out + p cases)
+    says: cases filter(c -> core run(alone, c))
+    crosses: cases filter(c -> not core run(alone, c))
+    lost: mine filter(r -> not (names has r text))
+    again: mine filter(r -> mine filter(m -> m text = r text) size > 1)
+    silent: crosses filter(c -> speaks(c kids _at 0, names) size = 0)
+    unruled: crosses filter(c -> {
+      w: c kids _at 0
+      i: if w kind = "word" { place(names, w text, 0) } else { 0 - 1 }
+      i >= 0 && not (["Bool", "unknown"] has kinds _at i)
+    })
+    {
+      # mistakes are told in the order of the values
+      items: names reduce([], (out, x) -> out + rules filter(r -> r text = x)) map(r -> {
+        words: says filter(c -> c kids _at 0 text = r text)
+        if words size = 0 { r } else { r with {kids: r kids add projects node("says", "", [words _at 0 kids _at 1], r line)} }
+      })
+      crosses: crosses map(c -> c with {text: speaks(c kids _at 0, names) join ","})
       ops: []
-      wrong: lost each(r) { l problem(r, owner + " has no " + r text) }
-        + (again size > 0 then [l problem(again _at 1, again _at 1 text + " is written twice")] else [])
-        + silent each(c) { l problem(c, "this case speaks of nothing that " + owner + " has") }
-        + unruled each(c) { l problem(c, c kids _at 0 text + " has no rule in @check { }") }
+      wrong: lost map(r -> l problem(r, owner + " has no " + r text))
+        + (if again size > 0 { [l problem(again _at 1, again _at 1 text + " is written twice")] } else { [] })
+        + opened reduce([], (out, s) -> out + s wrong filter(w -> not w deep) map(w -> l problem(w node, w text)))
+        + picked reduce([], (out, p) -> out + p wrong)
+        + silent map(c -> l problem(c, "this case speaks of nothing that " + owner + " has"))
+        + unruled map(c -> l problem(c, c kids _at 0 text + " has no rule in @policy { }"))
     }
   }
   place(all List, x String, i Number): when {
-    i = all size: 0 - 1
-    all _at i = x: i
-    else: place(all, x, i + 1)
+    i = all size -> 0 - 1
+    all _at i = x -> i
+    else -> place(all, x, i + 1)
   }
-  -- the names that are written in a tree
-  speaks(n Node, names List): names where(x) { written_in(n, x) }
-  written_in(n Node, x String): n kind = "word" && n text = x || n kids any(k) { written_in(k, x) }
+  # the names that are written in a tree
+  speaks(n Node, names List): names filter(x -> written_in(n, x))
+  written_in(n Node, x String): n kind = "word" && n text = x || n kids any(k -> written_in(k, x))
 
-  all_of(g Map, bad Node, line Number): projects node("inner", "checks.all", [projects node("list", "", g items, line), projects node("list", "", g crosses, line), bad], line)
+  all_of(g Dict, bad Node, line Number): projects node("inner", "checks.all", [projects node("list", "", g items, line), projects node("list", "", g crosses, line), bad], line)
   bad_names(line Number): projects node("param", "_bad", [projects node("typed", "unknown", [], line)], line)
-  hidden(word String, params List, g Map, line Number): projects node("operation", word, [
+  hidden(word String, params List, g Dict, line Number): projects node("operation", word, [
     projects node("params", "", params add bad_names(line), line), all_of(g, projects node("word", "_bad", [], line), line)
   ], line)
 
   of_type(l Lowerer, n Node, attrs List, kinds List, own List): {
-    names: attrs each(a) { a node text }
-    g: gathered(l, n text, names, kinds, attrs where(a) { a node kids size < 2 } each(a) { a node text }, own)
-    g items size = 0 && g crosses size = 0 then g else g with {ops: [hidden("_check", [], g, n line)]}
+    g: gathered(l, n text, attrs map(a -> a node), kinds, own)
+    if g items size = 0 && g crosses size = 0 { g } else { g with {ops: [hidden("_check", [], g, n line)]} }
   }
-  -- an operation looks at its values before its first line
-  guarded(l Lowerer, o Map): {
+  # an operation looks at its values before its first line
+  guarded(l Lowerer, o Dict): {
     n: o node
-    n kind = "promise" then { {op: o, hidden: [], wrong: []} } else {
+    if n kind = "promise" { {op: o, hidden: [], wrong: []} } else {
       own: written(o marks)
       params: n kids _at 0 kids
-      kinds: params each(q) { projects kind_of(l, q, q kids size > 0 then q kids _at 0 else done) kind }
-      g: gathered(l, n text, params each(q) { q text }, kinds, params where(q) { q kids size = 0 } each(q) { q text }, own)
-      g items size = 0 && g crosses size = 0 then { {op: o, hidden: [], wrong: g wrong} } else {
+      kinds: params map(q -> projects kind_of(l, q, if q kids size > 0 { q kids _at 0 } else { done }) kind)
+      g: gathered(l, n text, params, kinds, own)
+      if g items size = 0 && g crosses size = 0 { {op: o, hidden: [], wrong: g wrong} } else {
         first: projects node("inner", "checks.stop", [all_of(g, projects node("list", "", [], n line), n line)], n line)
         {
           op: o with {node: n with {kids: [n kids _at 0, projects node("steps", "", [first, n kids _at 1], n line)] + lists part(n kids, 2, n kids size)}}
@@ -200,58 +278,58 @@ checking {
       }
     }
   }
-  -- settings { port Number: 8000 }: each name becomes an operation that answers with what was given, or with what follows the :
+  # settings { port Number: 8000 }: each name becomes an operation that answers with what was given, or with what follows the :
   settings_of(l Lowerer, n Node, own List): {
-    kids: n kids where(k) { k kind != "gap" }
-    fits: (k) { k kind = "attribute" || k kind = "operation" && k kids _at 0 kids size = 0 }
-    good: kids where(k) { core run(fits, k) }
-    kinds: good each(a) { setting_kind(l, a) }
-    names: good each(a) { a text }
-    types: kinds each(k) { type_node(k kind, n line) }
-    g: gathered(l, "settings", names, kinds each(k) { k kind }, good where(a) { typed_by(a) = done } each(a) { a text }, own)
+    kids: n kids filter(k -> k kind != "gap")
+    fits: k -> k kind = "attribute" || k kind = "operation" && k kids _at 0 kids size = 0
+    good: kids filter(k -> core run(fits, k))
+    kinds: good map(a -> setting_kind(l, a))
+    names: good map(a -> a text)
+    types: kinds map(k -> type_node(k kind, n line))
+    g: gathered(l, "settings", good, kinds map(k -> k kind), own)
     outer: g with {
-      items: g items each(r) { r with {text: environs outside_name(r text)} }
-      crosses: g crosses each(c) { c with {text: environs outside_name(c text)} }
+      items: g items map(r -> r with {text: environs outside_name(r text)})
+      crosses: g crosses map(c -> c with {text: environs outside_name(c text)})
     }
-    params: (lists numbers(0, names size, [])) each(i) { projects node("param", names _at i, [types _at i], n line) }
-    ops: (lists numbers(0, names size, [])) each(i) {
+    params: (lists numbers(0, names size, [])) map(i -> projects node("param", names _at i, [types _at i], n line))
+    ops: (lists numbers(0, names size, [])) map(i -> {
       a: good _at i
       id: projects node("str", l folder + "/" + a text, [], a line)
-      needed: projects node("word", kinds _at i kind starts "Optional[" then "false" else "true", [], a line)
+      needed: projects node("word", if kinds _at i kind starts "Optional[" { "false" } else { "true" }, [], a line)
       given: projects node("inner", "environs.one_of", [id, needed], a line)
-      body: a kind = "attribute" then given else projects node("then", "", [projects node("inner", "environs.has_one", [id], a line), given, a kids _at 1], a line)
+      body: if a kind = "attribute" { given } else { projects node("then", "", [projects node("inner", "environs.has_one", [id], a line), given, a kids _at 1], a line) }
       projects node("operation", a text, [projects node("params", "", [], a line), body, types _at i], a line)
-    }
+    })
     {
-      members: ops each(o) { {node: o, marks: []} }
-      ops: g items size = 0 && g crosses size = 0 then [] else [hidden("_check", params, outer, n line)]
-      wrong: kinds fold(out: g wrong, k) { out + k wrong } + (kids where(k) { not core run(fits, k) } each(k) { l problem(k, "settings { } holds names with their types, and with what to use when nothing is given, as in port Number: 8000") })
+      members: ops map(o -> {node: o, marks: []})
+      ops: if g items size = 0 && g crosses size = 0 { [] } else { [hidden("_check", params, outer, n line)] }
+      wrong: kinds reduce(g wrong, (out, k) -> out + k wrong) + (kids filter(k -> not core run(fits, k)) map(k -> l problem(k, "settings { } holds names with their types, and with what to use when nothing is given, as in port Number: 8000")))
     }
   }
-  -- the type that is written, or done
+  # the type that is written, or done
   typed_by(a Node): {
-    at: a kind = "attribute" then 1 else 2
-    a kids size > at then a kids _at at else done
+    at: if a kind = "attribute" { 1 } else { 2 }
+    if a kids size > at { a kids _at at } else { done }
   }
-  -- without a type, the name says it, and then the value after the :
+  # without a type, the name says it, and then the value after the :
   setting_kind(l Lowerer, a Node): {
-    v: a kind = "operation" then a kids _at 1 kind else ""
+    v: if a kind = "operation" { a kids _at 1 kind } else { "" }
     said: v when {
-      "num": "Number"
-      "str", "woven": "String"
-      "dur": "Duration"
-      "date": "Date"
-      "word": ["true", "false"] has a kids _at 1 text then "Bool" else ""
-      else: ""
+      "num" -> "Number"
+      "str", "woven" -> "String"
+      "dur" -> "Duration"
+      "date" -> "Date"
+      "word" -> if ["true", "false"] has a kids _at 1 text { "Bool" } else { "" }
+      else -> ""
     }
     named: projects kind_of(l, a, typed_by(a))
-    typed_by(a) = done && named wrong size > 0 && said != "" then { {kind: said, wrong: []} } else named
+    if typed_by(a) = done && named wrong size > 0 && said != "" { {kind: said, wrong: []} } else { named }
   }
   type_node(k String, line Number): when {
-    k starts "Optional[": holding("optional", k, line)
-    k starts "List[": holding("listof", k, line)
-    k starts "Map[": holding("mapof", k, line)
-    else: projects node("typed", (k split "/") last, [], line)
+    k starts "Optional[" -> holding("optional", k, line)
+    k starts "List[" -> holding("listof", k, line)
+    k starts "Dict[" -> holding("dictof", k, line)
+    else -> projects node("typed", (k split "/") last, [], line)
   }
 
   holding(kind String, k String, line Number): {
@@ -259,10 +337,10 @@ checking {
     projects node(kind, x text, [x], line)
   }
 
-  -- messages { } belongs to the whole app
-  misplaced(things List): things where(x) { x node kind = "object" && x node text = "messages" } fold(out: [], x) {
-    x file folder != "" then out add projects mistake(x file path, x node line, "messages { } is written once, in the folder of the app") else {
-      out + (x node kids where(k) { k kind != "gap" && not (known messages has k text) } each(k) { projects mistake(x file path, k line, "ore has no message named " + k text + ". It has: " + (known messages join ", ")) })
+  # messages { } belongs to the whole app
+  misplaced(things List): things filter(x -> x node kind = "object" && x node text = "messages") reduce([], (out, x) -> {
+    if x file folder != "" { out add projects mistake(x file path, x node line, "messages { } is written once, in the folder of the app") } else {
+      out + (x node kids filter(k -> k kind != "gap" && not (known messages has k text)) map(k -> projects mistake(x file path, k line, "ore has no message named " + k text + ". It has: " + (known messages join ", "))))
     }
-  }
+  })
 }

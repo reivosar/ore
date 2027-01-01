@@ -9,7 +9,7 @@ genes {
   begin: {
     given: screen read
     dna: given replace(">.*\n|\n" pattern, "")
-    changed: changes fold(s: dna, c) { s replace(c first | pattern, c last) }
-    screen show "$(variants each(v) { "$v $(dna count_of (v pattern))" } | join "\n")\n\n$(given size)\n$(dna size)\n$(changed size)"
+    changed: changes | reduce(dna, (s, c) -> s replace(c first | pattern, c last))
+    screen show "$(variants map(v -> "$v $(dna count_of (v pattern))") | join "\n")\n\n$(given size)\n$(dna size)\n$(changed size)"
   }
 }

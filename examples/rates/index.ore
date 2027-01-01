@@ -1,13 +1,13 @@
--- Asking another service, with a key that is never written in the code.
--- Copy .env.example to .env, write your own key and address there, and run bin/ore examples/rates
--- The tests need neither: cd examples/rates, then ../../bin/ore test
+# Asking another service, with a key that is never written in the code.
+# Copy .env.example to .env, write your own key and address there, and run bin/ore examples/rates
+# The tests need neither: cd examples/rates, then ../../bin/ore test
 
 settings {
   rates_key Secret
   rates_url String: "https://example.com/rates"
 }
 
--- the shape of the answer. What comes back in another shape is stopped here
+# the shape of the answer. What comes back in another shape is stopped here
 Rate {
   currency String
   yen Number
@@ -23,7 +23,7 @@ rates {
 }
 
 purse {
-  -- answers that only read are asked for at the same time. ore waits where they are used
+  # answers that only read are asked for at the same time. ore waits where they are used
   yen_for(dollars Number, euros Number): {
     d: rates in_yen(dollars, "USD")
     e: rates in_yen(euros, "EUR")
@@ -31,10 +31,10 @@ purse {
   }
 }
 
--- stands in for the network, so no test reaches the outside
+# stands in for the network, so no test reaches the outside
 @share(network, test)
 fakenet {
-  answer(request Map): request address ends "USD" then {
+  answer(request Dict): if request address ends "USD" {
     {currency: "USD", yen: 150.5}
   } else {
     {currency: "EUR", yen: 170}

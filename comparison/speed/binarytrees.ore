@@ -1,15 +1,15 @@
 trees {
   @use(screen)
-  grow(n Number): n = 0 then [] else [grow(n - 1), grow(n - 1)]
-  count(tree List): tree size = 0 then 1 else 1 + count(tree first) + count(tree last)
+  grow(n Number): if n = 0 { [] } else { [grow(n - 1), grow(n - 1)] }
+  count(tree List): if tree size = 0 { 1 } else { 1 + count(tree first) + count(tree last) }
 
   run(k Number): {
-    n: [k, 6] largest
+    n: [k, 6] | largest
     screen show "stretch tree of depth $(n + 1)\t check: $(count(grow(n + 1)))"
     long: grow n
-    2 to (n quotient 2) | each(i) {
+    for i in 2 to (n quotient 2) {
       times: 2 ** (n - i * 2 + 4)
-      screen show "$times\t trees of depth $(i * 2)\t check: $(1 to times | total(j) { count(grow(i * 2)) })"
+      screen show "$times\t trees of depth $(i * 2)\t check: $(1 to times | sum(j -> count(grow(i * 2))))"
     }
     screen show "long lived tree of depth $n\t check: $(count long)"
   }

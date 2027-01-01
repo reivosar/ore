@@ -1,0 +1,216 @@
+=== coverage: lines and branches that no test has reached
+--- file index.ore
+# a note
+Order {
+  price Number
+  memo Optional[String]
+
+  size_of: when {
+    price > 100 -> "large"
+    price > 10 -> {
+      half: price / 2
+      "middle $half"
+    }
+    else -> "small"
+  }
+  shown: "$price" + (memo | else "")
+}
+rate: 3 * 4
+shop {
+  @use(mail)
+  cost(n Number): if n > 3 { n * 10 } else { n * rate }
+  safe(w String): w number | else 0
+  never(n Number): {
+    a: n + 1
+    b: a + 1
+    a * b
+  }
+  maybe(n Number): {
+    if n > 5 { mail post("x") }
+    n
+  }
+  kind(w String): w when {
+    "a", "b" -> 1
+    "c" -> 2
+    else -> 3
+  }
+  each_one(n Number): 1 to n | map(x -> {
+    if x > 2 { x } else {
+      y: 0 - x
+      y
+    }
+  })
+}
+shop cost 5
+--- file mail/index.ore
+Mail {
+  post(text String)
+}
+@share
+mail {
+  post(text String): done
+  unused: 1
+}
+--- file index.test.ore
+Order(price: 50) size_of
+"middle 25"
+
+Order(price: 50) shown
+"50"
+
+shop cost 5
+50
+
+shop safe "3"
+3
+
+shop maybe 1
+1
+
+shop kind "c"
+2
+
+shop each_one 3
+[-1, -2, 3]
+--- ore test --coverage
+7 passed, 0 failed
+
+file            lines  branches  not run
+index.ore       76%    50%       7 when, 12 else, 16, 19 else, 20 else, 22-24, 27 if, 31 when, 33 else
+mail/index.ore  0%     -         7
+all             72%    50%
+--- ore test --coverage=72 .
+7 passed, 0 failed
+
+file            lines  branches  not run
+index.ore       76%    50%       7 when, 12 else, 16, 19 else, 20 else, 22-24, 27 if, 31 when, 33 else
+mail/index.ore  0%     -         7
+all             72%    50%
+
+branches 50% are less than 72%
+(exit 1)
+--- ore test --coverage=50
+7 passed, 0 failed
+
+file            lines  branches  not run
+index.ore       76%    50%       7 when, 12 else, 16, 19 else, 20 else, 22-24, 27 if, 31 when, 33 else
+mail/index.ore  0%     -         7
+all             72%    50%
+--- ore test --lcov=/dev/stdout mail
+SF:mail/index.ore
+BRF:0
+BRH:0
+DA:7,0
+LF:1
+LH:0
+end_of_record
+0 passed, 0 failed
+
+file            lines  branches  not run
+mail/index.ore  0%     -         7
+--- ore test --cov
+ore test knows --coverage, --coverage=80 and --lcov=FILE, and not --cov
+(exit 1)
+--- ore test --coverage=lots
+write a number from 0 to 100 after --coverage=
+(exit 1)
+--- ore test . --coverage
+7 passed, 0 failed
+
+file            lines  branches  not run
+index.ore       76%    50%       7 when, 12 else, 16, 19 else, 20 else, 22-24, 27 if, 31 when, 33 else
+mail/index.ore  0%     -         7
+all             72%    50%
+--- ore test
+7 passed, 0 failed
+
+=== coverage: everything, a failure, and work that is done later and beside each other
+--- file index.ore
+Order {
+  name String
+}
+db tables
+shop {
+  @use(db, clock)
+  @log
+  add_one(name String): {
+    db transaction {
+      db orders add Order(name: name)
+      if name = "bad" { fail "no $name" } else { done }
+    }
+  }
+  many(n Number): {
+    1 to n | map(x -> {
+      if x < 0 { 0 } else { x * 2 }
+    }) | sum
+  }
+  slowly(n Number): {
+    a: wait_for(n)
+    b: wait_for(n)
+    a + b
+  }
+  wait_for(n Number): {
+    clock wait(1 ms)
+    n
+  }
+}
+--- file index.test.ore
+shop add_one("a")
+db orders size
+1
+
+shop add_one("bad")
+fail "no bad"
+
+shop many 20000
+400020000
+
+@async shop add_one("later")
+shop slowly 2
+5
+--- ore test --coverage
+index.test.ore line 12
+  wanted  5
+  got     4
+3 passed, 1 failed
+
+file       lines  branches  not run
+index.ore  100%   75%       16 if
+(exit 1)
+
+=== coverage: an app where nothing runs, and a setting with a value of its own
+--- file index.ore
+Order {
+  name String
+}
+"a line"
+--- file index.test.ore
+1 + 1
+2
+--- ore test --coverage
+1 passed, 0 failed
+
+file                     lines  branches  not run
+there is nothing to run  -      -
+--- file index.ore
+settings {
+  greeting String: "hello"
+}
+base: 2 * 3
+unused: 1 + 1
+@policy { n: 1 to 10 }
+Order {
+  n Number
+  doubled: n * base
+}
+--- file index.test.ore
+Order(n: 2) doubled
+12
+
+Order(n: 20)
+fail "n must be from 1 to 10"
+--- ore test --coverage
+2 passed, 0 failed
+
+file       lines  branches  not run
+index.ore  75%    -         5

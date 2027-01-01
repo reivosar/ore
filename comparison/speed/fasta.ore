@@ -6,11 +6,11 @@ dna {
     + "AGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA"
   iub: {a: 0.27, c: 0.12, g: 0.12, t: 0.27, B: 0.02, D: 0.02, H: 0.02, K: 0.02, M: 0.02, N: 0.02, R: 0.02, S: 0.02, V: 0.02, W: 0.02, Y: 0.02}
   human: {a: 0.3029549426680, c: 0.1979883004921, g: 0.1975473066391, t: 0.3015094502008}
-  -- 139968 letters, each as often as it should come up
-  letters(chances Map): chances pairs | fold(s: ["", 0], p) {
+  # 139968 letters, each as often as it should come up
+  letters(chances Dict): chances pairs | reduce(["", 0], (s, p) -> {
     sum: s last + (p last) * 139968
     [s first + (p first | repeat(sum ceiling - (s first | size))), sum]
-  } | first | bytes
+  }) | first | bytes
 
   run(n Number): {
     screen show ">ONE Homo sapiens alu"
@@ -21,10 +21,10 @@ dna {
     chosen(letters human, n * 5, x)
     done
   }
-  -- x is where the row of random numbers is, and the answer is where it ended
-  chosen(numbers, n Number, x Number): n < 1 then x else {
-    line: 1 to ([n, 60] smallest) | fold(all: [x], i) { all add ((all last * 3877 + 29573) remainder 139968) }
-    screen show (line skip 1 | each(i) { numbers at (i + 1) } | bytes)
+  # x is where the row of random numbers is, and the answer is where it ended
+  chosen(numbers, n Number, x Number): if n < 1 { x } else {
+    line: 1 to ([n, 60] | smallest) | reduce([x], (all, i) -> all add ((all last * 3877 + 29573) remainder 139968))
+    screen show (line skip 1 | map(i -> numbers at (i + 1)) | bytes)
     chosen(numbers, n - 60, line last)
   }
 }

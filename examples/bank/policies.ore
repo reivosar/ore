@@ -1,0 +1,6 @@
+policies {
+  owner: not empty, max 20
+  amount: min 1
+  # a transfer that would take more than there is breaks this one, and everything is put back
+  balance: min 0
+}

@@ -1,4 +1,4 @@
--- Cuts a source text into words, numbers, texts and signs.
+# Cuts a source text into words, numbers, texts and signs.
 
 Token {
   kind String
@@ -14,227 +14,236 @@ Lexer {
   src String
 
   wrong(line Number, what String): core failure("input", file + " line " + line text + ": " + what)
-  peek(i Number): i < src _size then src _byte i else 0
+  peek(i Number): if i < src _size { src _byte i } else { 0 }
 
   tokens: joined(walk(0, 1, "", []), 0, [])
 
   walk(i Number, line Number, open String, out List): {
     c: peek i
-    i >= src _size then {
-      open = "" then (out add plain("nl", line, false)) add plain("end", line, false) else wrong(line, open last + " is never closed")
-    }
-    else c when {
-      32, 9, 13: walk(i + 1, line, open, out)
-      10: walk(i + 1, line + 1, open, open = "" || open ends "{" then out add plain("nl", line, false) else out)
-      else: {
-        c = 45 && peek(i + 1) = 45 then walk(line_end i, line, open, out)
-        else {
+    if i >= src _size {
+      if open = "" { (out add plain("nl", line, false)) add plain("end", line, false) } else { wrong(line, open last + " is never closed") }
+    } else { c when {
+      32, 9, 13 -> walk(i + 1, line, open, out)
+      10 -> walk(i + 1, line + 1, open, if open = "" || open ends "{" { out add plain("nl", line, false) } else { out })
+      else -> {
+        if c = 35 { walk(line_end i, line, open, out) } else {
           space: i = 0 || texts blank(src _byte (i - 1))
           when {
-            c = 34: {
+            c = 34 -> {
               r: string(i + 1, i + 1, line, [])
               s: Token(kind: "str", text: r found, n: 0, d: 1, line: line, space: space)
-              src _byte(r to_place - 1) = 34 then walk(r to_place, line, open, out add s) else {
+              if src _byte(r to_place - 1) = 34 { walk(r to_place, line, open, out add s) } else {
                 w: weave(r to_place, line, out + [plain("weave", line, space), plain("(", line, false), s])
                 walk(w to_place, line, open, w found)
               }
             }
-            numbers digit(c): {
+            numbers digit(c) -> {
               r: number(i, line, space)
               walk(r to_place, line, open, out add r found)
             }
-            letter c: {
+            letter c -> {
               j: word_end i
-              walk(j, line, open, out add Token(kind: c >= 65 && c <= 90 then "type" else "word", text: src _cut(i, j), n: 0, d: 1, line: line, space: space))
+              walk(j, line, open, out add Token(kind: if c >= 65 && c <= 90 { "type" } else { "word" }, text: src _cut(i, j), n: 0, d: 1, line: line, space: space))
             }
-            else: sign(i, line, open, out, space, src _cut(i, i + 1), i + 2 <= src _size then src _cut(i, i + 2) else "")
+            else -> sign(i, line, open, out, space, src _cut(i, i + 1), if i + 2 <= src _size { src _cut(i, i + 2) } else { "" })
           }
         }
       }
-    }
+    } }
   }
 
   plain(kind String, line Number, space Bool): Token(kind: kind, text: "", n: 0, d: 1, line: line, space: space)
   letter(c Number): ascii letter(c) || c = 95
-  line_end(i Number): i < src _size && src _byte i != 10 then line_end(i + 1) else i
-  word_end(i Number): letter(peek i) || numbers digit(peek i) then word_end(i + 1) else i
+  line_end(i Number): if i < src _size && src _byte i != 10 { line_end(i + 1) } else { i }
+  word_end(i Number): if letter(peek i) || numbers digit(peek i) { word_end(i + 1) } else { i }
 
   sign(i Number, line Number, open String, out List, space Bool, one String, two String): when {
-    ["**", "!=", "<=", ">=", "&&", "||"] has two: walk(i + 2, line, open, out add Token(kind: "op", text: two, n: 0, d: 1, line: line, space: space))
-    "+-*/<>=" has one: walk(i + 1, line, open, out add Token(kind: "op", text: one, n: 0, d: 1, line: line, space: space))
-    "([{" has one: walk(i + 1, line, open + one, out add plain(one, line, space))
-    ")]}" has one: {
-      want: one when { ")": "(", "]": "[", else: "{" }
-      open ends want then walk(i + 1, line, open _cut(0, open _size - 1), out add plain(one, line, space)) else wrong(line, "this " + one + " closes nothing")
+    elsewhere has two -> wrong(line, instead two)
+    two = "->" -> walk(i + 2, line, open, out add plain("->", line, space))
+    ["**", "!=", "<=", ">=", "&&", "||"] has two -> walk(i + 2, line, open, out add Token(kind: "op", text: two, n: 0, d: 1, line: line, space: space))
+    "+-*/<>=" has one -> walk(i + 1, line, open, out add Token(kind: "op", text: one, n: 0, d: 1, line: line, space: space))
+    "([{" has one -> walk(i + 1, line, open + one, out add plain(one, line, space))
+    ")]}" has one -> {
+      want: one when { ")" -> "(", "]" -> "[", else -> "{" }
+      if open ends want { walk(i + 1, line, open _cut(0, open _size - 1), out add plain(one, line, space)) } else { wrong(line, "this " + one + " closes nothing") }
     }
-    ",:|@" has one: walk(i + 1, line, open, out add plain(one, line, space))
-    else: wrong(line, texts quoted(src _cut(i, texts place(src, i + 1, 0))) + " is not known here")
+    ",:|@" has one -> walk(i + 1, line, open, out add plain(one, line, space))
+    elsewhere has one -> wrong(line, instead one)
+    else -> wrong(line, texts quoted(src _cut(i, texts place(src, i + 1, 0))) + " is not known here")
+  }
+  # signs that other languages have, and what ore writes in their place
+  elsewhere: ["--", "//", "==", "=>", "'", "."]
+  instead(w String): w when {
+    "--", "//" -> "a note begins with #, not " + w
+    "==" -> "what is the same is asked with one =, as in x = 5"
+    "=>" -> "a question and its answer are parted with ->"
+    "'" -> "a text stands in \" \", not in ' '"
+    else -> "what belongs to a thing is asked with a space, as in order name, not with ."
   }
 
-  -- "Hello $name, $(price * 2) yen": texts and values, one after the other. i is after a $
+  # "Hello $name, $(price * 2) yen": texts and values, one after the other. i is after a $
   weave(i Number, line Number, out List): {
     group: peek i = 40
-    j: group then group_end(i + 1, 1, line) else word_end i
-    inner: Lexer(file: file, src: group then src _cut(i + 1, j - 1) else src _cut(i, j)) walk(0, line, "", [])
-    inner size < 3 then wrong(line, "there is nothing in $" + "( )") else {
+    j: if group { group_end(i + 1, 1, line) } else { word_end i }
+    inner: Lexer(file: file, src: if group { src _cut(i + 1, j - 1) } else { src _cut(i, j) }) walk(0, line, "", [])
+    if inner size < 3 { wrong(line, "there is nothing in $" + "( )") } else {
       with_value: (((out add plain(",", line, false)) add plain("(", line, false)) + lists part(inner, 0, inner size - 2)) add plain(")", line, false)
       r: string(j, j, line, [])
       all: (with_value add plain(",", line, false)) add Token(kind: "str", text: r found, n: 0, d: 1, line: line, space: false)
-      src _byte(r to_place - 1) = 34 then { {found: all add plain(")", line, false), to_place: r to_place} } else weave(r to_place, line, all)
+      if src _byte(r to_place - 1) = 34 { {found: all add plain(")", line, false), to_place: r to_place} } else { weave(r to_place, line, all) }
     }
   }
-  -- the place after the ) that closes this
+  # the place after the ) that closes this
   group_end(i Number, depth Number, line Number): {
-    c: i < src _size then src _byte i else 10
+    c: if i < src _size { src _byte i } else { 10 }
     c when {
-      10: wrong(line, "$" + "( is never closed")
-      34: group_end(text_end(i + 1, line), depth, line)
-      41: depth = 1 then i + 1 else group_end(i + 1, depth - 1, line)
-      else: group_end(i + 1, c = 40 then depth + 1 else depth, line)
+      10 -> wrong(line, "$" + "( is never closed")
+      34 -> group_end(text_end(i + 1, line), depth, line)
+      41 -> if depth = 1 { i + 1 } else { group_end(i + 1, depth - 1, line) }
+      else -> group_end(i + 1, if c = 40 { depth + 1 } else { depth }, line)
     }
   }
   text_end(i Number, line Number): {
-    c: i < src _size then src _byte i else 10
+    c: if i < src _size { src _byte i } else { 10 }
     c when {
-      10: wrong(line, "this text has no closing \"")
-      34: i + 1
-      92: text_end(i + 2, line)
-      else: text_end(i + 1, line)
+      10 -> wrong(line, "this text has no closing \"")
+      34 -> i + 1
+      92 -> text_end(i + 2, line)
+      else -> text_end(i + 1, line)
     }
   }
 
-  -- up to the closing ", or to a $ with a value after it
+  # up to the closing ", or to a $ with a value after it
   string(from Number, i Number, line Number, out List): {
-    c: i < src _size then src _byte i else 10
+    c: if i < src _size { src _byte i } else { 10 }
     when {
-      c = 10: wrong(line, "this text has no closing \"")
-      c = 34: {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
-      c = 36 && (letter(peek(i + 1)) || peek(i + 1) = 40): {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
-      c = 92: {
+      c = 10 -> wrong(line, "this text has no closing \"")
+      c = 34 -> {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
+      c = 36 && (letter(peek(i + 1)) || peek(i + 1) = 40) -> {found: core text_join(out add src _cut(from, i)), to_place: i + 1}
+      c = 92 -> {
         e: peek(i + 1)
         real: e when {
-          110: "\n"
-          116: "\t"
-          114: "\r"
-          34, 92, 36: core text_of([e])
-          -- what patterns are written with stays as it is
-          else: {
-            core text_find("dwsbDWSB.*+?()[]{}|^/-", core text_of([e]), 0) >= 0 then core text_of([92, e])
-            else wrong(line, "\\" + core text_of([e]) + " is not known in a text")
+          110 -> "\n"
+          116 -> "\t"
+          114 -> "\r"
+          34, 92, 36 -> core text_of([e])
+          # what patterns are written with stays as it is
+          else -> {
+            if core text_find("dwsbDWSB.*+?()[]{}|^/-", core text_of([e]), 0) >= 0 { core text_of([92, e]) } else { wrong(line, "\\" + core text_of([e]) + " is not known in a text") }
           }
         }
         string(i + 2, i + 2, line, (out add src _cut(from, i)) add real)
       }
-      else: string(from, i + 1, line, out)
+      else -> string(from, i + 1, line, out)
     }
   }
 
   number(i Number, line Number, space Bool): when {
-    dated(i): {
+    dated(i) -> {
       t: src _cut(i, i + 10)
       {found: Token(kind: "date", text: t, n: dates days(digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0)), d: 1, line: line, space: space), to_place: i + 10}
     }
-    shaped(i): wrong(line, src _cut(i, i + 10) + " is not a date")
-    else: {
+    shaped(i) -> wrong(line, src _cut(i, i + 10) + " is not a date")
+    else -> {
       long: number_end i
-      long - i > 18 || power(number_end i) > 0 then {
+      if long - i > 18 || power(number_end i) > 0 {
         t: src _cut(i, long + power long) split "_" | join
         {found: Token(kind: "num", text: t, n: 0, d: 1, line: line, space: space), to_place: long + power long}
       } else {
         r: amount(i, 0, 1, 0, false, line)
         j: r to_place
         when {
-          peek j = 37: {found: made("num", r n, r d * 100, line, space), to_place: j + 1}
-          peek j = 32 && letter(peek(j + 1)): {
+          peek j = 37 -> {found: made("num", r n, r d * 100, line, space), to_place: j + 1}
+          peek j = 32 && letter(peek(j + 1)) -> {
             w: src _cut(j + 1, word_end(j + 1))
             when {
-              core map_has(units sizes, w): {found: made("num", r n * core map_get(units sizes, w), r d, line, space), to_place: j + 1 + w _size}
-              core map_has(units spans, w): {found: made("dur", r n * core map_get(units spans, w), r d, line, space), to_place: j + 1 + w _size}
-              else: {found: made("num", r n, r d, line, space), to_place: j}
+              core dict_has(units sizes, w) -> {found: made("num", r n * core dict_get(units sizes, w), r d, line, space), to_place: j + 1 + w _size}
+              core dict_has(units spans, w) -> {found: made("dur", r n * core dict_get(units spans, w), r d, line, space), to_place: j + 1 + w _size}
+              else -> {found: made("num", r n, r d, line, space), to_place: j}
             }
           }
-          else: {found: made("num", r n, r d, line, space), to_place: j}
+          else -> {found: made("num", r n, r d, line, space), to_place: j}
         }
       }
     }
   }
   number_end(i Number): {
     a: digits_end i
-    peek a = 46 && numbers digit(peek(a + 1)) then digits_end(a + 1) else a
+    if peek a = 46 && numbers digit(peek(a + 1)) { digits_end(a + 1) } else { a }
   }
-  digits_end(i Number): numbers digit(peek i) || peek i = 95 then digits_end(i + 1) else i
-  -- how long e10 or e-3 is, when that is what comes next
+  digits_end(i Number): if numbers digit(peek i) || peek i = 95 { digits_end(i + 1) } else { i }
+  # how long e10 or e-3 is, when that is what comes next
   power(i Number): {
-    sign: peek(i + 1) = 45 || peek(i + 1) = 43 then 1 else 0
-    (peek i = 101 || peek i = 69) && numbers digit(peek(i + 1 + sign)) then digits_end(i + 1 + sign) - i else 0
+    sign: if peek(i + 1) = 45 || peek(i + 1) = 43 { 1 } else { 0 }
+    if (peek i = 101 || peek i = 69) && numbers digit(peek(i + 1 + sign)) { digits_end(i + 1 + sign) - i } else { 0 }
   }
   made(kind String, n Number, d Number, line Number, space Bool): {
     p: core number_parts(n / d)
     Token(kind: kind, text: "", n: p _at 0, d: p _at 1, line: line, space: space)
   }
-  digits(i Number, end Number, n Number): i = end then n else digits(i + 1, end, n * 10 + src _byte i - 48)
-  -- 2026-12-31, and no digit after it
-  shaped(i Number): i + 10 <= src _size && ([4, 7] all(k) { src _byte(i + k) = 45 }) then {
-    ([0, 1, 2, 3, 5, 6, 8, 9] all(k) { numbers digit(src _byte(i + k)) }) && not numbers digit(peek(i + 10))
-  } else false
+  digits(i Number, end Number, n Number): if i = end { n } else { digits(i + 1, end, n * 10 + src _byte i - 48) }
+  # 2026-12-31, and no digit after it
+  shaped(i Number): if i + 10 <= src _size && ([4, 7] all(k -> src _byte(i + k) = 45)) {
+    ([0, 1, 2, 3, 5, 6, 8, 9] all(k -> numbers digit(src _byte(i + k)))) && not numbers digit(peek(i + 10))
+  } else { false }
   dated(i Number): shaped(i) && dates civil(dates days(digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0))) = [digits(i, i + 4, 0), digits(i + 5, i + 7, 0), digits(i + 8, i + 10, 0)]
   amount(i Number, n Number, d Number, seen Number, point Bool, line Number): {
     c: peek i
     when {
-      numbers digit(c): {
-        seen = 18 then wrong(line, "this number is too long") else amount(i + 1, n * 10 + c - 48, point then d * 10 else d, seen + 1, point, line)
+      numbers digit(c) -> {
+        if seen = 18 { wrong(line, "this number is too long") } else { amount(i + 1, n * 10 + c - 48, if point { d * 10 } else { d }, seen + 1, point, line) }
       }
-      c = 95: amount(i + 1, n, d, seen, point, line)
-      c = 46 && not point && numbers digit(peek(i + 1)): amount(i + 1, n, d, seen, true, line)
-      else: {n: n, d: d, to_place: i}
+      c = 95 -> amount(i + 1, n, d, seen, point, line)
+      c = 46 && not point && numbers digit(peek(i + 1)) -> amount(i + 1, n, d, seen, true, line)
+      else -> {n: n, d: d, to_place: i}
     }
   }
 
-  -- drops the line breaks that end nothing: before | then else, and after a sign that needs more
+  # drops the line breaks that end nothing: before | and else, and after a sign that needs more
   joined(t List, i Number, out List): {
-    i = t _count then out else {
+    if i = t _count { out } else {
       x: t _at i
-      x kind != "nl" then joined(t, i + 1, out add x) else {
+      if x kind != "nl" { joined(t, i + 1, out add x) } else {
         j: past(t, i)
-        next: j < t _count then t _at j else x
+        next: if j < t _count { t _at j } else { x }
         goes_on: next kind when {
-          "|": true
-          "word": next text when { "then": true, "else": not other(t, j), else: continues(t, j) }
-          else: continues(t, j)
+          "|" -> true
+          "word" -> next text = "else" && not other(t, j)
+          else -> continues(t, j)
         }
-        drop: goes_on || out _count = 0 then true else ends_open(out _at (out _count - 1))
-        -- an empty line between two lines is kept in n, because it parts one test from the next
-        joined(t, j, drop then out else out add Token(kind: "nl", text: "", n: next line - x line - 1, d: 1, line: x line, space: false))
+        drop: if goes_on || out _count = 0 { true } else { ends_open(out _at (out _count - 1)) }
+        # an empty line between two lines is kept in n, because it parts one test from the next
+        joined(t, j, if drop { out } else { out add Token(kind: "nl", text: "", n: next line - x line - 1, d: 1, line: x line, space: false) })
       }
     }
   }
-  -- >= 1000: "gold" is a line of its own too. In {a: b > 1, c: 2} the : belongs to c
+  # >= 1000 -> "gold" is a line of its own too. In {a: b > 1, c: 2} the : belongs to c
   answered(t List, j Number, depth Number): {
-    j + 1 >= t _count then false else {
+    if j + 1 >= t _count { false } else {
       k: t _at j kind
       k when {
-        "(", "[", "{": answered(t, j + 1, depth + 1)
-        ")", "]", "}": depth > 0 && answered(t, j + 1, depth - 1)
-        "nl": depth > 0 && answered(t, j + 1, depth)
-        ":": depth = 0 || answered(t, j + 1, depth)
-        ",": depth = 0 && named(t, j + 1) then false else answered(t, j + 1, depth)
-        else: answered(t, j + 1, depth)
+        "(", "[", "{" -> answered(t, j + 1, depth + 1)
+        ")", "]", "}" -> depth > 0 && answered(t, j + 1, depth - 1)
+        "nl" -> depth > 0 && answered(t, j + 1, depth)
+        ":", "->" -> depth = 0 || answered(t, j + 1, depth)
+        "," -> if depth = 0 && named(t, j + 1) { false } else { answered(t, j + 1, depth) }
+        else -> answered(t, j + 1, depth)
       }
     }
   }
-  -- else: is a line of its own, inside when { }
-  other(t List, j Number): j + 1 < t _count && t _at (j + 1) kind = ":"
+  # else -> is a line of its own, inside when { }
+  other(t List, j Number): j + 1 < t _count && ([":", "->"] has t _at (j + 1) kind)
   named(t List, j Number): ["word", "str"] has t _at j kind && other(t, j)
-  -- a line may begin with a sign that belongs to the line before: + total, and paid
+  # a line may begin with a sign that belongs to the line before: + total, and paid
   continues(t List, j Number): {
-    j + 1 >= t _count then false else {
+    if j + 1 >= t _count { false } else {
       x: t _at j
       sign: x kind = "op" && x text != "-"
-      sign && t _at (j + 1) space then not (signs compares(x text) && answered(t, j + 1, 0)) else false
+      if sign && t _at (j + 1) space { not (signs compares(x text) && answered(t, j + 1, 0)) } else { false }
     }
   }
-  past(t List, i Number): i < t _count && t _at i kind = "nl" then past(t, i + 1) else i
-  ends_open(p Token): ["nl", ",", "|", "op"] has p kind
+  past(t List, i Number): if i < t _count && t _at i kind = "nl" { past(t, i + 1) } else { i }
+  ends_open(p Token): ["nl", ",", "|", "op", "->"] has p kind
 }
 
 signs {

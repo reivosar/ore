@@ -1,5 +1,5 @@
--- What ore says when a value is refused. An app can say any of these in its own way, in messages { }.
--- $name $min $max $value $type and $unit stand for what is told.
+# What ore says when a value is refused. An app can say any of these in its own way, in messages { }.
+# $name $min $max $value $type and $unit stand for what is told.
 messages {
   missing: "$name is required"
   type: "$name should be $type, not $value"

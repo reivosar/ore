@@ -1,5 +1,5 @@
--- Lists: choose, change, sort, group, and add up.
--- bin/ore examples/lists.ore
+# Lists: choose, change, sort, group, and add up.
+# bin/ore examples/lists.ore
 
 Fruit {
   name String
@@ -7,7 +7,7 @@ Fruit {
   price Number
 }
 
--- a list of things of the type Fruit, one on each line
+# a list of things of the type Fruit, one on each line
 fruits: [
   Fruit(name: "apple", color: "red", price: 120),
   Fruit(name: "banana", color: "yellow", price: 80),
@@ -15,11 +15,20 @@ fruits: [
   Fruit(name: "lemon", color: "yellow", price: 150)
 ]
 
-fruits where price > 100 | sort price
-fruits each name
-fruits total price
-fruits largest price | name
-fruits any(f) { f price > 200 }
-fruits group color | each(g) { "$(g key): $(g items size)" }
-[3, 1, 2] sort | reverse
-1 to 5 | fold(sum: 0, n) { sum + n }
+fruits | filter price > 100 | sort price
+fruits | map name
+fruits | sum price
+fruits | largest price | name
+fruits | any(f -> f price > 200)
+fruits | group color | map(g -> "$(g key): $(g items size)")
+[3, 1, 2] | sort | reverse
+1 to 5 | reduce(0, (sum, n) -> sum + n)
+
+# many names under each color
+fruits | reduce({}, (all, f) -> all add_to(f color, f name))
+
+# a table of numbers is a list of lists
+[[1, 2], [3, 4]] | map(row -> row | sum)
+
+# do something for each one
+for fruit in fruits { screen show (fruit name) }

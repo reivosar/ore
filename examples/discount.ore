@@ -1,4 +1,4 @@
--- bin/ore examples/discount.ore, then open http://localhost:8000/prices/discount?amount=1200&rate=0.1
+# bin/ore examples/discount.ore, then open http://localhost:8000/prices/discount?amount=1200&rate=0.1
 Prices {
   discount(amount Number, rate Number) Number
 }

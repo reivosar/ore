@@ -7,12 +7,12 @@ Delete the files in this folder that are older than 30 days, and do it again eve
 | | ore | Python | Go | Rust | Elixir | Java |
 |---|---|---|---|---|---|---|
 | Lines | 2 | 8 | 33 | 22 | 12 | 16 |
-| Words and symbols | 16 | 66 | 168 | 175 | 101 | 122 |
+| Words and symbols | 17 | 66 | 168 | 175 | 101 | 122 |
 
 ## ore
 
 ```
-old: files where age > 30 days
+old: files | filter age > 30 days
 @every(1 day) old delete
 ```
 

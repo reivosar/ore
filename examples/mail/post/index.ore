@@ -2,7 +2,7 @@ Mail {
   send(to String, text String) String
 }
 
--- This one only writes the letter into a file. One that really sends would take its place here, and shop would stay as it is
+# This one only writes the letter into a file. One that really sends would take its place here, and shop would stay as it is
 @share(mail)
 filemail {
   @use(files)

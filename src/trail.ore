@@ -1,0 +1,44 @@
+# Where in the app something happened, and who asked for it.
+
+trails {
+  # code of the app that was put into memory: where it begins, how long it is, and the lines its parts come from
+  known(from Number, size Number, places List): {
+    core share("code", (if core shared("code") = done { [] } else { core shared("code") }) add {from: from, size: size, places: places})
+    done
+  }
+  # {file, line} for every place that is a line of the app, the innermost first
+  of(all List): all reduce([], (out, p) -> {
+    x: place(p)
+    when {
+      x = done -> out
+      out size > 0 && out last = x -> out
+      else -> out add x
+    }
+  })
+  place(p Number): {
+    codes: (if core shared("code") = done { [] } else { core shared("code") }) filter(c -> p > c from && p <= c from + c size)
+    if codes size = 0 { done } else {
+      c: codes last
+      # what is kept is where the code goes on, and the asking is the step before that
+      at: p - 4 - c from
+      parts: c places filter(f -> at >= f from && at < f from + f size)
+      if parts size = 0 { done } else {
+        f: parts _at 0
+        line: f lines reduce(0, (n, l) -> if l _at 0 * 4 <= at - f from { l _at 1 } else { n })
+        if line = 0 || f file = "" { done } else { {file: f file, line: line} }
+      }
+    }
+  }
+  # the last failure, as it is shown to a person: one line for each place
+  failed: text(core trail())
+  # what the app says by itself needs no place: a value that is not right, what is not there, and fail
+  surprising(kind String, all List): if ["input", "notfound", "fail"] has kind { "" } else { text(all) }
+  text(places List): told(of(places))
+  told(all List): {
+    size: all size
+    shown: if size > 20 { lists part(all, 0, 10) add done + lists part(all, size - 10, size) } else { all }
+    shown map(x -> "\n  " + (if x = done { "..." } else { line_text(x) })) | join
+  }
+  line_text(x Dict): x file + " line " + x line text + ": " + source(x)
+  source(x Dict): { (core file_read(x file) split "\n") _at (x line - 1) trim } | else(e) { "" }
+}

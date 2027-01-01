@@ -1,6 +1,6 @@
--- Folders are the boundary: shop/ and post/ see only each other's interfaces, written in their index.ore.
--- bin/ore examples/mail
--- The tests put a stand-in in the place of the real one: cd examples/mail, then ../../bin/ore test
+# Folders are the boundary: shop/ and post/ see only each other's interfaces, written in their index.ore.
+# bin/ore examples/mail
+# The tests put a stand-in in the place of the real one: cd examples/mail, then ../../bin/ore test
 
 shop place Order(name: "apple", address: "taro@example.com")
 shop place Order(name: "", address: "taro") | else(reason) reason

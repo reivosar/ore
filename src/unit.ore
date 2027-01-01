@@ -1,4 +1,4 @@
--- What a program is made into: types with their operations, and names with their values.
+# What a program is made into: types with their operations, and names with their values.
 
 Made {
   id String
@@ -13,12 +13,14 @@ MadeOp {
   params Number
   slots Number
   body IR
+  file String
 }
 
 MadeName {
   id String
   slots Number
   body IR
+  file String
 }
 
 Unit {
@@ -26,57 +28,74 @@ Unit {
   names List
 }
 
--- ore reading its own source.
+# ore reading its own source.
 own_source {
-  names(folder String): core file_list(folder) where(i) { i _at 0 ends ".ore" } | each(i) { folder + "/" + i _at 0 } | sort
+  names(folder String): core file_list(folder) filter(i -> i _at 0 ends ".ore") | map(i -> folder + "/" + i _at 0) | sort
 
   read(folder String): lowered(trees(folder))
   trees(folder String): {
-    tokens: names(folder) each(f) { Lexer(file: f, src: core file_read(f)) tokens }
-    words: tokens fold(m: {}, t) { shapes collect(t, m) }
+    tokens: names(folder) map(f -> Lexer(file: f, src: core file_read(f)) tokens)
+    words: tokens reduce({}, (m, t) -> shapes collect(t, m))
     files: names(folder)
-    (lists numbers(0, files size, [])) each(i) {
-      r: Reader(file: files _at i, t: tokens _at i, words: words, own: {}, near: {}, lib: true)
-      {file: files _at i, nodes: r program each(x) { x }}
-    }
+    (lists numbers(0, files size, [])) map(i -> {
+      r: Reader(file: files _at i, t: tokens _at i, words: words, own: {}, near: {}, lib: true, asks: false)
+      {file: files _at i, nodes: r program map(x -> x)}
+    })
   }
 
   lowered(trees List): {
-    nodes: trees fold(out: [], t) { out + (t nodes each(n) { {file: t file, node: n} }) }
-    defs: nodes where(x) { x node kind = "object" || x node kind = "typedef" } | each(x) { def(x node, x file) }
-    types: defs fold(m: {}, d) { core map_put(m, d id, d) }
-    named: nodes where(x) { x node kind = "named" }
-    globals: defs fold(m: {}, d) { d object then core map_put(m, d id, {how: "global", id: d id, kind: "unknown", does: 0}) else m }
-    all: named fold(m: globals, x) { core map_put(m, x node text, {how: "global", id: x node text, kind: "unknown", does: 0}) }
-    world: World(types: types, names: core map_put({}, "", all), kinds: core map_put({}, "", defs fold(m: {}, d) { core map_put(m, d id, d id) }), queries: {}, rules: {}, lib: true)
-    made: defs each(d) {
-      l: Lowerer(world: world, file: d file, folder: "", cur: d id, within: "")
-      Made(id: d id, attrs: d attrs, kinds: d kinds, object: d object, ops: maps values(d ops) each(s) { operation(l, s) })
-    }
-    values: named each(x) {
-      p: Lowerer(world: world, file: x file, folder: "", cur: "", within: "") expr(x node kids _at 0, envs empty)
+    nodes: trees reduce([], (out, t) -> out + (t nodes map(n -> {file: t file, node: n})))
+    defs: nodes filter(x -> x node kind = "object" || x node kind = "typedef") | map(x -> def(x node, x file))
+    types: defs reduce({}, (m, d) -> core dict_put(m, d id, d))
+    named: nodes filter(x -> x node kind = "named")
+    globals: defs reduce({}, (m, d) -> if d object { core dict_put(m, d id, {how: "global", id: d id, kind: "unknown", does: 0}) } else { m })
+    all: named reduce(globals, (m, x) -> core dict_put(m, x node text, {how: "global", id: x node text, kind: "unknown", does: 0}))
+    world: World(types: types, names: core dict_put({}, "", all), kinds: core dict_put({}, "", defs reduce({}, (m, d) -> core dict_put(m, d id, d id))), queries: {}, policies: {}, lib: true, stops: false)
+    made: defs map(d -> {
+      l: Lowerer(world: world, file: d file, folder: "", cur: d id, within: "", op: "")
+      Made(id: d id, attrs: d attrs, kinds: d kinds, object: d object, ops: dicts values(d ops) map(s -> operation(l, s)))
+    })
+    values: named map(x -> {
+      p: Lowerer(world: world, file: x file, folder: "", cur: "", within: "", op: "") expr(if coverage on { stops alone(x node kids _at 0) } else { x node kids _at 0 }, envs empty)
       stop_on(p wrong)
-      MadeName(id: x node text, slots: irs room(p ir, 0), body: p ir)
-    }
+      MadeName(id: x node text, slots: irs room(p ir, 0), body: p ir, file: x file)
+    })
     Unit(types: made, names: values)
   }
   operation(l Lowerer, s Sig): {
     ps: s node kids _at 0 kids
-    e: ps fold(e: envs bind(envs empty, "self", l cur, false), q) { envs bind(e, q text, "unknown", q kids _count > 0 && q kids _at 0 text = "Block") }
-    p: l expr(s node kids _at 1, e)
+    e: ps reduce(envs bind(envs empty, "self", l cur, false), (e, q) -> envs bind(e, q text, "unknown", q kids _count > 0 && q kids _at 0 text = "Block"))
+    p: l expr(asked_first(l cur, s, stops body(l world, s node)), e)
     stop_on(p wrong)
-    MadeOp(word: s word, params: ps _count + 1, slots: irs room(p ir, ps _count + 1), body: p ir)
+    MadeOp(word: s word, params: ps _count + 1, slots: irs room(p ir, ps _count + 1), body: p ir, file: l file)
   }
-  stop_on(wrong List): wrong _count > 0 then core failure("input", wrong _at 0 file + " line " + wrong _at 0 line text + ": " + wrong _at 0 text) else done
+  # What only running shows can be anything. So every word of the types of ore looks at its values before it does something
+  asked_first(kind String, s Sig, b Node): {
+    # these look with texts whole, and only when a value is there
+    wanted: if (known kinds has kind) && not (s word starts "_") && not (["first", "last", "round"] has s word) { s node kids _at 0 kids filter(p -> p kids _count > 0) map(p -> needs(p text, p kids _at 0 kind, p kids _at 0 text)) | filter(n -> n != done) } else { [] }
+    if wanted size = 0 { b } else { b with {kind: "steps", text: "", kids: wanted add b} }
+  }
+  needs(name String, how String, held String): {
+    plain: when { how = "listof" -> "List", how = "dictof" -> "Dict", else -> held }
+    if not (["String", "Number", "List", "Dict", "Block", "Date", "Duration", "Period", "Money"] has plain) { done } else {
+      test: (if how != "optional" { "" } else { "core type_of(" + name + ") = \"Done\" || " }) + "core type_of(" + name + ") = \"" + plain + "\""
+      quick: if plain = "Number" { "core is_whole_number(" + name + ") || " } else { "" }
+      line: "x: if " + quick + test + " { done } else { texts unfit(" + name + ", \"" + plain + "\") }\n"
+      words: shapes collect(Lexer(file: "", src: "texts {\n  unfit(x, want): x\n}\n") tokens, {})
+      r: Reader(file: "", t: Lexer(file: "", src: line) tokens, words: words, own: {}, near: {}, lib: true, asks: false) # no test: it matters only for a block, and the line above has none
+      (r program) _at 0 kids _at 0
+    }
+  }
+  stop_on(wrong List): if wrong _count > 0 { core failure("input", wrong _at 0 file + " line " + wrong _at 0 line text + ": " + wrong _at 0 text) } else { done }
 
   def(n Node, file String): {
-    attrs: n kids where(k) { k kind = "attribute" }
-    ops: n kids where(k) { k kind = "operation" }
+    attrs: n kids filter(k -> k kind = "attribute")
+    ops: n kids filter(k -> k kind = "operation")
     Def(
       id: n text, name: n text, folder: "", file: file, line: n line, object: n kind = "object",
-      attrs: attrs each(a) { a text },
-      kinds: attrs each(a) { a kids _count > 1 then { a kids _at 1 kind = "listof" then "List[" + a kids _at 1 text + "]" else a kids _at 1 text } else "" },
-      ops: ops fold(m: {}, o) { core map_put(m, o text, Sig(word: o text, params: o kids _at 0 kids each(q) { q text }, kinds: [], kind: "unknown", does: 0, promise: false, node: o, marks: [])) },
+      attrs: attrs map(a -> a text),
+      kinds: attrs map(a -> if a kids _count > 1 { if a kids _at 1 kind = "listof" { "List[" + a kids _at 1 text + "]" } else { a kids _at 1 text } } else { "" }),
+      ops: ops reduce({}, (m, o) -> core dict_put(m, o text, Sig(word: o text, params: o kids _at 0 kids map(q -> q text), kinds: [], kind: "unknown", does: 0, promise: false, node: o, marks: []))),
       uses: {}
     )
   }

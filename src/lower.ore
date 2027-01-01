@@ -1,5 +1,5 @@
--- Turns the tree into the middle form, and finds the mistakes on the way.
--- The middle form is what runs: the first ore walks through it, and the machine code is made from it.
+# Turns the tree into the middle form, and finds the mistakes on the way.
+# The middle form is what runs: the first ore walks through it, and the machine code is made from it.
 
 IR {
   k String
@@ -10,9 +10,10 @@ IR {
   a List
   l List
   keys List
+  line Number   # of the file, or 0 for what ore adds
 }
 
--- A piece of middle form, the kind of its answer, what it does, and the mistakes in it.
+# A piece of middle form, the kind of its answer, what it does, and the mistakes in it.
 Piece {
   ir IR
   kind String
@@ -20,32 +21,33 @@ Piece {
   wrong List
 }
 
--- What a piece does: 1 waits, 2 changes, 4 changes the database, 8 sends what cannot be taken back, 16 reads the database,
--- 32 changes the database more than once with nothing around it, 64 changes it in a transaction of its own
+# What a piece does: 1 waits, 2 changes, 4 changes the database, 8 sends what cannot be taken back, 16 reads the database,
+# 32 changes the database more than once with nothing around it, 64 changes it in a transaction of its own
 acts {
-  -- one after the other
-  both(a Number, b Number): core bit_and(core bit_and(a, b), 4) = 0 then core bit_or(a, b) else core bit_or(core bit_or(a, b), 32)
-  -- over and over
+  # one after the other
+  both(a Number, b Number): if core bit_and(core bit_and(a, b), 4) = 0 { core bit_or(a, b) } else { core bit_or(core bit_or(a, b), 32) }
+  # over and over
   often(a Number): both(a, a)
-  -- a transaction, or what is sent off with @async, is not a part of what is around it
-  apart(a Number): core bit_and(a, 68) = 0 then core bit_and(a, 19) else core bit_or(core bit_and(a, 19), 64)
-  -- for whoever asks an operation, it is one change
-  asked(a Number): core bit_and(a, 68) = 0 then core bit_and(a, 27) else core bit_or(core bit_and(a, 27), 4)
+  # a transaction, or what is sent off with @async, is not a part of what is around it
+  apart(a Number): if core bit_and(a, 68) = 0 { core bit_and(a, 19) } else { core bit_or(core bit_and(a, 19), 64) }
+  # for whoever asks an operation, it is one change
+  asked(a Number): if core bit_and(a, 68) = 0 { core bit_and(a, 27) } else { core bit_or(core bit_and(a, 27), 4) }
   changes(a Number): core bit_and(a, 68) != 0
 }
 
--- What can be named in one body.
+# What can be named in one body.
 Env {
   names List
-  slots Map
-  kinds Map
-  blocks Map
+  slots Dict
+  kinds Dict
+  blocks Dict
   next Number
   about Number
   item String
+  line Number   # of the step that this is a part of, while it can be stopped
 }
 
--- A type or an object, as it was written.
+# A type or an object, as it was written.
 Def {
   id String
   name String
@@ -55,11 +57,11 @@ Def {
   object Bool
   attrs List
   kinds List
-  ops Map
-  uses Map
+  ops Dict
+  uses Dict
 }
 
--- One operation. Without a body it is a promise.
+# One operation. Without a body it is a promise.
 Sig {
   word String
   params List
@@ -72,375 +74,401 @@ Sig {
 }
 
 irs {
-  of(k String, s String, a List): IR(k: k, s: s, i: 0, n: 0, d: 1, a: a, l: [], keys: [])
-  at(k String, s String, i Number, a List): IR(k: k, s: s, i: i, n: 0, d: 1, a: a, l: [], keys: [])
-  number(n Number, d Number): IR(k: "num", s: "", i: 0, n: n, d: d, a: [], l: [], keys: [])
-  -- how many slots a body needs
+  of(k String, s String, a List): IR(k: k, s: s, i: 0, n: 0, d: 1, a: a, l: [], keys: [], line: 0)
+  at(k String, s String, i Number, a List): IR(k: k, s: s, i: i, n: 0, d: 1, a: a, l: [], keys: [], line: 0)
+  number(n Number, d Number): IR(k: "num", s: "", i: 0, n: n, d: d, a: [], l: [], keys: [], line: 0)
+  # how many slots a body needs
   room(r IR, n Number): {
     k: r k
-    here: ["slot", "let", "catch", "item"] has k && r i >= n then r i + 1 else n
-    k = "block" then here else r a fold(m: here, x) { room(x, m) }
+    here: if ["slot", "let", "catch", "item"] has k && r i >= n { r i + 1 } else { n }
+    if k = "block" { here } else { r a reduce(here, (m, x) -> room(x, m)) }
   }
 }
 
 envs {
-  empty: Env(names: [], slots: {}, kinds: {}, blocks: {}, next: 0, about: 0 - 1, item: "")
+  empty: Env(names: [], slots: {}, kinds: {}, blocks: {}, next: 0, about: 0 - 1, item: "", line: 0)
   bind(e Env, name String, kind String, block Bool): Env(
-    names: core map_has(e slots, name) then e names else e names add name,
-    slots: core map_put(e slots, name, e next),
-    kinds: core map_put(e kinds, name, kind),
-    blocks: core map_put(e blocks, name, block),
+    names: if core dict_has(e slots, name) { e names } else { e names add name },
+    slots: core dict_put(e slots, name, e next),
+    kinds: core dict_put(e kinds, name, kind),
+    blocks: core dict_put(e blocks, name, block),
     next: e next + 1,
     about: e about,
-    item: e item
+    item: e item,
+    line: e line
   )
 }
 
 World {
-  types Map      -- id: Def
-  names Map      -- folder: the names that can be used in it, each {how, id, kind, does}
-  kinds Map      -- folder: the types that can be used in it, name: id
-  queries Map    -- folder/name of a .sql file: its path
-  rules Map      -- folder: what rules { } says there, {kinds, checks}
+  types Dict      # id: Def
+  names Dict      # folder: the names that can be used in it, each {how, id, kind, does}
+  kinds Dict      # folder: the types that can be used in it, name: id
+  queries Dict    # folder/name of a .sql file: its path
+  policies Dict   # folder: what policies { } says there, name: its rules
   lib Bool
+  stops Bool     # whether a person can stop it, which is what ore debug is for
 
-  def(id String): core map_get(types, id)
-  has_def(id String): core map_has(types, id)
+  def(id String): core dict_get(types, id)
+  has_def(id String): core dict_has(types, id)
 }
 
 Lowerer {
   world World
   file String
   folder String
-  cur String     -- the id of the type or object that is being read, or ""
-  within String  -- "whole" inside db transaction { }
+  cur String     # the id of the type or object that is being read, or ""
+  within String  # "whole" inside db transaction { }
+  op String      # the operation that is being read, or ""
 
   problem(n Node, t String): {file: file, line: n line, text: t}
   piece(r IR, kind String): Piece(ir: r, kind: kind, does: 0, wrong: [])
   bad(n Node, t String): Piece(ir: irs of("done", "", []), kind: "unknown", does: 0, wrong: [problem(n, t)])
   blame(p Piece, n Node, t String): p with {wrong: p wrong add problem(n, t)}
-  gather(all List, r IR, kind String): Piece(ir: r, kind: kind, does: all fold(d: 0, p) { acts both(d, p does) }, wrong: all fold(w: [], p) { p wrong _count = 0 then w else w + p wrong })
-  irs_of(all List): all each(p) { p ir }
+  gather(all List, r IR, kind String): Piece(ir: r, kind: kind, does: all reduce(0, (d, p) -> acts both(d, p does)), wrong: all reduce([], (w, p) -> if p wrong _count = 0 { w } else { w + p wrong }))
+  irs_of(all List): all map(p -> p ir)
 
-  exprs(kids List, e Env): kids each(k) { expr(k, e) }
+  exprs(kids List, e Env): kids map(k -> expr(k, e))
 
-  expr(n Node, e Env): {
+  # what the app says knows its line, so that a failure can tell where it was
+  expr(n Node, e Env): if world lib { read(n, e) } else {
+    p: read(n, e)
+    if p ir line > 0 { p } else { p with {ir: p ir with {line: n line}} }
+  }
+  read(n Node, e Env): {
     k: n kind
     k when {
-      "word": word(n, e)
-      "send": send(n, e)
-      "own": own_call(n, e)
-      "prim": { all: exprs(n kids, e)
+      "word" -> word(n, e)
+      "send" -> send(n, e)
+      "own" -> own_call(n, e)
+      "prim" -> { all: exprs(n kids, e)
         gather(all, irs of("prim", n text, irs_of(all)), "unknown") }
-      "num": n text = "" then piece(irs number(n n, n d), "Number") else piece(irs of("prim", "number_read", [irs of("str", n text, [])]), "Number")
-      "woven": {
+      "num" -> if n text = "" { piece(irs number(n n, n d), "Number") } else { piece(irs of("prim", "number_read", [irs of("str", n text, [])]), "Number") }
+      "woven" -> {
         all: exprs(n kids, e)
-        gather(there(all, n kids), irs of("prim", "text_join", [irs of("list", "", all each(p) { p kind = "String" then p ir else irs of("call", "shower.text_of", [irs of("global", "shower", []), p ir]) })]), "String")
+        gather(there(all, n kids), irs of("prim", "text_join", [irs of("list", "", all map(p -> if p kind = "String" { p ir } else { irs of("call", "shower.text_of", [irs of("global", "shower", []), p ir]) }))]), "String")
       }
-      "str": piece(irs of("str", n text, []), "String")
-      "steps": steps(n kids, 0, e, {}, [], [])
-      "then": choose(n, e)
-      "&&", "||", "not": {
+      "str" -> piece(irs of("str", n text, []), "String")
+      "steps" -> steps(n kids, 0, e, {}, [], [])
+      "then" -> choose(n, e)
+      "&&", "||", "not" -> {
         all: exprs(n kids, e)
         p: gather(all, irs of(k, "", irs_of(all)), "Bool")
-        world lib then p else (lists numbers(0, all _count, [])) fold(q: p, i) { truth(q, n kids _at i, all _at i kind) }
+        if world lib { p } else { (lists numbers(0, all _count, [])) reduce(p, (q, i) -> truth(q, n kids _at i, all _at i kind)) }
       }
-      "block", "about": block(n, e, [])
-      "list": {
+      "block", "about" -> block(n, e, [])
+      "list" -> {
         all: exprs(n kids, e)
-        gather(there(all, n kids), irs of("list", "", irs_of(all)), world lib then "unknown" else "List[" + common(all) + "]")
+        gather(there(all, n kids), irs of("list", "", irs_of(all)), if world lib { "unknown" } else { "List[" + common(all) + "]" })
       }
-      "map": {
-        all: n kids each(x) { expr(x kids _at 0, e) }
-        p: gather(there(all, n kids each(x) { x kids _at 0 }), irs of("map", "", irs_of(all)) with {keys: n kids each(x) { x text }}, world lib || (n kids any(x) { runs(x kids _at 0, e) }) then "Map" else map_of(common(all)))
-        twice: repeated(n kids each(x) { x text })
-        twice = "" then p else blame(p, n, twice + " is written twice")
+      "dict" -> {
+        all: n kids map(x -> expr(x kids _at 0, e))
+        p: gather(there(all, n kids map(x -> x kids _at 0)), irs of("dict", "", irs_of(all)) with {keys: n kids map(x -> x text)}, if world lib || (n kids any(x -> runs(x kids _at 0, e))) { "Dict" } else { dict_of(common(all)) })
+        twice: repeated(n kids map(x -> x text))
+        if twice = "" { p } else { blame(p, n, twice + " is written twice") }
       }
-      "new": make(n, e)
-      "catch": {
+      "new" -> make(n, e)
+      "catch" -> {
         a: expr(n kids _at 0, e)
         b: expr(n kids _at 1, envs bind(e, n text, "String", false))
         optional: a kind starts "Optional["
-        known_kind: optional then doors inner(a kind) else a kind
+        known_kind: if optional { doors inner(a kind) } else { a kind }
         asked_for: n kids _at 0
-        may_lack: a kind = "unknown" then asked_for kind = "send" && lacking(asked_for text) else optional
-        tried: not world lib && acts changes(a does) then put_back(a ir, e next) else a ir
-        from: may_lack then irs of("call", "checks.present", [irs of("global", "checks", []), tried, irs of("str", asked_for text, [])]) else tried
-        gather([a, b], irs at("catch", "", e next, [from, b ir]), same_kind(known_kind, b kind)) with {does: core bit_or(a does, b does)}
+        may_lack: if a kind = "unknown" { asked_for kind = "send" && lacking(asked_for text) } else { optional }
+        tried: if not world lib && acts changes(a does) { put_back(a ir, e next) } else { a ir }
+        from: if may_lack { irs of("call", "checks.present", [irs of("global", "checks", []), tried, irs of("str", asked_for text, [])]) } else { tried }
+        # where an Optional value is not there, nothing has failed
+        other: if world stops && not world lib && not optional { stops handled(b ir, e next) } else { coverage branch(self, b ir, n, 1, "else") }
+        gather([a, b], irs at("catch", "", e next, [from, other]), same_kind(known_kind, b kind)) with {does: core bit_or(a does, b does)}
       }
-      "transaction": {
+      "transaction" -> {
         to: expr(n kids _at 0, e)
         b: self with {within: "whole"} | block(quiet(n kids _at 1), e, [])
         gather([to, b], irs of("call", "wholes.run", [irs of("global", "wholes", []), b ir]), b kind) with {does: core bit_or(acts apart(b does), 66)}
       }
-      "fail": {
+      "fail" -> {
         a: expr(n kids _at 0, e)
         p: gather(there([a], n kids), irs of("fail", "", [a ir]), "never")
-        a kind = "String" || a kind = "unknown" then p else blame(p, n, "fail takes a String, not " + a_kind(a kind))
+        if a kind = "String" || a kind = "unknown" { p } else { blame(p, n, "fail takes a String, not " + a_kind(a kind)) }
       }
-      "dur": piece(irs of("new", "Duration", [irs number(n n, n d)]), "Duration")
-      "date": piece(irs of("call", "dates.of_day", [irs of("global", "dates", []), irs number(n n, 1)]), "Date")
-      "typename": n text = "ID" then piece(irs of("global", "ids", []), "ids") else bad(n, n text + " is a type. To make one, write " + n text + "( )")
-      "inner": {
+      "dur" -> piece(irs of("new", "Duration", [irs number(n n, n d)]), "Duration")
+      "date" -> piece(irs of("call", "dates.of_day", [irs of("global", "dates", []), irs number(n n, 1)]), "Date")
+      "typename" -> if n text = "ID" { piece(irs of("global", "ids", []), "ids") } else { bad(n, n text + " is a type. To make one, write " + n text + "( )") }
+      "inner" -> {
         all: exprs(n kids, e)
         at: core text_find(n text, ".", 0)
         gather(all, irs of("call", n text, [irs of("global", n text _cut(0, at), [])] + irs_of(all)), when {
-          n text = "queries.given" || n text = "environs.has_one": "Bool"
-          n text starts "queries." || n text starts "environs.": "unknown"
-          else: (all last) kind
+          n text = "queries.given" || n text = "environs.has_one" -> "Bool"
+          n text starts "queries." || n text starts "environs." -> "unknown"
+          else -> (all last) kind
         })
       }
-      "rule": rule(n, e)
-      "cross": cross(n, e)
-      "mark": marked(n, e)
-      "named": bad(n, n text + " is named, but nothing is done with it")
-      else: bad(n, k + " cannot be used here")
+      "rule" -> rule(n, e)
+      "cross" -> cross(n, e)
+      "mark" -> marked(n, e)
+      "named" -> bad(n, n text + " is named, but nothing is done with it")
+      else -> bad(n, k + " cannot be used here")
     }
   }
 
-  -- When it fails inside a transaction, what it changed so far is put back before the failure goes on to else
+  # When it fails inside a transaction, what it changed so far is put back before the failure goes on to else
   put_back(r IR, slot Number): {
     asks: irs of("global", "wholes", [])
     failed: irs of("call", "wholes.undo", [asks, irs at("slot", "", slot, [])])
     irs at("catch", "", slot, [irs of("steps", "", [irs of("call", "wholes.mark", [asks]), irs of("call", "wholes.settle", [asks, r])]), failed])
   }
 
-  truth(p Piece, n Node, kind String): ["Bool", "unknown", "never"] has kind then p else blame(p, n, "true or false is needed here, not " + a_kind(kind))
-  repeated(names List): names fold(state: {seen: {}, twice: ""}, x) { core map_has(state seen, x) then { {seen: state seen, twice: x} } else { {seen: core map_put(state seen, x, true), twice: state twice} } } twice
+  truth(p Piece, n Node, kind String): if ["Bool", "unknown", "never"] has kind { p } else { blame(p, n, "true or false is needed here, not " + a_kind(kind)) }
+  repeated(names List): names reduce({seen: {}, twice: ""}, (state, x) -> if core dict_has(state seen, x) { {seen: state seen, twice: x} } else { {seen: core dict_put(state seen, x, true), twice: state twice} }) twice
 
-  -- an Optional value is used only after | else. Whether it is there can be asked with empty, = and !=
-  there(all List, nodes List): (lists numbers(0, all _count, [])) each(i) { sure(all _at i, nodes _at i) }
-  sure(p Piece, n Node): not (p kind starts "Optional[") then p else blame(p, n, n text + " may not be there. Write what to use then, as in " + n text + " | else ...") with {kind: "unknown"}
-  -- whether some type has an Optional attribute of this name
-  lacking(w String): not world lib && (maps values(world types) any(d) {
+  # an Optional value is used only after | else. Whether it is there can be asked with empty, = and !=
+  there(all List, nodes List): (lists numbers(0, all _count, [])) map(i -> sure(all _at i, nodes _at i))
+  sure(p Piece, n Node): if not (p kind starts "Optional[") { p } else { blame(p, n, n text + " may not be there. Write what to use then, as in " + n text + " | else ...") with {kind: "unknown"} }
+  # whether some type has an Optional attribute of this name
+  lacking(w String): not world lib && (dicts values(world types) any(d -> {
     i: place_of(d attrs, w, 0)
     i >= 0 && d kinds _at i starts "Optional["
-  })
+  }))
 
-  -- item: not empty, max 50
+  # item: not empty, max 50
   rule(n Node, e Env): {
     name: n text
     it: expr(n kids _at 0, e)
-    k: it kind starts "Optional[" then doors inner(it kind) else it kind
+    k: if it kind starts "Optional[" { doors inner(it kind) } else { it kind }
     listed: k starts "List["
-    rules: n kids where(x) { x kind = "needs" }
-    says: n kids where(x) { x kind = "says" }
-    each_one: rules each(r) {
+    rules: n kids filter(x -> x kind = "needs")
+    says: n kids filter(x -> x kind = "says")
+    each_one: rules map(r -> {
       v: exprs(r kids, e)
       p: gather(there(v, r kids), irs of("list", "", [irs of("str", r text, [])] + irs_of(v)), "unknown")
       fits_it: r text when {
-        "empty": k = "String" || listed
-        "like", "email": k = "String"
-        else: listed || ["String", "Number", "Date", "Duration", "Money"] has k
+        "empty" -> k = "String" || listed
+        "like", "email" -> k = "String"
+        else -> listed || ["String", "Number", "Date", "Duration", "Money"] has k
       }
       want: when {
-        r text = "like": "String"
-        listed || k = "String": "Number"
-        else: k
+        r text = "like" -> "String"
+        listed || k = "String" -> "Number"
+        else -> k
       }
-      strange: v where(x) { x kind != want && x kind != "unknown" }
-      first_one: r kids size = 0 then r else r kids _at 0
-      unread: r text = "like" && first_one kind = "str" then {
+      strange: v filter(x -> x kind != want && x kind != "unknown")
+      first_one: if r kids size = 0 { r } else { r kids _at 0 }
+      unread: if r text = "like" && first_one kind = "str" {
         { first_one text pattern
           "" } | else(e) e
-      } else ""
+      } else { "" }
       when {
-        k = "unknown": p
-        not fits_it: blame(p, r, rule_text(r) + " cannot be asked of " + name + ", which is " + a_kind(k))
-        unread != "": blame(p, r, unread)
-        strange _count > 0: blame(p, r, rule_text(r) + " needs " + a_kind(want) + " for " + name + ", not " + a_kind(strange _at 0 kind))
-        else: p
+        k = "unknown" -> p
+        not fits_it -> blame(p, r, rule_text(r) + " cannot be asked of " + name + ", which is " + a_kind(k) + from_policy(n, r))
+        unread != "" -> blame(p, r, unread)
+        strange _count > 0 -> blame(p, r, rule_text(r) + " needs " + a_kind(want) + " for " + name + ", not " + a_kind(strange _at 0 kind) + from_policy(n, r))
+        else -> p
       }
-    }
-    message: says _count = 0 then piece(irs of("done", "", []), "String") else said(says _at 0 kids _at 0, e)
+    })
+    message: if says _count = 0 { piece(irs of("done", "", []), "String") } else { said(says _at 0 kids _at 0, e) }
     gather([it, message] + each_one, irs of("call", "checks.one", [irs of("global", "checks", []), irs of("str", name, []), it ir, irs of("list", "", irs_of(each_one)), message ir]), "unknown")
   }
-  rule_text(r Node): r text when { "empty": "not empty", "to": "a range", else: r text }
+  # which policy a rule comes from, when it is not written here
+  from_policy(n Node, r Node): {
+    from: n kids filter(x -> x kind = "from" && x kids has r)
+    when {
+      from _count = 0 -> ""
+      from _at 0 n = 1 -> ". It follows the policy " + from _at 0 text + " because of its name. Choose another with @policy { " + n text + ": ... }"
+      else -> ". It comes from the policy " + from _at 0 text
+    }
+  }
+  rule_text(r Node): r text when { "empty" -> "not empty", "to" -> "a range", else -> r text }
   quiet(n Node): Node(kind: "block", text: "", n: 0, d: 1, line: n line, kids: [Node(kind: "params", text: "", n: 0, d: 1, line: n line, kids: [], next: 0), n], next: 0)
-  -- a message is made only when it is needed
+  # a message is made only when it is needed
   said(n Node, e Env): {
     p: block(quiet(n), e, [])
-    p kind = "String" || p kind = "unknown" then p else blame(p, n, "what to say is a String, not " + a_kind(p kind))
+    if p kind = "String" || p kind = "unknown" { p } else { blame(p, n, "what to say is a String, not " + a_kind(p kind)) }
   }
-  -- end <= start: "what to say". The names it speaks of stand in text
+  # end <= start: "what to say". The names it speaks of stand in text
   cross(n Node, e Env): {
     q: block(quiet(n kids _at 0), e, [])
     m: said(n kids _at 1, e)
     names: n text split ","
-    gather([truth(q, n kids _at 0, q kind), m], irs of("list", "", [irs of("list", "", names each(x) { irs of("str", x, []) }), q ir, m ir]), "unknown")
+    gather([truth(q, n kids _at 0, q kind), m], irs of("list", "", [irs of("list", "", names map(x -> irs of("str", x, []))), q ir, m ir]), "unknown")
   }
 
   same_kind(a String, b String): when {
-    a starts "Optional[": {
+    a starts "Optional[" -> {
       k: same_kind(doors inner(a), b)
-      k = "unknown" || k starts "Optional[" then k else "Optional[$k]"
+      if k = "unknown" || k starts "Optional[" { k } else { "Optional[$k]" }
     }
-    b starts "Optional[": same_kind(b, a)
-    a = b || b = "never": a
-    a = "never": b
-    b = "List[never]" && a starts "List[": a
-    a = "List[never]" && b starts "List[": b
-    a starts "Map" && b starts "Map": when {
-      a = "Map[String, never]": b
-      b = "Map[String, never]": a
-      else: "Map"
+    b starts "Optional[" -> same_kind(b, a)
+    a = b || b = "never" -> a
+    a = "never" -> b
+    b = "List[never]" && a starts "List[" -> a
+    a = "List[never]" && b starts "List[" -> b
+    a starts "Dict" && b starts "Dict" -> when {
+      a = "Dict[String, never]" -> b
+      b = "Dict[String, never]" -> a
+      else -> "Dict"
     }
-    else: "unknown"
+    else -> "unknown"
   }
-  -- the kind of a Map that holds this. A Map in it is only a Map, so that one that holds itself has an end
-  map_of(kind String): ["unknown", "absent", "Done"] has kind then "Map" else "Map[String, " + loose(kind) + "]"
+  # the kind of a Dict that holds this. A Dict in it is only a Dict, so that one that holds itself has an end
+  dict_of(kind String): if ["unknown", "absent", "Done"] has kind { "Dict" } else { "Dict[String, " + loose(kind) + "]" }
   loose(k String): when {
-    k starts "Map": "Map"
-    k starts "List[": "List[" + loose(doors inner(k)) + "]"
-    else: k
+    k starts "Dict" -> "Dict"
+    k starts "List[" -> "List[" + loose(doors inner(k)) + "]"
+    else -> k
   }
-  -- a block that is kept has the kind of what it answers, and is not that itself
+  # a block that is kept has the kind of what it answers, and is not that itself
   runs(n Node, e Env): ["block", "about"] has n kind || n kind = "word" && is_block(e, n text)
-  common(all List): all _count = 0 then "never" else all fold(k: "never", p) { same_kind(k, p kind) }
-  -- how a mistake names a kind
+  common(all List): if all _count = 0 { "never" } else { all reduce("never", (k, p) -> same_kind(k, p kind)) }
+  # how a mistake names a kind
   a_kind(k String): when {
-    k starts "List[": "a list of " + bare(doors inner(k))
-    k starts "Optional[": "an Optional[" + bare(doors inner(k)) + "]"
-    k starts "Table[": "a table"
-    k starts "Map[": "a Map"
-    else: {
+    k starts "List[" -> "a list of " + bare(doors inner(k))
+    k starts "Optional[" -> "an Optional[" + bare(doors inner(k)) + "]"
+    k starts "Table[" -> "a table"
+    k starts "Dict[" -> "a Dict"
+    else -> {
       name: bare(k)
       when {
-        name = "Money": name
-        ["A", "E", "I", "O", "U"] has name first && name != "URL": "an " + name
-        else: "a " + name
+        name = "Money" -> name
+        ["A", "E", "I", "O", "U"] has name first && name != "URL" -> "an " + name
+        else -> "a " + name
       }
     }
   }
-  bare(k String): k = "unknown" then "something" else shower type_name(k)
-  -- a Map is told with what it holds only next to a Map of something else
-  wanted(k String): k starts "Map[" then "a " + bare(k) else a_kind(k)
-  given_as(k String, want String): want starts "Map[" && k starts "Map[" then wanted(k) else a_kind(k)
+  bare(k String): if k = "unknown" { "something" } else { shower type_name(k) }
+  # a Dict is told with what it holds only next to a Dict of something else
+  wanted(k String): if k starts "Dict[" { "a " + bare(k) } else { a_kind(k) }
+  given_as(k String, want String): if want starts "Dict[" && k starts "Dict[" { wanted(k) } else { a_kind(k) }
 
   choose(n Node, e Env): {
     q: expr(n kids _at 0, e)
-    a: expr(n kids _at 1, e)
-    p: n kids _count = 3 then {
-      b: expr(n kids _at 2, e)
+    a: branch(n, 1, e)
+    p: if n kids _count = 3 {
+      b: branch(n, 2, e)
       gather([q, a, b], irs of("if", "", [q ir, a ir, b ir]), same_kind(a kind, b kind)) with {does: acts both(q does, core bit_or(a does, b does))}
-    } else gather([q, a], irs of("if", "", [q ir, a ir]), "Done")
-    world lib then p else truth(p, n kids _at 0, q kind)
+    } else { gather([q, a], coverage missing(self, irs of("if", "", [q ir, a ir]), n), "Done") }
+    if world lib { p } else { truth(p, n kids _at 0, q kind) }
+  }
+  branch(n Node, i Number, e Env): {
+    p: expr(stops arm(world, n, i), e)
+    # n: 1 says that it was written with if
+    p with {ir: coverage branch(self, p ir, n, i, when { i = 2 -> "else", n n = 1 -> "if", else -> "when" })}
   }
 
-  -- the lines inside { }
-  steps(kids List, i Number, e Env, here Map, out List, all List): {
-    i = kids _count then {
+  # the lines inside { }
+  steps(kids List, i Number, e Env, here Dict, out0 List, all List): {
+    out: coverage before(self, kids, i, stops before(self, kids, i, e, out0))
+    inner: stops under(self, kids, i, e)
+    if i = kids _count {
       r: when {
-        out _count = 0: irs of("done", "", [])
-        out _count = 1: out _at 0
-        else: irs of("steps", "", out)
+        out _count = 0 -> irs of("done", "", [])
+        out _count = 1 -> out _at 0
+        else -> irs of("steps", "", out)
       }
-      gather(all, r, all _count = 0 then "Done" else all _at (all _count - 1) kind)
+      gather(all, r, if all _count = 0 { "Done" } else { all _at (all _count - 1) kind })
     } else {
       k: kids _at i
       when {
-        k kind = "gap": steps(kids, i + 1, e, here, out, all)
-        k kind != "named": {
-          p: settled(k, i = kids _count - 1, expr(k, e), e)
+        k kind = "gap" -> steps(kids, i + 1, e, here, out, all)
+        k kind != "named" -> {
+          p: settled(k, i = kids _count - 1, expr(k, inner), e)
           steps(kids, i + 1, e, here, out add p ir, all add p)
         }
-        else: {
-          v: named_value(k, e)
+        else -> {
+          v: named_value(k, inner)
           p: when {
-            sends(v): blame(v, k, core bit_and(v does, 4) != 0 then mixed else too_early)
-            i = kids _count - 1: blame(v, k, "the last line should be the answer, not a name")
-            core map_has(here, k text): blame(v, k, k text + " is already a name here")
-            not world lib && not (used_later(kids, i + 1, k text)): blame(v, k, k text + " is never used")
-            else: v
+            sends(v) -> blame(v, k, if core bit_and(v does, 4) != 0 { mixed } else { too_early })
+            i = kids _count - 1 -> blame(v, k, "the last line should be the answer, not a name")
+            core dict_has(here, k text) -> blame(v, k, k text + " is already a name here")
+            not world lib && not (used_later(kids, i + 1, k text)) -> blame(v, k, k text + " is never used")
+            else -> v
           }
           waits: not world lib && core bit_and(p does, 3) = 1
-          r: waits then irs of("task", "", [p ir]) else p ir
-          steps(kids, i + 1, envs bind(e, k text, p kind, k kids _at 0 kind = "block"), core map_put(here, k text, true), out add irs at("let", "", e next, [r]), all add p)
+          r: if waits { irs of("task", "", [p ir]) } else { p ir }
+          steps(kids, i + 1, envs bind(e, k text, p kind, k kids _at 0 kind = "block"), core dict_put(here, k text, true), out add irs at("let", "", e next, [r]), all add p)
         }
       }
     }
   }
-  -- What is sent cannot be taken back. In a transaction it goes out after the changes are settled.
+  # What is sent cannot be taken back. In a transaction it goes out after the changes are settled.
   sends(p Piece): within = "whole" && core bit_and(p does, 8) != 0
   too_early: "this is sent only after db transaction { } has ended, so its answer cannot be used here"
   mixed: "this changes the database and uses the answer of what it sends, which goes out only after db transaction { } has ended. Send it outside"
-  -- the last line is the answer, and lines outside of an object are shown
+  # the last line is the answer, and lines outside of an object are shown
   answers_with(last Bool): last || world lib || cur = ""
   settled(k Node, last Bool, p Piece, e Env): when {
-    not sends(p): answers_with(last) || core bit_and(p does, 12) != 8 then p else later_on(k, e)
-    core bit_and(p does, 4) != 0: blame(p, k, mixed)
-    last: blame(p, k, too_early)
-    else: {
-      Lowerer(world: world, file: file, folder: folder, cur: cur, within: "") expr(Node(kind: "mark", text: "async", n: 0, d: 1, line: k line, kids: [k, k], next: 0), e)
+    not sends(p) -> if answers_with(last) || core bit_and(p does, 12) != 8 { p } else { later_on(k, e) }
+    core bit_and(p does, 4) != 0 -> blame(p, k, mixed)
+    last -> blame(p, k, too_early)
+    else -> {
+      Lowerer(world: world, file: file, folder: folder, cur: cur, within: "", op: op) expr(Node(kind: "mark", text: "async", n: 0, d: 1, line: k line, kids: [k, k], next: 0), e)
     }
   }
-  -- whoever asks this operation may do it inside a transaction, which is known only when it runs
+  # whoever asks this operation may do it inside a transaction, which is known only when it runs
   later_on(k Node, e Env): {
     b: block(quiet(k), e, [])
     Piece(ir: irs of("call", "later.send", [irs of("global", "later", []), b ir]), kind: "Done", does: core bit_and(b does, 19), wrong: b wrong)
   }
   used_later(kids List, i Number, name String): when {
-    i = kids _count: false
-    core map_has(used(kids _at i, {}), name): true
-    else: used_later(kids, i + 1, name)
+    i = kids _count -> false
+    core dict_has(used(kids _at i, {}), name) -> true
+    else -> used_later(kids, i + 1, name)
   }
 
-  -- the value of a name, checked against the type that is written with it
+  # the value of a name, checked against the type that is written with it
   named_value(k Node, e Env): {
     v: expr(k kids _at 0, e)
-    k kids _count < 2 then v else {
+    if k kids _count < 2 { v } else {
       want: written(k kids _at 1)
-      want = "" then blame(v, k, k kids _at 1 text + " is not known here") else fitted(v, want, k, k text) with {kind: want}
+      if want = "" { blame(v, k, if known instead(k kids _at 1 text) != "" { known instead(k kids _at 1 text) } else { k kids _at 1 text + " is not known here" }) } else { fitted(v, want, k, k text) with {kind: want} }
     }
   }
 
   word(n Node, e Env): {
     w: n text
     w when {
-      "true", "false": piece(irs of(w, "", []), "Bool")
-      "done": piece(irs of(w, "", []), n n = 1 then "absent" else "Done")
-      else: when {
-        e about < 0: {
+      "true", "false" -> piece(irs of(w, "", []), "Bool")
+      "done" -> piece(irs of(w, "", []), if n n = 1 { "absent" } else { "Done" })
+      else -> when {
+        e about < 0 -> {
           found: named(n, e)
           when {
-            found != done: found
-            w = "math": piece(irs of("global", "math", []), "math")
-            else: bad(n, unknown(w))
+            found != done -> found
+            w = "math" -> piece(irs of("global", "math", []), "math")
+            else -> bad(n, unknown(w))
           }
         }
-        world lib: {
+        world lib -> {
           found: named(n, e)
-          piece(irs at("item", w, e about, found = done then [] else [found ir]), "unknown")
+          piece(irs at("item", w, e about, if found = done { [] } else { [found ir] }), "unknown")
         }
-        else: {
+        else -> {
           found: named(n, e)
-          e item = "unknown" || e item starts "Map" then piece(of_any(irs at("item", w, e about, found = done then [] else [found ir]), w, e), "unknown") with {does: found = done then 0 else found does}
-          else {
+          if e item = "unknown" || e item starts "Dict" { piece(of_any(irs at("item", w, e about, if found = done { [] } else { [found ir] }), w, e), "unknown") with {does: if found = done { 0 } else { found does }} } else {
             a: answer_of(e item, w)
-            a = done then { found = done then bad(n, a_kind(e item) + " has no " + w + ". It has: " + knows_text(e item)) else found }
-            else Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])] + (alone(e item, w) then [irs of("done", "", [])] else [])), kind: a _at 0, does: a _at 1, wrong: [])
+            if a = done { if found = done { bad(n, a_kind(e item) + " has no " + w + ". It has: " + knows_text(e item)) } else { found } } else { Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])] + (if alone(e item, w) { [irs of("done", "", [])] } else { [] })), kind: a _at 0, does: a _at 1, wrong: []) }
           }
         }
       }
     }
   }
-  unknown(w String): core map_has(known kinds, w) || known objects has w then w + " has to be asked for: write @use(" + w + ")" else w + " is not known here"
+  unknown(w String): if core dict_has(known kinds, w) || known objects has w { w + " has to be asked for: write @use(" + w + ")" } else if ["today", "now"] has w { "the clock knows " + w + ": write clock " + w } else { w + " is not known here" }
 
-  self_ir(e Env): irs at("slot", "", core map_get(e slots, "self"), [])
+  self_ir(e Env): irs at("slot", "", core dict_get(e slots, "self"), [])
 
-  -- a name: made nearby, then a part of this object, then one of this folder
+  # a name: made nearby, then a part of this object, then one of this folder
   named(n Node, e Env): {
     w: n text
-    core map_has(e slots, w) then piece(irs at("slot", "", core map_get(e slots, w), []), core map_get(e kinds, w))
-    else {
-      here: cur = "" || not core map_has(e slots, "self") then done else inside(w, e)
-      here != done then here else {
-        names: core map_get(world names, folder)
-        used_names: cur = "" then { {} } else world def(cur) uses
+    if core dict_has(e slots, w) { piece(irs at("slot", "", core dict_get(e slots, w), []), core dict_get(e kinds, w)) } else {
+      here: if cur = "" || not core dict_has(e slots, "self") { done } else { inside(w, e) }
+      if here != done { here } else {
+        names: core dict_get(world names, folder)
+        used_names: if cur = "" { {} } else { world def(cur) uses }
         when {
-          core map_has(used_names, w): target(core map_get(used_names, w))
-          core map_has(names, w): target(core map_get(names, w))
-          else: done
+          core dict_has(used_names, w) -> target(core dict_get(used_names, w))
+          core dict_has(names, w) -> {
+            t: core dict_get(names, w)
+            if t how = "lone" { lone(n, t) } else { target t }
+          }
+          else -> done
         }
       }
     }
@@ -449,134 +477,144 @@ Lowerer {
     d: world def(cur)
     i: place_of(d attrs, w, 0)
     when {
-      i >= 0: piece(irs at("field", w, i, [self_ir(e)]), d kinds _at i)
-      core map_has(d ops, w): {
-        s: core map_get(d ops, w)
-        s params _count = 0 then Piece(ir: irs of("call", cur + "." + w, [self_ir(e)]), kind: s kind, does: s does, wrong: []) else done
+      i >= 0 -> piece(irs at("field", w, i, [self_ir(e)]), d kinds _at i)
+      core dict_has(d ops, w) -> {
+        s: core dict_get(d ops, w)
+        if s params _count = 0 { Piece(ir: irs of("call", cur + "." + w, [self_ir(e)]), kind: s kind, does: s does, wrong: []) } else { done }
       }
-      else: done
+      else -> done
     }
   }
   place_of(l List, x String, i Number): when {
-    i = l _count: 0 - 1
-    l _at i = x: i
-    else: place_of(l, x, i + 1)
+    i = l _count -> 0 - 1
+    l _at i = x -> i
+    else -> place_of(l, x, i + 1)
   }
-  -- the database is told which folder is asking
-  target(t Map): t how = "db" then piece(irs of("new", "Database", [irs of("str", folder, [])]), "db") with {does: 16} else Piece(ir: irs of("global", t id, []), kind: t kind, does: t does, wrong: [])
+  # the database is told which folder is asking
+  target(t Dict): if t how = "db" { piece(irs of("new", "Database", [irs of("str", folder, [])]), "db") with {does: 16} } else { Piece(ir: irs of("global", t id, []), kind: t kind, does: t does, wrong: []) }
 
   own_call(n Node, e Env): {
-    s: core map_get(world def(cur) ops, n text)
+    mine: in_object(n text)
+    id: if mine { cur } else { core dict_get(core dict_get(world names, folder), n text) id }
+    to: if mine { self_ir(e) } else { irs of("global", id, []) }
+    s: core dict_get(world def(id) ops, n text)
     all: exprs(n kids, e)
-    p: gather(all, irs of("call", cur + "." + n text, [self_ir(e)] + irs_of(all)), s kind)
-    world lib then p else arguments(p, s, all, n, n kids, [self_ir(e)])
+    p: gather(all, irs of("call", id + "." + n text, [to] + irs_of(all)), s kind)
+    if world lib { p } else { arguments(p, s, all, n, n kids, [to]) }
   }
-  -- the values given to an operation, checked against what it takes
+  in_object(w String): cur != "" && core dict_has(world def(cur) ops, w)
+  # an operation outside { } that takes no value
+  lone(n Node, t Dict): {
+    s: core dict_get(world def(t id) ops, n text)
+    p: Piece(ir: irs of("call", t id + "." + n text, [irs of("global", t id, [])]), kind: s kind, does: s does, wrong: [])
+    if s params _count = 0 { p } else { blame(p, n, n text + " takes " + count_text(s params _count)) }
+  }
+  # the values given to an operation, checked against what it takes
   arguments(p Piece, s Sig, all List, n Node, kids List, head List): {
-    fits: (lists numbers(0, all _count, [])) each(i) { fitted(all _at i, s kinds _at i, kids _at i, s params _at i) }
+    fits: (lists numbers(0, all _count, [])) map(i -> fitted(all _at i, s kinds _at i, kids _at i, s params _at i))
     g: gather(fits, p ir with {a: head + irs_of(fits)}, s kind)
     g with {does: acts both(g does, s does)}
   }
 
-  -- a value where a kind is wanted: known to fit, known not to, or looked at while running
+  # a value where a kind is wanted: known to fit, known not to, or looked at while running
   fitted(p Piece, want String, n Node, name String): when {
-    want starts "Optional[" && p kind = "absent": p with {kind: want}
-    fits(p kind, want): p
-    p kind = "absent": blame(p, n, name + " is needed")
-    want starts "Optional[" && p kind != "unknown": fits(p kind, doors inner(want)) then p else fitted(p, doors inner(want), n, name)
-    p kind starts "Optional[": sure(p, n)
-    could(p kind, want): p with {ir: irs of("call", "doors.check", [irs of("global", "doors", []), p ir, irs of("str", want, []), irs of("str", name, [])]), kind: want}
-    else: blame(p, n, name + " should be " + wanted(want) + ", not " + given_as(p kind, want) + missing(p kind, want))
+    want starts "Optional[" && p kind = "absent" -> p with {kind: want}
+    fits(p kind, want) -> p
+    p kind = "absent" -> blame(p, n, name + " is needed")
+    want starts "Optional[" && p kind != "unknown" -> if fits(p kind, doors inner(want)) { p } else { fitted(p, doors inner(want), n, name) }
+    p kind starts "Optional[" -> sure(p, n)
+    could(p kind, want) -> p with {ir: irs of("call", "doors.check", [irs of("global", "doors", []), p ir, irs of("str", want, []), irs of("str", name, [])]), kind: want}
+    else -> blame(p, n, name + " should be " + wanted(want) + ", not " + given_as(p kind, want) + missing(p kind, want))
   }
   fits(k String, want String): when {
-    want = "unknown" || k = want || k = "never": true
-    k = "unknown": false
-    want starts "Optional[": k = "absent" || fits(k starts "Optional[" then doors inner(k) else k, doors inner(want))
-    want starts "List[": (k starts "List[" || k starts "Table[") && holds(doors inner(k), doors inner(want))
-    want starts "Map": k starts "Map" && (want = "Map" || holds(doors inner(k), doors inner(want)))
-    world has_def(want) && world has_def(k): interface(want) && not_kept(k, want) = ""
-    else: false
+    want = "unknown" || k = want || k = "never" -> true
+    k = "unknown" -> false
+    want starts "Optional[" -> k = "absent" || fits(if k starts "Optional[" { doors inner(k) } else { k }, doors inner(want))
+    want starts "List[" -> (k starts "List[" || k starts "Table[") && holds(doors inner(k), doors inner(want))
+    want starts "Dict" -> k starts "Dict" && (want = "Dict" || holds(doors inner(k), doors inner(want)))
+    world has_def(want) && world has_def(k) -> interface(want) && not_kept(k, want) = ""
+    else -> false
   }
-  -- [done] is a list where everything may be missing
+  # [done] is a list where everything may be missing
   holds(k String, want String): k = "Done" && want starts "Optional[" || fits(k, want)
-  -- whether only running shows if it fits: some part of it is not known
+  # whether only running shows if it fits: some part of it is not known
   could(k String, want String): when {
-    k = "unknown" || want = "unknown": true
-    want starts "Optional[": could(k starts "Optional[" then doors inner(k) else k, doors inner(want))
-    want starts "List[" && (k starts "List[" || k starts "Table["): could(doors inner(k), doors inner(want))
-    want starts "Map" && k starts "Map": could(doors inner(k), doors inner(want))
-    else: fits(k, want)
+    k = "unknown" || want = "unknown" -> true
+    want starts "Optional[" -> could(if k starts "Optional[" { doors inner(k) } else { k }, doors inner(want))
+    want starts "List[" && (k starts "List[" || k starts "Table[") -> could(doors inner(k), doors inner(want))
+    want starts "Dict" && k starts "Dict" -> could(doors inner(k), doors inner(want))
+    else -> fits(k, want)
   }
   interface(id String): { d: world def(id)
-    not d object && core map_size(d ops) > 0 && (maps values(d ops) all(s) { s promise }) }
-  -- the first thing an interface lists that an object does not answer, or ""
+    not d object && core dict_size(d ops) > 0 && (dicts values(d ops) all(s -> s promise)) }
+  # the first thing an interface lists that an object does not answer, or ""
   not_kept(id String, want String): {
     d: world def(id)
-    maps values(world def(want) ops) fold(out: "", s) {
+    dicts values(world def(want) ops) reduce("", (out, s) -> {
       when {
-        out != "": out
-        not core map_has(d ops, s word): s word
-        else: {
-          o: core map_get(d ops, s word)
-          o params _count = s params _count && same_kinds(o kinds, s kinds) && may_fit(o kind, s kind) then "" else s word
+        out != "" -> out
+        not core dict_has(d ops, s word) -> s word
+        else -> {
+          o: core dict_get(d ops, s word)
+          if o params _count = s params _count && same_kinds(o kinds, s kinds) && may_fit(o kind, s kind) { "" } else { s word }
         }
       }
-    }
+    })
   }
   may_fit(kind String, want String): kind = "unknown" || want = "unknown" || fits(kind, want)
-  same_kinds(a List, b List): (lists numbers(0, a _count, [])) all(i) { a _at i = "unknown" || b _at i = "unknown" || a _at i = b _at i }
-  missing(k String, want String): world has_def(want) && world has_def(k) && interface(want) then ". " + not_kept(k, want) + " is missing or different" else ""
+  same_kinds(a List, b List): (lists numbers(0, a _count, [])) all(i -> a _at i = "unknown" || b _at i = "unknown" || a _at i = b _at i)
+  missing(k String, want String): if world has_def(want) && world has_def(k) && interface(want) { ". " + not_kept(k, want) + " is missing or different" } else { "" }
 
-  with_names(n Node): n kids _count = 2 && n kids _at 1 kind = "map"
-  -- not an object, and not an interface
+  with_names(n Node): n kids _count = 2 && n kids _at 1 kind = "dict"
+  # not an object, and not an interface
   of_a_type(id String): world has_def(id) && not (world def(id) object) && not interface(id)
   send(n Node, e Env): {
     w: n text
-    to: expr(n kids _at 0, e)
+    to0: expr(n kids _at 0, e)
+    new_name: w = "=" && n kids _at 0 kind = "word" && to0 wrong size = 1 && (to0 wrong _at 0 text ends " is not known here")
+    to: if new_name { bad(n, n kids _at 0 text + " is not known here. A name is given with : as in " + n kids _at 0 text + ": 5") } else { to0 }
     changed: w = "with" && with_names(n) && not world lib
-    changed && of_a_type(to kind) then with_changes(n kids _at 1, to, e) else sent(n, to, e)
+    if changed && of_a_type(to kind) { with_changes(n kids _at 1, to, e) } else { sent(n, to, e) }
   }
-  -- body with {x: 1} is a new Body right here: x is what is written, and the rest is taken from the old one
+  # body with {x: 1} is a new Body right here: x is what is written, and the rest is taken from the old one
   with_changes(n Node, to Piece, e0 Env): {
     d: world def(to kind)
     e: envs bind(e0, "_with", to kind, false)
     old: irs at("slot", "", e0 next, [])
-    given: n kids fold(m: {}, x) { core map_put(m, x text, expr(x kids _at 0, e)) }
-    strange: n kids where(x) { x text = "_saved" || not (d attrs has x text) }
+    given: n kids reduce({}, (m, x) -> core dict_put(m, x text, expr(x kids _at 0, e)))
+    strange: n kids filter(x -> x text = "_saved" || not (d attrs has x text))
     certain: irs of("call", "doors.check", [irs of("global", "doors", []), to ir, irs of("str", to kind, []), irs of("str", "what is changed", [])])
-    all: (lists numbers(0, d attrs _count, [])) each(i) {
+    all: (lists numbers(0, d attrs _count, [])) map(i -> {
       a: d attrs _at i
-      core map_has(given, a) then fitted(core map_get(given, a), d kinds _at i, n, a)
-      else piece(irs at("field", a, i, [old]), d kinds _at i)
-    }
+      if core dict_has(given, a) { fitted(core dict_get(given, a), d kinds _at i, n, a) } else { piece(irs at("field", a, i, [old]), d kinds _at i) }
+    })
     p: gather([to] + all, irs of("steps", "", [irs at("let", "", e0 next, [certain]), keeping(d, irs of("new", to kind, irs_of(all)))]), to kind)
-    strange _count = 0 then p else blame(p, strange _at 0, a_kind(to kind) + " has no " + strange _at 0 text)
+    if strange _count = 0 { p } else { blame(p, strange _at 0, a_kind(to kind) + " has no " + strange _at 0 text) }
   }
   sent(n Node, to0 Piece, e Env): {
     w: n text
     asks: w = "=" || w = "!="
-    to: to0 kind starts "Optional[" && w != "empty" then { asks then to0 with {kind: doors inner(to0 kind)} else sure(to0, n kids _at 0) } else to0
+    to: if to0 kind starts "Optional[" && w != "empty" { if asks { to0 with {kind: doors inner(to0 kind)} } else { sure(to0, n kids _at 0) } } else { to0 }
     when {
-      world lib: {
+      world lib -> {
         all: [to] + exprs(lists part(n kids, 1, n kids _count), e)
         gather(all, irs of("send", w, irs_of(all)), "unknown")
       }
-      w = "empty" && to kind starts "Optional[": gather([to], irs of("call", "checks.nothing", [irs of("global", "checks", []), to ir]), "Bool")
-      to kind = "api" && w = "open": opened(n, e)
-      to kind = "db" && w != "run": table(n, to, e)
-      known signs has w && not (world has_def(to kind) && core map_has(world def(to kind) ops, w)): {
+      w = "empty" && to kind starts "Optional[" -> gather([to], irs of("call", "checks.nothing", [irs of("global", "checks", []), to ir]), "Bool")
+      to kind = "api" && w = "open" -> opened(n, e)
+      to kind = "db" && w != "run" -> table(n, to, e)
+      known signs has w && not (world has_def(to kind) && core dict_has(world def(to kind) ops, w)) -> {
         b0: expr(n kids _at 1, e)
-        b: b0 kind starts "Optional[" then { asks then b0 with {kind: doors inner(b0 kind)} else sure(b0, n kids _at 1) } else b0
-        k: known sign(to kind = "never" then "unknown" else to kind, w, b kind = "never" then "unknown" else b kind)
-        p: gather([to, b], irs of("send", w, [to ir, b ir]), k = "" then "unknown" else k)
-        k = "" then blame(p, n, no_sign(to kind, w, b kind)) else p
+        b: if b0 kind starts "Optional[" { if asks { b0 with {kind: doors inner(b0 kind)} } else { sure(b0, n kids _at 1) } } else { b0 }
+        k: known sign(if to kind = "never" { "unknown" } else { to kind }, w, if b kind = "never" { "unknown" } else { b kind })
+        p: gather([to, b], irs of("send", w, [to ir, b ir]), if k = "" { "unknown" } else { k })
+        if k = "" { blame(p, n, no_sign(to kind, w, b kind)) } else { p }
       }
-      else: ask(n, to, w, e)
+      else -> ask(n, to, w, e)
     }
   }
   no_sign(a String, w String, b String): {
-    w = "+" && (a = "String" || b = "String") then a_kind(a) + " and " + a_kind(b) + " cannot be joined with +. Write text after the one that is not a String"
-    else a_kind(a) + " does not take " + w + " with " + a_kind(b)
+    if w = "+" && (a = "String" || b = "String") { a_kind(a) + " and " + a_kind(b) + " cannot be joined with +. Write text after the one that is not a String" } else { a_kind(a) + " does not take " + w + " with " + a_kind(b) }
   }
 
   ask(n Node, to Piece, w String, e Env): {
@@ -584,376 +622,401 @@ Lowerer {
     outside: asks_web && (["String", "URL"] has to kind) && cur != ""
     p: asked(n, to, w, e)
     when {
-      outside && not core map_has(world def(cur) uses, "network"): blame(p, n, "network has to be asked for: write @use(network)")
-      asks_web && n kids _at 0 kind = "map" && not (n kids _at 0 kids any(k) { k text = w }): blame(p, n, "a Map does not know " + w + ". Write | before it, as in address with { ... } | " + w)
-      else: p
+      outside && not core dict_has(world def(cur) uses, "network") -> blame(p, n, "network has to be asked for: write @use(network)")
+      asks_web && n kids _at 0 kind = "dict" && not (n kids _at 0 kids any(k -> k text = w)) -> blame(p, n, "a Dict does not know " + w + ". Write | before it, as in address with { ... } | " + w)
+      else -> p
     }
   }
   asked(n Node, to Piece, w String, e Env): {
     k: to kind
     item: when {
-      k = "List[never]": "unknown"
-      k starts "List[" || k starts "Table[": doors inner(k)
-      k = "files": "File"
-      else: "unknown"
+      k = "List[never]" -> "unknown"
+      k starts "List[" || k starts "Table[" -> doors inner(k)
+      k = "files" -> "File"
+      else -> "unknown"
     }
-    all0: (lists numbers(1, n kids _count, [])) each(i) {
+    all0: (lists numbers(1, n kids _count, [])) map(i -> {
       x: n kids _at i
-      x kind = "block" || x kind = "about" then { i > 1 && w = "fold" then step(x, e, k, item, expr(n kids _at 1, e) kind) else block(x, e, block_kinds(k, w, item, "unknown")) } else expr(x, e)
-    }
+      if x kind = "block" || x kind = "about" { if i > 1 && w = "reduce" { step(x, e, k, item, expr(n kids _at 1, e) kind) } else { block(x, e, block_kinds(k, w, item, "unknown")) } } else { expr(x, e) }
+    })
     s: signature(k, w)
     all: when {
-      s != done: all0
-      ["each", "fold", "where", "any", "all", "group"] has w: all0
-      else: there(all0, lists part(n kids, 1, n kids _count))
+      s != done -> all0
+      ["map", "reduce", "filter", "any", "all", "group"] has w -> all0
+      else -> there(all0, lists part(n kids, 1, n kids _count))
     }
-    -- a block runs once for each thing
-    over: (lists numbers(0, all _count, [])) each(i) { n kids _at (i + 1) kind = "block" || n kids _at (i + 1) kind = "about" then all _at i with {does: acts often(all _at i does)} else all _at i }
+    # a block runs once for each thing
+    over: (lists numbers(0, all _count, [])) map(i -> if n kids _at (i + 1) kind = "block" || n kids _at (i + 1) kind = "about" { all _at i with {does: acts often(all _at i does)} } else { all _at i })
     p: gather([to] + over, irs of("send", w, [to ir] + irs_of(all)), "unknown")
-    given: all _count = 1 && n kids _at 1 kind = "word" && n kids _at 1 text = "done" then 0 else all _count
+    given: if all _count = 1 && n kids _at 1 kind = "word" && n kids _at 1 text = "done" { 0 } else { all _count }
     when {
-      s != done: when {
-        s params _count != given && s params _count != all _count: blame(p, n, w + " takes " + count_text(s params _count) + ", not " + given text)
-        s params _count = 0: p with {kind: s kind, does: acts both(p does, s does)}
-        else: {
+      s != done -> when {
+        s params _count != given && s params _count != all _count -> blame(p, n, w + " takes " + count_text(s params _count) + ", not " + given text)
+        s params _count = 0 -> p with {kind: s kind, does: acts both(p does, s does)}
+        else -> {
           q: arguments(p, s, all, n, lists part(n kids, 1, n kids _count), [to ir])
           q with {does: acts both(q does, to does), wrong: to wrong + q wrong}
         }
       }
-      k = "unknown" || k = "never": p with {does: acts both(p does, guess(w))}
-      -- what is not a word of every Map is a name in this one
-      k starts "Map" && not core map_has(core map_get(known kinds, "Map"), w): {
-        all _count > 0 || k = "Map[String, never]" then p else p with {kind: doors inner(k)}
+      k = "unknown" || k = "never" -> p with {does: acts both(p does, guess(w))}
+      # what is not a word of every Dict is a name in this one
+      k starts "Dict" && not core dict_has(core dict_get(known kinds, "Dict"), w) -> {
+        if all _count > 0 || k = "Dict[String, never]" { p } else { p with {kind: doors inner(k)} }
       }
-      else: {
+      else -> {
         a: answer_of(k, w)
-        a = done then blame(p, n, a_kind(k) + " does not know " + w + ". It knows: " + knows_text(k))
-        else {
-          by: all _count > 0 then (all last) kind else "unknown"
+        if a = done { blame(p, n, if known instead(w) != "" { known instead(w) } else { a_kind(k) + " does not know " + w + ". It knows: " + knows_text(k) }) } else {
+          by: if all _count > 0 { (all last) kind } else { "unknown" }
           r: a _at 0
-          kind: r when { "B": by, "List[B]": "List[" + by + "]", else: when {
-            w = "total" && given > 0: by
-            ["first", "last"] has w && given > 0 && k != "String": "List[" + item + "]"
-            else: r
+          kind: r when { "B" -> by, "List[B]" -> "List[" + by + "]", else -> when {
+            w = "sum" && given > 0 -> by
+            ["first", "last"] has w && given > 0 && k != "String" -> "List[" + item + "]"
+            else -> r
           } }
           q: p with {kind: kind, does: acts both(p does, a _at 1)}
           when {
-            w = "add" && all _count = 1 && k starts "List[": q with {kind: list_with(k, item, all _at 0 kind)}
-            k starts "Map[" && w = "put" && all _count = 2: q with {kind: map_with(k, all _at 1 kind)}
-            k starts "Map[" && w = "with" && all _count = 1: q with {kind: same_kind(k, all _at 0 kind) when { "unknown": "Map", else: same_kind(k, all _at 0 kind) }}
-            w = "with" && world has_def(k) && n kids _at 1 kind = "map": attributes_known(q, k, n kids _at 1, e)
-            ["where", "any", "all"] has w && not (["Bool", "unknown"] has (all last) kind): blame(q, n, w + " needs something that is true or false, not " + a_kind((all last) kind))
-            k starts "Table[" && w = "add": {
-              -- names and values become one of the type on the way in
-              f: all _at 0 kind starts "Map" && item != "Map" then fitted(all _at 0 with {wrong: [], kind: "unknown"}, item, n, "what is added") else fitted(all _at 0 with {wrong: []}, item = "Map" then "unknown" else item, n, "what is added")
+            w = "add" && all _count = 1 && k starts "List[" -> q with {kind: list_with(k, item, all _at 0 kind)}
+            k starts "Dict[" && w = "put" && all _count = 2 -> q with {kind: dict_with(k, all _at 1 kind)}
+            k starts "Dict[" && w = "add_to" && all _count = 2 -> added_to(q, k, all _at 1 kind, n)
+            k starts "Dict[" && w = "with" && all _count = 1 -> q with {kind: same_kind(k, all _at 0 kind) when { "unknown" -> "Dict", else -> same_kind(k, all _at 0 kind) }}
+            w = "with" && world has_def(k) && n kids _at 1 kind = "dict" -> attributes_known(q, k, n kids _at 1, e)
+            ["filter", "any", "all"] has w && not (["Bool", "unknown"] has (all last) kind) -> blame(q, n, w + " needs something that is true or false, not " + a_kind((all last) kind))
+            k starts "Table[" && w = "add" -> {
+              # names and values become one of the type on the way in
+              f: if all _at 0 kind starts "Dict" && item != "Dict" { fitted(all _at 0 with {wrong: [], kind: "unknown"}, item, n, "what is added") } else { fitted(all _at 0 with {wrong: []}, if item = "Dict" { "unknown" } else { item }, n, "what is added") }
               q with {ir: q ir with {a: [to ir, f ir]}, wrong: q wrong + f wrong}
             }
-            else: q
+            else -> q
           }
         }
       }
     }
   }
-  -- the kind of a list once something is added to it
+  # the kind of a list once something is added to it
   list_with(list String, item String, added String): when {
-    list = "List[never]": "List[" + added + "]"
-    may_fit(added, item): list
-    else: "List[unknown]"
+    list = "List[never]" -> "List[" + added + "]"
+    may_fit(added, item) -> list
+    else -> "List[unknown]"
   }
-  map_with(k String, added String): when {
-    k = "Map[String, never]": map_of(added)
-    fits(added, doors inner(k)): k
-    else: "Map"
+  dict_with(k String, added String): when {
+    k = "Dict[String, never]" -> dict_of(added)
+    fits(added, doors inner(k)) -> k
+    else -> "Dict"
   }
-  count_text(n Number): n when { 0: "no value", 1: "one value", else: n text + " values" }
+  # the kind of a Dict once something is added to one of its lists
+  added_to(p Piece, k String, added String, n Node): {
+    inner: doors inner(k)
+    when {
+      k = "Dict[String, never]" -> p with {kind: dict_of("List[" + added + "]")}
+      inner starts "List[" -> p with {kind: dict_of(list_with(inner, doors inner(inner), added))}
+      inner = "unknown" -> p
+      else -> blame(p, n, "add_to needs a list for each name, and here each one has " + a_kind(inner))
+    }
+  }
+  count_text(n Number): n when { 0 -> "no value", 1 -> "one value", else -> n text + " values" }
   attributes_known(p Piece, k String, m Node, e Env): {
     d: world def(k)
-    m kids fold(q: p, x) {
+    m kids reduce(p, (q, x) -> {
       i: place_of(d attrs, x text, 0)
-      i < 0 then blame(q, x, bare(k) + " has no " + x text) else {
+      if i < 0 { blame(q, x, bare(k) + " has no " + x text) } else {
         v: expr(x kids _at 0, e)
-        could(v kind, d kinds _at i) then q else blame(q, x, x text + " should be " + wanted(d kinds _at i) + ", not " + given_as(v kind, d kinds _at i))
+        if could(v kind, d kinds _at i) { q } else { blame(q, x, x text + " should be " + wanted(d kinds _at i) + ", not " + given_as(v kind, d kinds _at i)) }
       }
-    }
+    })
   }
-  -- The block of fold. A list that starts empty becomes a list of what is added to it
+  # The block of reduce. A list that starts empty becomes a list of what is added to it
   step(x Node, e Env, k String, item String, start String): {
-    start != "List[never]" then block(x, e, block_kinds(k, "fold", item, start)) else {
+    if start != "List[never]" { block(x, e, block_kinds(k, "reduce", item, start)) } else {
       first: block(x, e, [start, item])
-      again: first kind starts "List[" && first wrong _count = 0 && first kind != start then block(x, e, [first kind, item]) else first
-      again kind = first kind && first kind starts "List[" && again wrong _count = 0 then again else block(x, e, ["unknown", item])
+      again: if first kind starts "List[" && first wrong _count = 0 && first kind != start { block(x, e, [first kind, item]) } else { first }
+      if again kind = first kind && first kind starts "List[" && again wrong _count = 0 { again } else { block(x, e, ["unknown", item]) }
     }
   }
-  -- what the names of a block stand for
+  # what the names of a block stand for
   block_kinds(k String, w String, item String, start String): when {
-    k starts "Map" && (w = "each" || w = "where"): ["String", k = "Map[String, never]" then "unknown" else doors inner(k)]
-    w = "fold": [["List[unknown]", "List[never]", "Map"] has loose(start) then "unknown" else loose(start), item]
-    else: [item]
+    k starts "Dict" && (w = "map" || w = "filter") -> ["String", if k = "Dict[String, never]" { "unknown" } else { doors inner(k) }]
+    w = "reduce" -> [if ["List[unknown]", "List[never]", "Dict"] has loose(start) { "unknown" } else { loose(start) }, item]
+    else -> [item]
   }
-  -- when the receiver is not known, a word does whatever it does anywhere in the program
+  # when the receiver is not known, a word does whatever it does anywhere in the program
   guess(w String): {
     start: w when {
-      "delete", "update": 6
-      "fetch": 1
-      else: 0
+      "delete", "update" -> 6
+      "fetch" -> 1
+      else -> 0
     }
-    maps values(world types) fold(d: start, t) { t folder != "-" && core map_has(t ops, w) then core bit_or(d, core map_get(t ops, w) does) else d }
+    dicts values(world types) reduce(start, (d, t) -> if t folder != "-" && core dict_has(t ops, w) { core bit_or(d, core dict_get(t ops, w) does) } else { d })
   }
 
-  -- the operation of a user's type or object, or done
+  # the operation of a user's type or object, or done
   signature(k String, w String): {
-    not world has_def(k) then done else {
+    if not world has_def(k) { done } else {
       d: world def(k)
-      not core map_has(d ops, w) then done else {
-        s: core map_get(d ops, w)
-        d folder != folder && not (s promise) && k != cur then done else s
+      if not core dict_has(d ops, w) { done } else {
+        s: core dict_get(d ops, w)
+        if d folder != folder && not (s promise) && k != cur { done } else { s }
       }
     }
   }
-  -- When only running shows what the thing is, a list and a text are still asked for their first and last
+  # When only running shows what the thing is, a list and a text are still asked for their first and last
   of_any(r IR, w String, e Env): {
     x: irs at("slot", "", e about, [])
-    is_a: ["List", "String"] each(k) { irs of("send", "=", [irs of("prim", "type_of", [x]), irs of("str", k, [])]) }
-    e item = "unknown" && alone("List", w) then irs of("if", "", [irs of("||", "", is_a), irs of("send", w, [x, irs of("done", "", [])]), r]) else r
+    is_a: ["List", "String"] map(k -> irs of("send", "=", [irs of("prim", "type_of", [x]), irs of("str", k, [])]))
+    if e item = "unknown" && alone("List", w) { irs of("if", "", [irs of("||", "", is_a), irs of("send", w, [x, irs of("done", "", [])]), r]) } else { r }
   }
-  -- first and the like can have a value and do not need it. Then it is said that there is none
-  alone(k String, w String): not world has_def(k) && core map_has(known words, w) && core map_get(known words, w) _at 1
-  -- [the kind of the answer, what it does], or done
+  # first and the like can have a value and do not need it. Then it is said that there is none
+  alone(k String, w String): not world has_def(k) && core dict_has(known words, w) && core dict_get(known words, w) _at 1
+  # [the kind of the answer, what it does], or done
   answer_of(k String, w String): when {
-    world has_def(k): {
+    world has_def(k) -> {
       d: world def(k)
       i: place_of(d attrs, w, 0)
       s: signature(k, w)
       when {
-        i >= 0: [d kinds _at i, 0]
-        s != done: s params _count = 0 then [s kind, s does] else done
-        d object || interface(k): done
-        else: built_in("Record", w, k)
+        i >= 0 -> [d kinds _at i, 0]
+        s != done -> if s params _count = 0 { [s kind, s does] } else { done }
+        d object || interface(k) -> done
+        else -> built_in("Record", w, k)
       }
     }
-    k starts "List[": built_in("List", w, doors inner(k))
-    k starts "Table[": built_in("Table", w, doors inner(k))
-    k starts "Map": built_in("Map", w, doors inner(k))
-    core map_has(known kinds, k): built_in(k, w, "unknown")
-    else: done
+    k starts "List[" -> built_in("List", w, doors inner(k))
+    k starts "Table[" -> built_in("Table", w, doors inner(k))
+    k starts "Dict" -> built_in("Dict", w, doors inner(k))
+    core dict_has(known kinds, k) -> built_in(k, w, "unknown")
+    else -> done
   }
   built_in(k String, w String, item String): {
-    m: core map_get(known kinds, k)
-    not core map_has(m, w) then done else {
-      t: core map_get(m, w)
+    m: core dict_get(known kinds, k)
+    if not core dict_has(m, w) { done } else {
+      t: core dict_get(m, w)
       size: t _size
       marks: t replace("~", "") replace("!", "") replace("$", "") replace("^", "")
-      does: (t has "~" then 1 else 0) + (t has "!" then 2 else 0) + (t has "$" then 4 else 0) + (t has "^" then 8 else 0)
+      does: (if t has "~" { 1 } else { 0 }) + (if t has "!" { 2 } else { 0 }) + (if t has "$" { 4 } else { 0 }) + (if t has "^" { 8 } else { 0 })
       kind: marks when {
-        "T": item
-        "List[T]": "List[" + item + "]"
-        "List[L]": "List[List[" + item + "]]"
-        "M": map_kind(item)
-        "L": k = "Table" && (["where", "sort", "reverse"] has w) then "Table[" + item + "]" else "List[" + item + "]"
-        else: marks
+        "T" -> item
+        "List[T]" -> "List[" + item + "]"
+        "List[L]" -> "List[List[" + item + "]]"
+        "M" -> dict_kind(item)
+        "L" -> if k = "Table" && (["filter", "sort", "reverse"] has w) { "Table[" + item + "]" } else { "List[" + item + "]" }
+        else -> marks
       }
       [kind, does]
     }
   }
   knows_text(k String): when {
-    world has_def(k): {
+    world has_def(k) -> {
       d: world def(k)
       mine: d folder = folder
-      words: (d attrs where(a) { not (a starts "_") }) + (core map_keys(d ops) where(w) { not (w starts "_") && (mine || core map_get(d ops, w) promise) })
+      words: (d attrs filter(a -> not (a starts "_"))) + (core dict_keys(d ops) filter(w -> not (w starts "_") && (mine || core dict_get(d ops, w) promise)))
       words join ", "
     }
-    k starts "List[": core map_keys(core map_get(known kinds, "List")) join ", "
-    k starts "Table[": core map_keys(core map_get(known kinds, "Table")) join ", "
-    k starts "Map": core map_keys(core map_get(known kinds, "Map")) join ", "
-    core map_has(known kinds, k): core map_keys(core map_get(known kinds, k)) join ", "
-    else: "nothing"
+    k starts "List[" -> core dict_keys(core dict_get(known kinds, "List")) join ", "
+    k starts "Table[" -> core dict_keys(core dict_get(known kinds, "Table")) join ", "
+    k starts "Dict" -> core dict_keys(core dict_get(known kinds, "Dict")) join ", "
+    core dict_has(known kinds, k) -> core dict_keys(core dict_get(known kinds, k)) join ", "
+    else -> "nothing"
   }
 
-  is_block(e Env, name String): core map_has(e blocks, name) && core map_get(e blocks, name)
-  -- { } with names, or a line about one thing
+  is_block(e Env, name String): core dict_has(e blocks, name) && core dict_get(e blocks, name)
+  # { } with names, or a line about one thing
   block(n Node, e Env, kinds List): {
     q: n kids _at 0
-    n kind = "about" && q kind = "word" && is_block(e, q text) then named(q, e) else {
+    if n kind = "about" && q kind = "word" && is_block(e, q text) { named(q, e) } else {
       words0: used(n, {})
-      named_params: n kind = "block" then q kids else []
-      words: named_params fold(m: words0, x) { core map_put(m, x text, false) }
-      start: n kind = "block" then with_params(named_params, 0, envs empty, kinds) else envs empty with {about: 0, next: 1, item: kinds _count > 0 then kinds _at 0 else "unknown"}
-      taken: e names fold(state: {env: start, caps: []}, w) {
-        core map_has(words, w) && core map_get(words, w) then {
+      named_params: if n kind = "block" { q kids } else { [] }
+      words: named_params reduce(words0, (m, x) -> core dict_put(m, x text, false))
+      start: if n kind = "block" { with_params(named_params, 0, envs empty with {line: e line}, kinds) } else { envs empty with {line: e line, about: 0, next: 1, item: if kinds _count > 0 { kinds _at 0 } else { "unknown" }} }
+      taken: e names reduce({env: start, caps: []}, (state, w) -> {
+        if core dict_has(words, w) && core dict_get(words, w) {
           s: state env
-          {env: envs bind(s, w, core map_get(e kinds, w), core map_get(e blocks, w)), caps: (state caps add core map_get(e slots, w)) add s next}
-        } else state
-      }
-      b: expr(n kind = "block" then n kids _at 1 else q, taken env)
-      Piece(ir: IR(k: "block", s: "", i: n kind = "block" then named_params _count else 1, n: irs room(b ir, taken env next), d: 1, a: [b ir], l: taken caps, keys: []), kind: b kind, does: b does, wrong: b wrong)
+          {env: envs bind(s, w, core dict_get(e kinds, w), core dict_get(e blocks, w)), caps: (state caps add core dict_get(e slots, w)) add s next}
+        } else { state }
+      })
+      b0: expr(if n kind = "block" { n kids _at 1 } else { q }, taken env)
+      unclear: if world lib || n kind = "block" { [] } else { asks_itself(q, e names filter(w -> core dict_has(words0, w) && answer_of(start item, w) != done)) }
+      b: if unclear size = 0 { b0 } else { blame(b0, n, two_things(unclear _at 0, start item)) }
+      Piece(ir: IR(k: "block", s: "", i: if n kind = "block" { named_params _count } else { 1 }, n: irs room(b ir, taken env next), d: 1, a: [b ir], l: taken caps, keys: [], line: 0), kind: b kind, does: b does, wrong: b wrong)
     }
   }
-  with_params(ps List, i Number, e Env, kinds List): i = ps _count then e else with_params(ps, i + 1, envs bind(e, ps _at i text, i < kinds _count then kinds _at i else "unknown", false), kinds)
+  # where start = start would ask each thing about itself, when start is also a name that was given before
+  asks_itself(n Node, both List): if both size = 0 { [] } else {
+    here: n kind = "send" && (["=", "!="] has n text || signs compares(n text)) && n kids size = 2
+    sides: if here { n kids map(x -> said_in(x, both)) } else { [] }
+    if here && (sides all(x -> x size > 0)) { sides last } else { n kids reduce([], (out, x) -> out + asks_itself(x, both)) }
+  }
+  said_in(n Node, both List): if n kind = "word" { both filter(w -> w = n text) } else { n kids reduce([], (out, x) -> out + said_in(x, both)) }
+  two_things(w String, item String): w + " means two things here: what " + a_kind(item) + " has, and the name that was given before. Give the name another one"
+  with_params(ps List, i Number, e Env, kinds List): if i = ps _count { e } else { with_params(ps, i + 1, envs bind(e, ps _at i text, if i < kinds _count { kinds _at i } else { "unknown" }, false), kinds) }
 
-  -- the words that are written in a tree
-  used(n Node, out Map): {
-    d: cur = "" then done else world def(cur)
+  # the words that are written in a tree
+  used(n Node, out Dict): {
+    d: if cur = "" { done } else { world def(cur) }
     here: when {
-      n kind = "word": {
-        mine: d != done && (core map_has(d ops, n text) || place_of(d attrs, n text, 0) >= 0)
-        a: core map_put(out, n text, true)
-        mine then core map_put(a, "self", true) else a
+      n kind = "word" -> {
+        mine: d != done && (core dict_has(d ops, n text) || place_of(d attrs, n text, 0) >= 0)
+        a: core dict_put(out, n text, true)
+        if mine { core dict_put(a, "self", true) } else { a }
       }
-      n kind = "own": core map_put(out, "self", true)
-      else: out
+      n kind = "own" && in_object(n text) -> core dict_put(out, "self", true)
+      else -> out
     }
-    n kids fold(m: here, k) { used(k, m) }
+    n kids reduce(here, (m, k) -> used(k, m))
   }
 
-  -- the type that is written after a name
+  # the type that is written after a name
   written(t Node): {
-    t kids _count = 0 then type_id(t text) else {
+    if t kids _count = 0 { type_id(t text) } else {
       item: written(t kids _at 0)
       when {
-        item = "" || item = "unknown" && t kind = "optional": item
-        t kind = "optional": "Optional[$item]"
-        t kind = "listof": "List[$item]"
-        else: map_kind(item)
+        item = "" || item = "unknown" && t kind = "optional" -> item
+        t kind = "optional" -> "Optional[$item]"
+        t kind = "listof" -> "List[$item]"
+        else -> dict_kind(item)
       }
     }
   }
-  map_kind(item String): item = "unknown" then "Map" else "Map[String, $item]"
+  dict_kind(item String): if item = "unknown" { "Dict" } else { "Dict[String, $item]" }
   type_id(name String): {
-    mine: core map_get(world kinds, folder)
+    mine: core dict_get(world kinds, folder)
     when {
-      core map_has(mine, name): core map_get(mine, name)
-      name = "unknown" || name = "Block" && world lib: "unknown"
-      core map_has(known kinds, name) && not (["Record", "Table", "Done"] has name): name = "List" then "List[unknown]" else name
-      else: ""
+      core dict_has(mine, name) -> core dict_get(mine, name)
+      name = "unknown" || name = "Block" && world lib -> "unknown"
+      core dict_has(known kinds, name) && not (["Record", "Table", "Done"] has name) -> if name = "List" { "List[unknown]" } else { name }
+      else -> ""
     }
   }
 
-  -- a type with rules looks at each new one
-  keeping(d Def, r IR): core map_has(d ops, "_check") then irs of("call", "checks.made", [irs of("global", "checks", []), r]) else r
+  # a type with rules looks at each new one
+  keeping(d Def, r IR): if core dict_has(d ops, "_check") { irs of("call", "checks.made", [irs of("global", "checks", []), r]) } else { r }
   make(n Node, e Env): {
     id: type_id(n text)
     when {
-      id = "": bad(n, n text + " is not known here")
-      not world has_def(id): made_by_ore(n, e)
-      else: {
+      id = "" -> bad(n, n text + " is not known here")
+      not world has_def(id) -> made_by_ore(n, e)
+      else -> {
         d: world def(id)
-        given: n kids fold(m: {}, x) { core map_put(m, x text, expr(x kids _at 0, e)) }
-        strange: n kids where(x) { not (d attrs has x text) }
-        all: (lists numbers(0, d attrs _count, [])) each(i) {
+        given: n kids reduce({}, (m, x) -> core dict_put(m, x text, expr(x kids _at 0, e)))
+        strange: n kids filter(x -> not (d attrs has x text))
+        all: (lists numbers(0, d attrs _count, [])) map(i -> {
           a: d attrs _at i
-          core map_has(given, a) then { world lib then core map_get(given, a) else fitted(core map_get(given, a), d kinds _at i, n, a) }
-          else a when {
-            "_saved": piece(irs of("done", "", []), "unknown")
-            "id", "created", "updated": piece(irs of("done", "", []), "unknown")
-            else: d kinds _at i starts "Optional[" then piece(irs of("done", "", []), d kinds _at i) else bad(n, n text + " needs " + a)
-          }
-        }
+          if core dict_has(given, a) { if world lib { core dict_get(given, a) } else { fitted(core dict_get(given, a), d kinds _at i, n, a) } } else { a when {
+            "_saved" -> piece(irs of("done", "", []), "unknown")
+            "id", "created", "updated" -> piece(irs of("done", "", []), "unknown")
+            else -> if d kinds _at i starts "Optional[" { piece(irs of("done", "", []), d kinds _at i) } else { bad(n, n text + " needs " + a) }
+          } }
+        })
         p: gather(all, keeping(d, irs of("new", id, irs_of(all))), id)
-        q: strange _count = 0 then p else blame(p, strange _at 0, n text + " has no " + strange _at 0 text)
-        d object || not world lib && interface(id) then blame(q, n, n text + " cannot be made: it is an interface") else q
+        q: if strange _count = 0 { p } else { blame(p, strange _at 0, n text + " has no " + strange _at 0 text) }
+        if d object || not world lib && interface(id) { blame(q, n, n text + " cannot be made: it is an interface") } else { q }
       }
     }
   }
   made_by_ore(n Node, e Env): {
     parts: when {
-      n text = "Period": {start: "Date", end: "Date"}
-      n text = "Money": {amount: "Number", currency: "String"}
-      else: {}
+      n text = "Period" -> {start: "Date", end: "Date"}
+      n text = "Money" -> {amount: "Number", currency: "String"}
+      else -> {}
     }
-    core map_size(parts) = 0 then bad(n, a_kind(n text) + " is not made this way") else {
-      given: n kids fold(m: {}, x) { core map_put(m, x text, expr(x kids _at 0, e)) }
-      strange: n kids where(x) { not core map_has(parts, x text) }
-      all: core map_keys(parts) each(a) { core map_has(given, a) then fitted(core map_get(given, a), core map_get(parts, a), n, a) else bad(n, n text + " needs " + a) }
+    if core dict_size(parts) = 0 { bad(n, a_kind(n text) + " is not made this way") } else {
+      given: n kids reduce({}, (m, x) -> core dict_put(m, x text, expr(x kids _at 0, e)))
+      strange: n kids filter(x -> not core dict_has(parts, x text))
+      all: core dict_keys(parts) map(a -> if core dict_has(given, a) { fitted(core dict_get(given, a), core dict_get(parts, a), n, a) } else { bad(n, n text + " needs " + a) })
       p: gather(all, irs of("new", n text, irs_of(all)), n text)
-      strange _count = 0 then p else blame(p, strange _at 0, n text + " has no " + strange _at 0 text)
+      if strange _count = 0 { p } else { blame(p, strange _at 0, n text + " has no " + strange _at 0 text) }
     }
   }
 
-  -- @async in front of a line
+  # @async in front of a line
   marked(n Node, e Env): {
-    n text = "async" then {
+    if n text = "async" {
       b: block(n kids _at 1 with {kind: "block", kids: [n with {kind: "params", kids: []}, n kids _at 1]}, e, [])
       Piece(ir: irs of("call", "later.start", [irs of("global", "later", []), b ir]), kind: "Done", does: acts apart(core bit_and(b does, 70)), wrong: b wrong)
-    } else bad(n, "@" + n text + " cannot be written here")
+    } else { bad(n, "@" + n text + " cannot be written here") }
   }
 
-  -- db orders, and db sales {start: 2026-12-01}
+  # db orders, and db sales {start: 2026-12-01}
   table(n Node, to Piece, e Env): {
     w: n text
-    path: (folder = "" then "" else folder + "/") + w
-    kind: conventions one(core map_get(world kinds, folder), w)
+    path: (if folder = "" { "" } else { folder + "/" }) + w
+    kind: conventions one(core dict_get(world kinds, folder), w)
     when {
-      core map_has(world queries, path): query(n, to, core map_get(world queries, path), path, kind, e)
-      n kids _count > 1 && not (n kids _at 1 kind = "word" && n kids _at 1 text = "done"): bad(n, "there is no " + w + ".sql in this folder")
-      else: {
-        p: Piece(ir: irs of("send", w, [to ir, irs of("str", kind, [])]), kind: "Table[" + (kind = "" then "Map" else kind) + "]", does: to does, wrong: [])
-        owner: kind = "" then maps values(world types) where(d) { not (d object) && conventions plural(conventions small(d name)) = w } else [world def(kind)]
-        owner size > 0 && not (owner any(d) { d folder = folder }) then blame(p, n, "the table " + w + " belongs to the folder " + (owner _at 0 folder = "" then "of the app" else owner _at 0 folder)) else p
+      w = "tables" && kind = "" -> made_tables(n, path)
+      core dict_has(world queries, path) -> query(n, to, core dict_get(world queries, path), path, kind, e)
+      n kids _count > 1 && not (n kids _at 1 kind = "word" && n kids _at 1 text = "done") -> bad(n, "there is no " + w + ".sql in this folder")
+      else -> {
+        p: Piece(ir: irs of("send", w, [to ir, irs of("str", kind, [])]), kind: "Table[" + (if kind = "" { "Dict" } else { kind }) + "]", does: to does, wrong: [])
+        owner: if kind = "" { dicts values(world types) filter(d -> not (d object) && conventions plural(conventions small(d name)) = w) } else { [world def(kind)] }
+        if owner size > 0 && not (owner any(d -> d folder = folder)) { blame(p, n, "the table " + w + " belongs to the folder " + (if owner _at 0 folder = "" { "of the app" } else { owner _at 0 folder })) } else { p }
       }
     }
   }
-  -- what is Optional can be handed to a query that asks whether it is given, and to a change, where it is an empty column
-  handed(n Node, q Map, e Env): {
-    fine: q changes then n kids else n kids where(x) { q may has x text }
-    all: n kids each(x) { expr(x kids _at 0, e) }
-    p: gather((lists numbers(0, all _count, [])) each(i) { fine has (n kids _at i) then all _at i else sure(all _at i, n kids _at i kids _at 0) }, irs of("map", "", irs_of(all)) with {keys: n kids each(x) { x text }}, "Map")
-    twice: repeated(n kids each(x) { x text })
-    twice = "" then p else blame(p, n, twice + " is written twice")
+  # db tables: the tables of the types, and then what tables.sql adds to them
+  made_tables(n Node, path String): {
+    sql: if core dict_has(world queries, path) { core dict_get(world queries, path) sql } else { "" }
+    bare: n kids _count < 2 || n kids _at 1 kind = "word" && n kids _at 1 text = "done"
+    if bare { Piece(ir: irs of("call", "stores.make", [irs of("global", "stores", []), irs of("str", sql, [])]), kind: "Done", does: 6, wrong: []) } else { bad(n, "db tables takes no values") }
   }
-  query(n Node, to Piece, q Map, path String, kind String, e Env): {
-    q making then Piece(ir: irs of("call", "base.run", [irs of("global", "base", []), irs of("str", q sql, [])]), kind: "Done", does: 6, wrong: []) else {
-      own: n kids _count > 1 && n kids _at 1 kind = "map"
+  # what is Optional can be handed to a query that asks whether it is given, and to a change, where it is an empty column
+  handed(n Node, q Dict, e Env): {
+    fine: if q changes { n kids } else { n kids filter(x -> q may has x text) }
+    all: n kids map(x -> expr(x kids _at 0, e))
+    p: gather((lists numbers(0, all _count, [])) map(i -> if fine has (n kids _at i) { all _at i } else { sure(all _at i, n kids _at i kids _at 0) }), irs of("dict", "", irs_of(all)) with {keys: n kids map(x -> x text)}, "Dict")
+    twice: repeated(n kids map(x -> x text))
+    if twice = "" { p } else { blame(p, n, twice + " is written twice") }
+  }
+  query(n Node, to Piece, q Dict, path String, kind String, e Env): {
+    if q making { Piece(ir: irs of("call", "base.run", [irs of("global", "base", []), irs of("str", q sql, [])]), kind: "Done", does: 6, wrong: []) } else {
+      own: n kids _count > 1 && n kids _at 1 kind = "dict"
       v: when {
-        own: handed(n kids _at 1, q, e)
-        n kids _count > 1: expr(n kids _at 1, e)
-        else: piece(irs of("map", "", []), "Map")
+        own -> handed(n kids _at 1, q, e)
+        n kids _count > 1 -> expr(n kids _at 1, e)
+        else -> piece(irs of("dict", "", []), "Dict")
       }
-      given: v kind = "Done" || v kind = "absent" then piece(irs of("map", "", []), "Map") else v
+      given: if v kind = "Done" || v kind = "absent" { piece(irs of("dict", "", []), "Dict") } else { v }
       names: when {
-        own: n kids _at 1 kids each(x) { x text }
-        given ir k = "map": []
-        else: done
+        own -> n kids _at 1 kids map(x -> x text)
+        given ir k = "dict" -> []
+        else -> done
       }
-      strange: names = done then [] else names where(x) { not (q needs has x) && not (q may has x) }
-      lost: names = done then [] else q needs where(x) { not (names has x) && not (q may has x) }
-      p: Piece(ir: irs of("call", q changes then "queries.change" else "queries.ask", [irs of("global", "queries", []), to ir, irs of("str", path, []), given ir, irs of("str", kind, [])]), kind: "List[" + (kind = "" then "Map" else kind) + "]", does: acts both(v does, q changes then 22 else 16), wrong: given wrong)
+      strange: if names = done { [] } else { names filter(x -> not (q needs has x) && not (q may has x)) }
+      lost: if names = done { [] } else { q needs filter(x -> not (names has x) && not (q may has x)) }
+      p: Piece(ir: irs of("call", if q changes { "queries.change" } else { "queries.ask" }, [irs of("global", "queries", []), to ir, irs of("str", path, []), given ir, irs of("str", kind, [])]), kind: "List[" + (if kind = "" { "Dict" } else { kind }) + "]", does: acts both(v does, if q changes { 22 } else { 16 }), wrong: given wrong)
       when {
-        not (given kind starts "Map") && given kind != "unknown": blame(p, n, n text + " takes names and values in { }")
-        strange _count > 0: blame(p, n, n text + ".sql does not use " + strange _at 0)
-        lost _count > 0: blame(p, n, n text + ".sql needs " + lost _at 0)
-        else: p
+        not (given kind starts "Dict") && given kind != "unknown" -> blame(p, n, n text + " takes names and values in { }")
+        strange _count > 0 -> blame(p, n, n text + ".sql does not use " + strange _at 0)
+        lost _count > 0 -> blame(p, n, n text + ".sql needs " + lost _at 0)
+        else -> p
       }
     }
   }
 
-  -- api open shop
+  # api open shop
   opened(n Node, e Env): {
     x: n kids _at 1
-    x kind != "word" then bad(n, "api open takes the name of an object or of a line") else {
+    if x kind != "word" { bad(n, "api open takes the name of an object or of a line") } else {
       found: named(x, e)
       when {
-        found = done: bad(x, unknown(x text))
-        not world has_def(found kind) || not (found ir k = "global"): {
-          found ir k != "global" then bad(x, "api open takes a name that is given at the top")
-          else open_ir(x text, "", found, [])
+        found = done -> bad(x, unknown(x text))
+        not world has_def(found kind) || not (found ir k = "global") -> {
+          if found ir k != "global" { bad(x, "api open takes a name that is given at the top") } else { open_ir(x text, "", found, []) }
         }
-        else: {
+        else -> {
           d: world def(found kind)
-          listed: interface(found kind) then d else {
-            id: (d folder = "" then "/" else d folder + "/") + conventions type_name(d name)
-            world has_def(id) then world def(id) else done
+          listed: if interface(found kind) { d } else {
+            id: (if d folder = "" { "/" } else { d folder + "/" }) + conventions type_name(d name)
+            if world has_def(id) { world def(id) } else { done }
           }
           when {
-            d object && listed = done: bad(x, "api open " + x text + " needs an interface: write " + conventions type_name(x text) + " { } with what can be asked")
-            not d object && not interface(found kind): open_ir(x text, "", found, [])
-            else: {
-              lost: d object then not_kept(found kind, listed id) else ""
-              real: world has_def(found ir s) then world def(found ir s) else d
-              p: open_ir(x text, listed id, found, maps values(listed ops) each(s) {
-                o: core map_has(real ops, s word) then core map_get(real ops, s word) else s
+            d object && listed = done -> bad(x, "api open " + x text + " needs an interface: write " + conventions type_name(x text) + " { } with what can be asked")
+            not d object && not interface(found kind) -> open_ir(x text, "", found, [])
+            else -> {
+              lost: if d object { not_kept(found kind, listed id) } else { "" }
+              real: if world has_def(found ir s) { world def(found ir s) } else { d }
+              p: open_ir(x text, listed id, found, dicts values(listed ops) map(s -> {
+                o: if core dict_has(real ops, s word) { core dict_get(real ops, s word) } else { s }
                 [s word, s params, s kinds, core bit_and(o does, 2) != 0]
-              })
-              lost = "" then p else blame(p, x, x text + " does not answer " + lost + " the way " + listed name + " lists it")
+              }))
+              if lost = "" { p } else { blame(p, x, x text + " does not answer " + lost + " the way " + listed name + " lists it") }
             }
           }
         }
@@ -961,64 +1024,64 @@ Lowerer {
     }
   }
   open_ir(name String, listed String, found Piece, ops List): {
-    path: world has_def(found ir s) then world def(found ir s) folder else ""
-    entries: ops each(o) {
-      irs of("list", "", [irs of("str", o _at 0, []), irs of("list", "", o _at 1 each(x) { irs of("str", x, []) }), irs of("list", "", o _at 2 each(x) { irs of("str", x, []) }), irs of(o _at 3 then "true" else "false", "", [])])
-    }
+    path: if world has_def(found ir s) { world def(found ir s) folder } else { "" }
+    entries: ops map(o -> {
+      irs of("list", "", [irs of("str", o _at 0, []), irs of("list", "", o _at 1 map(x -> irs of("str", x, []))), irs of("list", "", o _at 2 map(x -> irs of("str", x, []))), irs of(if o _at 3 { "true" } else { "false" }, "", [])])
+    })
     Piece(ir: irs of("call", "doors.open", [irs of("global", "doors", []), irs of("str", path, []), irs of("str", name, []), irs of("str", found ir s, []), irs of("list", "", entries)]), kind: "Done", does: 2, wrong: found wrong)
   }
 }
 
--- A name decides its type: order is an Order, orders is a list of them.
+# A name decides its type: order is an Order, orders is a list of them.
 conventions {
-  type_name(w String): w = "" then "" else core text_join(w split "_" | each(p) { p _cut(0, 1) upper + p _cut(1, p _size) })
+  type_name(w String): if w = "" { "" } else { core text_join(w split "_" | map(p -> p _cut(0, 1) upper + p _cut(1, p _size))) }
   irregular: {people: "person", children: "child", men: "man", women: "woman", mice: "mouse", feet: "foot", teeth: "tooth", geese: "goose"}
-  -- the forms a plural may come from
+  # the forms a plural may come from
   singles(w String): when {
-    core map_has(irregular, w): [core map_get(irregular, w)]
-    w ends "ies": [w _cut(0, w _size - 3) + "y", w _cut(0, w _size - 1)]
-    w ends "ves": [w _cut(0, w _size - 3) + "f", w _cut(0, w _size - 3) + "fe", w _cut(0, w _size - 1)]
-    w ends "es": [w _cut(0, w _size - 1), w _cut(0, w _size - 2)]
-    w ends "s": [w _cut(0, w _size - 1)]
-    else: []
+    core dict_has(irregular, w) -> [core dict_get(irregular, w)]
+    w ends "ies" -> [w _cut(0, w _size - 3) + "y", w _cut(0, w _size - 1)]
+    w ends "ves" -> [w _cut(0, w _size - 3) + "f", w _cut(0, w _size - 3) + "fe", w _cut(0, w _size - 1)]
+    w ends "es" -> [w _cut(0, w _size - 1), w _cut(0, w _size - 2)]
+    w ends "s" -> [w _cut(0, w _size - 1)]
+    else -> []
   }
-  -- the type whose list this name is, or ""
-  one(kinds Map, w String): singles(w) fold(out: "", s) {
+  # the type whose list this name is, or ""
+  one(kinds Dict, w String): singles(w) reduce("", (out, s) -> {
     when {
-      out != "": out
-      core map_has(kinds, type_name(s)): core map_get(kinds, type_name(s))
-      else: ""
+      out != "" -> out
+      core dict_has(kinds, type_name(s)) -> core dict_get(kinds, type_name(s))
+      else -> ""
     }
-  }
-  -- the kind a name stands for, or ""
-  kind(kinds Map, w String): {
-    core map_has(kinds, type_name(w)) then core map_get(kinds, type_name(w)) else {
+  })
+  # the kind a name stands for, or ""
+  kind(kinds Dict, w String): {
+    if core dict_has(kinds, type_name(w)) { core dict_get(kinds, type_name(w)) } else {
       o: one(kinds, w)
-      o = "" then "" else "List[" + o + "]"
+      if o = "" { "" } else { "List[" + o + "]" }
     }
   }
   own: {Date: "Date", Duration: "Duration", Period: "Period", Money: "Money", Id: "ID", Url: "URL", File: "File", Secret: "Secret", Number: "Number", String: "String", Text: "String", Bool: "Bool"}
-  -- the same for the types that ore brings: date is a Date, numbers is a list of Number
+  # the same for the types that ore brings: date is a Date, numbers is a list of Number
   built_in(w String): when {
-    core map_has(own, type_name(w)): core map_get(own, type_name(w))
-    else: {
+    core dict_has(own, type_name(w)) -> core dict_get(own, type_name(w))
+    else -> {
       o: one(own, w)
-      o = "" then "" else "List[" + o + "]"
+      if o = "" { "" } else { "List[" + o + "]" }
     }
   }
   table(name String): plural(name)
   plural(w String): {
-    back: core map_keys(irregular) where(k) { core map_get(irregular, k) = w }
+    back: core dict_keys(irregular) filter(k -> core dict_get(irregular, k) = w)
     when {
-      back size > 0: back _at 0
-      w ends "y" && not (["a", "e", "o", "u"] has w _cut(w _size - 2, w _size - 1)): w _cut(0, w _size - 1) + "ies"
-      ["s", "x", "ch", "sh"] any(end) { w ends end }: w + "es"
-      else: w + "s"
+      back size > 0 -> back _at 0
+      w ends "y" && not (["a", "e", "o", "u"] has w _cut(w _size - 2, w _size - 1)) -> w _cut(0, w _size - 1) + "ies"
+      ["s", "x", "ch", "sh"] any(end -> w ends end) -> w + "es"
+      else -> w + "s"
     }
   }
-  -- OrderItem is kept in order_items
+  # OrderItem is kept in order_items
   small(name String): {
     b: texts bytes(name)
-    core text_join((lists numbers(0, b _count, [])) each(i) { b _at i >= 65 && b _at i <= 90 then (i = 0 then "" else "_") + core text_of([b _at i + 32]) else core text_of([b _at i]) })
+    core text_join((lists numbers(0, b _count, [])) map(i -> if b _at i >= 65 && b _at i <= 90 { (if i = 0 { "" } else { "_" }) + core text_of([b _at i + 32]) } else { core text_of([b _at i]) }))
   }
 }

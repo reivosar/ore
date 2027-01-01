@@ -2,7 +2,7 @@
 
 Is ore simpler than what already exists? The same tasks, written in several languages and frameworks.
 
-Measured on 2026-12-31. Size is the number of words and symbols, counted by `count.py`.
+Measured on 2026-12-31. Size is the number of words and symbols, counted by [count.ore](count.ore).
 
 **The ore programs in this folder are early drafts, written before ore could run, in a syntax that has changed since. They were never run. Every other program was run.** For ore as it is today, see [the same tasks in six languages](languages/README.md).
 

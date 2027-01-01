@@ -1,2 +1,2 @@
-big: files where size > 1000000
+big: files | filter size > 1000000
 api open big

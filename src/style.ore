@@ -1,59 +1,59 @@
--- What is not wrong, but is not how ore is written. The app runs. ore test does not pass until it is put right.
+# What is not wrong, but is not how ore is written. The app runs. ore test does not pass until it is put right.
 styles {
   longest: 30
 
-  notes(read List): read fold(out: [], r) {
-    r nodes fold(o: out, x) { ((x marks add x node) fold(q: o, n) { q + of(n, r file path, false) }) }
-  }
-  -- inside: whether this is a later question of a row that was told already
+  notes(read List): read reduce([], (out, r) -> {
+    r nodes reduce(out, (o, x) -> ((x marks add x node) reduce(o, (q, n) -> q + of(n, r file path, false))))
+  })
+  # inside: whether this is a later question of a row that was told already
   of(n Node, file String, inside Bool): {
-    asked: inside then 0 else questions n
-    mine: named(n, file) + (n kind = "operation" && n n > longest then [projects mistake(file, n line, n text + " has " + n n text + " lines. Up to " + longest text + " is easy to read: give a part of it a name of its own")] else [])
-      + (asked > 1 then [projects mistake(file, n kids _at 0 line, in_a_row(n, asked))] else [])
-    (lists numbers(0, n kids size, [])) fold(out: mine, i) { out + of(n kids _at i, file, i = 2 && (inside || asked > 1)) }
+    asked: if inside { 0 } else { questions n }
+    mine: named(n, file) + (if n kind = "operation" && n n > longest { [projects mistake(file, n line, n text + " has " + n n text + " lines. Up to " + longest text + " is easy to read: give a part of it a name of its own")] } else { [] })
+      + (if asked > 1 { [projects mistake(file, n kids _at 0 line, in_a_row(n, asked))] } else { [] })
+    (lists numbers(0, n kids size, [])) reduce(mine, (out, i) -> out + of(n kids _at i, file, i = 2 && (inside || asked > 1)))
   }
-  -- how many questions follow one another in a then b else c then d else e
-  questions(n Node): n kind != "then" || n n != 1 then 0 else 1 + (n kids size > 2 then questions(n kids _at 2) else 0)
+  # how many questions follow one another in if a { b } else if c { d } else { e }
+  questions(n Node): if n kind != "then" || n n != 1 { 0 } else { 1 + (if n kids size > 2 { questions(n kids _at 2) } else { 0 }) }
   in_a_row(n Node, asked Number): {
     one: compared(n kids _at 0)
-    one != done && rows(n, one) = asked then {
-      shown(one) + " is compared " + asked text + " times in a row. Write it once, as in " + shown(one) + " when { 1: \"one\", else: \"many\" }"
-    } else asked text + " questions are asked in a row. Write one on each line, as in when { price = 0: \"free\", sold: \"gone\", else: \"for sale\" }"
+    if one != done && rows(n, one) = asked {
+      shown(one) + " is compared " + asked text + " times in a row. Write it once, as in " + shown(one) + " when { 1 -> \"one\", else -> \"many\" }"
+    } else { asked text + " questions are asked in a row. Write one on each line, as in when { price = 0 -> \"free\", sold -> \"gone\", else -> \"for sale\" }" }
   }
   shown(n Node): n kind when {
-    "word": n text
-    "send": n kids size = 1 then shown(n kids _at 0) + " " + n text else "this"
-    else: "this"
+    "word" -> n text
+    "send" -> if n kids size = 1 { shown(n kids _at 0) + " " + n text } else { "this" }
+    else -> "this"
   }
 
-  -- my_value for a thing, and MyType for a type
+  # my_value for a thing, and MyType for a type
   named(n Node, file String): {
-    given: ["typedef", "object", "attribute", "operation", "promise", "param", "named", "catch"] has n kind && n text != "" && not (n text starts "_")
+    given: ["typedef", "object", "attribute", "operation", "promise", "param", "named", "catch"] has n kind && n text != "" && not (n kind = "object" && n n = 1) && not (n text starts "_")
     want: when {
-      not given: n text
-      n kind = "typedef": joined(n text)
-      else: parted(n text)
+      not given -> n text
+      n kind = "typedef" -> joined(n text)
+      else -> parted(n text)
     }
-    want = n text then [] else [projects mistake(file, n line, "write " + want + ", not " + n text)]
+    if want = n text { [] } else { [projects mistake(file, n line, "write " + want + ", not " + n text)] }
   }
-  parted(w String): w replace("[A-Z]+" pattern, (x) { "_" + x lower })
-  joined(w String): w split "_" | where(x) { x != "" } | each(x) { x _cut(0, 1) upper + x _cut(1, x _size) } | join
+  parted(w String): w replace("[A-Z]+" pattern, x -> "_" + x lower)
+  joined(w String): w split "_" | filter(x -> x != "") | map(x -> x _cut(0, 1) upper + x _cut(1, x _size)) | join
 
-  -- what a test compares: x in x = 1, and in x = 1 or x = 2
+  # what a test compares: x in x = 1, and in x = 1 or x = 2
   compared(t Node): t kind when {
-    "||": {
+    "||" -> {
       a: compared(t kids _at 0)
       b: compared(t kids _at 1)
-      a != done && b != done && tidying same(a, b) then a else done
+      if a != done && b != done && tidying same(a, b) { a } else { done }
     }
-    "send": {
+    "send" -> {
       sign: t text = "=" || signs compares(t text)
-      sign && t kids size = 2 && not (["str", "num", "date", "dur"] has t kids _at 0 kind) then t kids _at 0 else done
+      if sign && t kids size = 2 && not (["str", "num", "date", "dur"] has t kids _at 0 kind) { t kids _at 0 } else { done }
     }
-    else: done
+    else -> done
   }
-  rows(n Node, x Node): n kind != "then" || n n != 1 then 0 else {
+  rows(n Node, x Node): if n kind != "then" || n n != 1 { 0 } else {
     c: compared(n kids _at 0)
-    c = done || not tidying same(c, x) then 0 else 1 + (n kids size > 2 then rows(n kids _at 2, x) else 0)
+    if c = done || not tidying same(c, x) { 0 } else { 1 + (if n kids size > 2 { rows(n kids _at 2, x) } else { 0 }) }
   }
 }

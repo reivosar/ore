@@ -1,0 +1,19 @@
+# Every rule of the app, written once. short is made from name, with a limit of its own
+policies {
+  name: not empty, max 20
+  short: name, max 8
+  amount: 1 to 100
+  mail: email
+  phone: like "[0-9-]+"
+  # the ones in { } look at several values, and have to be chosen
+  period: {
+    fail when {
+      finish <= start -> "the end must be after the start"
+    }
+  }
+  contact: {
+    fail when {
+      mail empty && phone empty -> "a mail address or a phone number is needed"
+    }
+  }
+}

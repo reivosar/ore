@@ -1,0 +1,632 @@
+=== every letter of ASCII, as patterns and words see it
+--- type
+1 to 127 | map(n -> n character) | filter(c -> c has ("^\w$" pattern)) | join
+1 to 127 | map(n -> n character) | filter(c -> c has ("^\W$" pattern)) | size
+1 to 127 | filter(n -> n character has ("^\s$" pattern))
+1 to 127 | map(n -> n character) | filter(c -> c has ("^\d$" pattern)) | join
+1 to 127 | map(n -> n character) | filter(c -> c has ("^[^a-y]$" pattern)) | size
+1 to 127 | map(n -> n character) | filter(c -> c has ("(?i)^[a-c]$" pattern)) | join
+1 to 127 | filter(n -> not (n character has ("^.$" pattern)))
+1 to 127 | map(n -> n character upper code) | join ","
+1 to 127 | map(n -> n character lower code) | join ","
+"a_b-c" matches ("\b\w" pattern)
+"zZ{" matches ("[y-z]" pattern)
+"018f3c5a-7b9d-7abc-8def-0123456789ab" id created
+"00000000-0001-7000-8000-000000000000" id created
+"01ffffff-ffff-7fff-bfff-ffffffffffff" id created
+--- ore
+"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz"
+64
+[9, 10, 11, 12, 13, 32]
+"0123456789"
+102
+"ABCabc"
+[10]
+"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,123,124,125,126,127"
+"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127"
+["a", "c"]
+["z"]
+2024-05-03 11:48:33
+1970-01-01 09:00:00
+2039-09-08 00:47:35
+
+=== names say their type, one and many
+--- file index.ore
+Company {
+  name String
+}
+ShopItem {
+  name String
+}
+Box {
+  name String
+}
+zoo_of(company, shop_item, box): "$(company name) $(shop_item name) $(box name)"
+sizes(companies, shop_items, boxes): [companies size, shop_items size, boxes size]
+--- type
+zoo_of(Company(name: "a"), ShopItem(name: "b"), Box(name: "c"))
+sizes([Company(name: "a")], [], [Box(name: "c"), Box(name: "d")])
+zoo_of(Box(name: "a"), ShopItem(name: "b"), Box(name: "c"))
+sizes([Box(name: "a")], [], [])
+"$()"
+"$( )"
+--- ore
+"a b c"
+[1, 0, 2]
+company should be a Company, not a Box
+companies should be a list of Company, not a list of Box
+there is nothing in $( )
+there is nothing in $( )
+
+=== the database adds and compares as ore does
+--- file index.ore
+Cost {
+  name String
+  price Number
+  memo Optional[String]
+}
+db tables
+db transaction {
+  for p in [0.1, 0.2, -0.3, 1_000_000_000_000, 0.001, 12.5, -7] { db costs add Cost(name: "c$p", price: p) }
+  db costs add Cost(name: "last", price: 1, memo: "m")
+  done
+}
+db costs | sum price
+db costs | filter price < 1 | sum price
+db costs | filter (not (price < 1)) | map price | sort
+db costs | filter (not (price = 1 && name = "last")) | size
+db costs | filter (not (name = "last") && price = 1) | size
+db costs | filter memo = "m" | map name
+db costs | filter name starts "c" | size
+db costs | filter name ends "5" | map name
+db costs | filter price > 5 || name = "last" | size
+db costs | largest price | price
+db costs | smallest price | price
+db costs add Cost(name: "big", price: 10 ** 30)
+--- ore .
+1000000000006.501
+-6.999
+[1, 12.5, 1000000000000]
+7
+0
+["last"]
+7
+["c12.5"]
+3
+1000000000000
+-7
+the database cannot keep a whole number this large
+  index.ore line 23: db costs add Cost(name: "big", price: 10 ** 30)
+(exit 1)
+
+=== near numbers in an operation are what IEEE 754 says
+--- type
+less(a Number, b Number): a - b
+more(a Number, b Number): a + b
+times(a Number, b Number): a * b
+parted(a Number, b Number): a / b
+in_row(a Number, b Number, c Number): a - b + c * a - b / c
+less(7.5 near, 7.5 near) = less(7.5, 7.5) near
+more(7.5 near, 7.5 near) = more(7.5, 7.5) near
+times(7.5 near, 7.5 near) = times(7.5, 7.5) near
+parted(7.5 near, 7.5 near) = parted(7.5, 7.5) near
+less(7.5 near, -0.25 near) = less(7.5, -0.25) near
+more(7.5 near, -0.25 near) = more(7.5, -0.25) near
+times(7.5 near, -0.25 near) = times(7.5, -0.25) near
+parted(7.5 near, -0.25 near) = parted(7.5, -0.25) near
+less(7.5 near, 3 near) = less(7.5, 3) near
+more(7.5 near, 3 near) = more(7.5, 3) near
+times(7.5 near, 3 near) = times(7.5, 3) near
+parted(7.5 near, 3 near) = parted(7.5, 3) near
+less(7.5 near, 0.001 near) = less(7.5, 0.001) near
+more(7.5 near, 0.001 near) = more(7.5, 0.001) near
+times(7.5 near, 0.001 near) = times(7.5, 0.001) near
+parted(7.5 near, 0.001 near) = parted(7.5, 0.001) near
+less(-0.25 near, 7.5 near) = less(-0.25, 7.5) near
+more(-0.25 near, 7.5 near) = more(-0.25, 7.5) near
+times(-0.25 near, 7.5 near) = times(-0.25, 7.5) near
+parted(-0.25 near, 7.5 near) = parted(-0.25, 7.5) near
+less(-0.25 near, -0.25 near) = less(-0.25, -0.25) near
+more(-0.25 near, -0.25 near) = more(-0.25, -0.25) near
+times(-0.25 near, -0.25 near) = times(-0.25, -0.25) near
+parted(-0.25 near, -0.25 near) = parted(-0.25, -0.25) near
+less(-0.25 near, 3 near) = less(-0.25, 3) near
+more(-0.25 near, 3 near) = more(-0.25, 3) near
+times(-0.25 near, 3 near) = times(-0.25, 3) near
+parted(-0.25 near, 3 near) = parted(-0.25, 3) near
+less(-0.25 near, 0.001 near) = less(-0.25, 0.001) near
+more(-0.25 near, 0.001 near) = more(-0.25, 0.001) near
+times(-0.25 near, 0.001 near) = times(-0.25, 0.001) near
+parted(-0.25 near, 0.001 near) = parted(-0.25, 0.001) near
+less(3 near, 7.5 near) = less(3, 7.5) near
+more(3 near, 7.5 near) = more(3, 7.5) near
+times(3 near, 7.5 near) = times(3, 7.5) near
+parted(3 near, 7.5 near) = parted(3, 7.5) near
+less(3 near, -0.25 near) = less(3, -0.25) near
+more(3 near, -0.25 near) = more(3, -0.25) near
+times(3 near, -0.25 near) = times(3, -0.25) near
+parted(3 near, -0.25 near) = parted(3, -0.25) near
+less(3 near, 3 near) = less(3, 3) near
+more(3 near, 3 near) = more(3, 3) near
+times(3 near, 3 near) = times(3, 3) near
+parted(3 near, 3 near) = parted(3, 3) near
+less(3 near, 0.001 near) = less(3, 0.001) near
+more(3 near, 0.001 near) = more(3, 0.001) near
+times(3 near, 0.001 near) = times(3, 0.001) near
+parted(3 near, 0.001 near) = parted(3, 0.001) near
+less(0.001 near, 7.5 near) = less(0.001, 7.5) near
+more(0.001 near, 7.5 near) = more(0.001, 7.5) near
+times(0.001 near, 7.5 near) = times(0.001, 7.5) near
+parted(0.001 near, 7.5 near) = parted(0.001, 7.5) near
+less(0.001 near, -0.25 near) = less(0.001, -0.25) near
+more(0.001 near, -0.25 near) = more(0.001, -0.25) near
+times(0.001 near, -0.25 near) = times(0.001, -0.25) near
+parted(0.001 near, -0.25 near) = parted(0.001, -0.25) near
+less(0.001 near, 3 near) = less(0.001, 3) near
+more(0.001 near, 3 near) = more(0.001, 3) near
+times(0.001 near, 3 near) = times(0.001, 3) near
+parted(0.001 near, 3 near) = parted(0.001, 3) near
+less(0.001 near, 0.001 near) = less(0.001, 0.001) near
+more(0.001 near, 0.001 near) = more(0.001, 0.001) near
+times(0.001 near, 0.001 near) = times(0.001, 0.001) near
+parted(0.001 near, 0.001 near) = parted(0.001, 0.001) near
+in_row(7.5 near, 2.5 near, 0.5 near)
+in_row(-3 near, 0.5 near, 0.25 near)
+in_row(1.5 near, -4 near, 8 near)
+--- ore
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+3.75
+-6.25
+18
+
+=== a division comes out even, or not, or cannot be done
+--- type
+parted(a Number, b Number): a / b
+parted(12, 3)
+parted(12, -3)
+parted(-12, 3)
+parted(-12, -3)
+parted(7, 2)
+parted(-7, 2)
+parted(7, -2)
+parted(1, 8)
+parted(0, 5)
+parted(4611686018427387903, 3)
+parted(4611686018427387904, 2)
+parted(-4611686018427387904, -1)
+parted(1, 0)
+parted(1 near, 0 near)
+parted(0, 0)
+--- ore
+4
+-4
+-4
+4
+3.5
+-3.5
+-3.5
+0.125
+0
+1537228672809129301
+2305843009213693952
+4611686018427387904
+nothing can be divided by 0
+nothing can be divided by 0
+nothing can be divided by 0
+
+=== how a number may be written in a text
+--- type
+"1e+2" number
+"1e2" number
+"1E-2" number
+"1.5e+3" number
+"12.25" number
+"-0.5" number
+"  42 " number
+"1." number
+".5" number
+"1e" number
+"1.5.2" number
+"1e+" number
+"--1" number
+"+1" number
+"1_000" number
+"0x10" number
+"1 2" number
+"" number
+"[1e+2, 1E2, 1e-2, -1.5e1]" json
+[5, 6, 7] find 5
+[5, 6, 7] find 6
+[5, 6, 7] find 7
+[5, 6, 7] find 8
+--- ore
+100
+100
+0.01
+1500
+12.25
+-0.5
+42
+"1." is not a number
+".5" is not a number
+"1e" is not a number
+"1.5.2" is not a number
+"1e+" is not a number
+"--1" is not a number
+"+1" is not a number
+"1_000" is not a number
+"0x10" is not a number
+"1 2" is not a number
+"" is not a number
+[100, 100, 0.01, -15]
+5
+6
+7
+8 is not found
+
+=== the largest small whole numbers and the smallest large ones
+--- type
+less(a Number, b Number): a - b
+more(a Number, b Number): a + b
+times(a Number, b Number): a * b
+parted(a Number, b Number): a / b
+whole_part(a Number, b Number): a quotient b
+left_over(a Number, b Number): a remainder b
+more(4611686018427387904, -4611686018427387904)
+more(4611686018427387904, -1)
+more(4611686018427387904, 3)
+more(4611686018427387904, 4611686018427387903)
+more(4611686018427387903, -4611686018427387904)
+more(4611686018427387903, -1)
+more(4611686018427387903, 3)
+more(4611686018427387903, 4611686018427387903)
+more(-4611686018427387904, -4611686018427387904)
+more(-4611686018427387904, -1)
+more(-4611686018427387904, 3)
+more(-4611686018427387904, 4611686018427387903)
+more(-4611686018427387905, -4611686018427387904)
+more(-4611686018427387905, -1)
+more(-4611686018427387905, 3)
+more(-4611686018427387905, 4611686018427387903)
+more(-4611686018427387903, -4611686018427387904)
+more(-4611686018427387903, -1)
+more(-4611686018427387903, 3)
+more(-4611686018427387903, 4611686018427387903)
+less(4611686018427387904, -4611686018427387904)
+less(4611686018427387904, -1)
+less(4611686018427387904, 3)
+less(4611686018427387904, 4611686018427387903)
+less(4611686018427387903, -4611686018427387904)
+less(4611686018427387903, -1)
+less(4611686018427387903, 3)
+less(4611686018427387903, 4611686018427387903)
+less(-4611686018427387904, -4611686018427387904)
+less(-4611686018427387904, -1)
+less(-4611686018427387904, 3)
+less(-4611686018427387904, 4611686018427387903)
+less(-4611686018427387905, -4611686018427387904)
+less(-4611686018427387905, -1)
+less(-4611686018427387905, 3)
+less(-4611686018427387905, 4611686018427387903)
+less(-4611686018427387903, -4611686018427387904)
+less(-4611686018427387903, -1)
+less(-4611686018427387903, 3)
+less(-4611686018427387903, 4611686018427387903)
+times(4611686018427387904, -4611686018427387904)
+times(4611686018427387904, -1)
+times(4611686018427387904, 3)
+times(4611686018427387904, 4611686018427387903)
+times(4611686018427387903, -4611686018427387904)
+times(4611686018427387903, -1)
+times(4611686018427387903, 3)
+times(4611686018427387903, 4611686018427387903)
+times(-4611686018427387904, -4611686018427387904)
+times(-4611686018427387904, -1)
+times(-4611686018427387904, 3)
+times(-4611686018427387904, 4611686018427387903)
+times(-4611686018427387905, -4611686018427387904)
+times(-4611686018427387905, -1)
+times(-4611686018427387905, 3)
+times(-4611686018427387905, 4611686018427387903)
+times(-4611686018427387903, -4611686018427387904)
+times(-4611686018427387903, -1)
+times(-4611686018427387903, 3)
+times(-4611686018427387903, 4611686018427387903)
+parted(4611686018427387904, -4611686018427387904)
+parted(4611686018427387904, -1)
+parted(4611686018427387903, -1)
+parted(4611686018427387903, 3)
+parted(4611686018427387903, 4611686018427387903)
+parted(-4611686018427387904, -4611686018427387904)
+parted(-4611686018427387904, -1)
+parted(-4611686018427387905, -1)
+parted(-4611686018427387903, -1)
+parted(-4611686018427387903, 3)
+parted(-4611686018427387903, 4611686018427387903)
+whole_part(4611686018427387904, -4611686018427387904)
+whole_part(4611686018427387904, -1)
+whole_part(4611686018427387904, 3)
+whole_part(4611686018427387904, 4611686018427387903)
+whole_part(4611686018427387903, -4611686018427387904)
+whole_part(4611686018427387903, -1)
+whole_part(4611686018427387903, 3)
+whole_part(4611686018427387903, 4611686018427387903)
+whole_part(-4611686018427387904, -4611686018427387904)
+whole_part(-4611686018427387904, -1)
+whole_part(-4611686018427387904, 3)
+whole_part(-4611686018427387904, 4611686018427387903)
+whole_part(-4611686018427387905, -4611686018427387904)
+whole_part(-4611686018427387905, -1)
+whole_part(-4611686018427387905, 3)
+whole_part(-4611686018427387905, 4611686018427387903)
+whole_part(-4611686018427387903, -4611686018427387904)
+whole_part(-4611686018427387903, -1)
+whole_part(-4611686018427387903, 3)
+whole_part(-4611686018427387903, 4611686018427387903)
+left_over(4611686018427387904, -4611686018427387904)
+left_over(4611686018427387904, -1)
+left_over(4611686018427387904, 3)
+left_over(4611686018427387904, 4611686018427387903)
+left_over(4611686018427387903, -4611686018427387904)
+left_over(4611686018427387903, -1)
+left_over(4611686018427387903, 3)
+left_over(4611686018427387903, 4611686018427387903)
+left_over(-4611686018427387904, -4611686018427387904)
+left_over(-4611686018427387904, -1)
+left_over(-4611686018427387904, 3)
+left_over(-4611686018427387904, 4611686018427387903)
+left_over(-4611686018427387905, -4611686018427387904)
+left_over(-4611686018427387905, -1)
+left_over(-4611686018427387905, 3)
+left_over(-4611686018427387905, 4611686018427387903)
+left_over(-4611686018427387903, -4611686018427387904)
+left_over(-4611686018427387903, -1)
+left_over(-4611686018427387903, 3)
+left_over(-4611686018427387903, 4611686018427387903)
+--- ore
+0
+4611686018427387903
+4611686018427387907
+9223372036854775807
+-1
+4611686018427387902
+4611686018427387906
+9223372036854775806
+-9223372036854775808
+-4611686018427387905
+-4611686018427387901
+-1
+-9223372036854775809
+-4611686018427387906
+-4611686018427387902
+-2
+-9223372036854775807
+-4611686018427387904
+-4611686018427387900
+0
+9223372036854775808
+4611686018427387905
+4611686018427387901
+1
+9223372036854775807
+4611686018427387904
+4611686018427387900
+0
+0
+-4611686018427387903
+-4611686018427387907
+-9223372036854775807
+-1
+-4611686018427387904
+-4611686018427387908
+-9223372036854775808
+1
+-4611686018427387902
+-4611686018427387906
+-9223372036854775806
+-21267647932558653966460912964485513216
+-4611686018427387904
+13835058055282163712
+21267647932558653961849226946058125312
+-21267647932558653961849226946058125312
+-4611686018427387903
+13835058055282163709
+21267647932558653957237540927630737409
+21267647932558653966460912964485513216
+4611686018427387904
+-13835058055282163712
+-21267647932558653961849226946058125312
+21267647932558653971072598982912901120
+4611686018427387905
+-13835058055282163715
+-21267647932558653966460912964485513215
+21267647932558653961849226946058125312
+4611686018427387903
+-13835058055282163709
+-21267647932558653957237540927630737409
+-1
+-4611686018427387904
+-4611686018427387903
+1537228672809129301
+1
+1
+4611686018427387904
+4611686018427387905
+4611686018427387903
+-1537228672809129301
+-1
+-1
+-4611686018427387904
+1537228672809129301
+1
+-1
+-4611686018427387903
+1537228672809129301
+1
+1
+4611686018427387904
+-1537228672809129302
+-2
+1
+4611686018427387905
+-1537228672809129302
+-2
+0
+4611686018427387903
+-1537228672809129301
+-1
+0
+0
+1
+1
+-1
+0
+0
+0
+0
+0
+2
+4611686018427387902
+-1
+0
+1
+4611686018427387901
+-4611686018427387903
+0
+0
+0
+
+=== chance reaches both ends, and nothing else
+--- type
+1 to 400 | map(i -> chance roll 3) | unique | sort
+1 to 100 | map(i -> chance roll 1) | unique
+--- ore
+[1, 2, 3]
+[1]
+
+=== what is asked of the wrong thing is answered with all it knows
+--- file index.ore
+Box {
+  name String
+  size Number
+}
+things: [Box(name: "a", size: 1), 2]
+one(i Number): things at i
+(one 1) name
+(one 1) colour
+--- ore .
+"a"
+Box does not know colour. It knows: name, size
+  index.ore line 8: (one 1) colour
+(exit 1)
+--- file index.ore
+things: shop all 1
+one(i Number): things at i
+(one 1) colour
+--- file shop/index.ore
+Box {
+  name String
+}
+Shop {
+  all(i Number) List
+}
+@share
+shop {
+  all(i Number): [Box(name: "a"), 2]
+}
+--- ore .
+Box does not know colour. It knows: name
+  index.ore line 3: (one 1) colour
+(exit 1)
+--- file index.ore
+shop all 1 | sum
+--- ore .
+Box does not take Number with +
+  index.ore line 1: shop all 1 | sum
+(exit 1)
+--- file index.ore
+shop all 1 | sort
+--- ore .
+Number does not take Box with <
+  index.ore line 1: shop all 1 | sort
+(exit 1)
+
+=== a table that is shared can be read by others, and is still not changed by them
+--- file tables.sql
+create table if not exists orders (id text primary key, name text);
+--- file shop/index.ore
+@share(orders)
+Order {
+  name String
+}
+--- file take.sql
+delete from orders
+--- file index.ore
+db tables
+db take
+--- ore .
+take.sql line 1: the table orders belongs to the folder shop, and only that folder can change it
+(exit 2)

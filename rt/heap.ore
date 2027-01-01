@@ -1,40 +1,43 @@
--- Memory. Everything a program makes is put here, one thing after another. When it is full, what is still in use
--- is copied to a new place, and the old place is given back.
---
--- The first word of a thing says what it is (the low 8 bits) and how long it is:
---   1 a number that is not small    {_, n, d}
---   3 a text                        {_, bytes ..., 0}
---   5 a list                        {_, how many, buffer}
---   7 the buffer of lists           {_, used, things ...}
---   9 a map                         {_, entries, names, buffer}, and instead of a length the line of the CSV it was read from
---  11 the buffer of maps            {_, used, entries, index}
---  13 the index of a map            {_, places ...}
---  15 the entries of a map          {_, (name, value, the entry before with the same name, hash) ...}
---  17 a record                      {_, type, things ...}
---  19 a block                       {_, code, values, things ...}
---  21 a task                        {_, state, answer, kind of failure, what went wrong}
---  23 a number that is only near    {_, bits}
---  25 a large whole number          {_, sign, bits ...}
+# Memory. Everything a program makes is put here, one thing after another. When it is full, what is still in use
+# is copied to a new place, and the old place is given back.
+#
+# The first word of a thing says what it is (the low 8 bits) and how long it is:
+#   1 a number that is not small    {_, n, d}
+#   3 a text                        {_, bytes ..., 0}
+#   5 a list                        {_, how many, buffer}
+#   7 the buffer of lists           {_, used, things ...}
+#   9 a dict                         {_, entries, names, buffer}, and instead of a length the line of the CSV it was read from
+#  11 the buffer of dicts            {_, used, entries, index}
+#  13 the index of a dict            {_, places ...}
+#  15 the entries of a dict          {_, (name, value, the entry before with the same name, hash) ...}
+#  17 a record                      {_, type, things ...}
+#  19 a block                       {_, code, values, things ...}
+#  21 a task                        {_, state, answer, kind of failure, what went wrong, trail}
+#  23 a number that is only near    {_, bits}
+#  25 a large whole number          {_, sign, bits ...}
 heap {
   start: {
-    p: map(many least)
+    p: dict(many least)
     core s("begin", p)
     core s("free", p)
     core s("young", young)
     core s("end", p + young)
-    core s("mapped", many least)
+    core s("dict_literal", many least)
   }
-  -- how much is made before it is worth looking for what is still in use. It fits in the fast memory of the processor
+  # how much is made before it is worth looking for what is still in use. It fits in the fast memory of the processor
   young: 12582912
-  map(n): {
+  dict(n): {
     p: core c_mmap(0, n, 3, 4098, 0 - 1, 0)
-    p = 0 - 1 then boot stop("there is no memory left") else p
+    if p = 0 - 1 { boot stop("there is no memory left") } else { p }
   }
-  -- asked before anything is taken, so that nothing moves in the middle of a piece of work
-  room(n): core g("free") + n + 64 > core g("end") then more(n) else 0
-  -- Moving something long costs more than leaving it where it is. So for long things there is more room before that
-  more(n): n > 1048576 && core g("free") + n - core g("begin") < 805306368 then core s("end", core g("free") + n + core g("young")) else collect(n)
-  -- whether this is a place in the heap of this thread
+  # asked before anything is taken, so that nothing moves in the middle of a piece of work
+  room(n): if core g("free") + n + 64 > core g("end") { more(n) } else { 0 }
+  # Moving something long costs more than leaving it where it is. So for long things there is more room before that
+  more(n): if beyond(n) { fails with("unexpected", "this is too long for the memory of this computer") } else { enough(n) }
+  beyond(n): n > 1073741824 && n > core c_sysconf(200) * core c_sysconf(29) # no test: where it begins depends on the computer
+  enough(n): if stays(n) { core s("end", core g("free") + n + core g("young")) } else { collect(n) } # no test: it changes only when the memory is cleaned
+  stays(n): n > 1048576 && core g("free") + n - core g("begin") < 805306368 # no test: it changes only the time
+  # whether this is a place in the heap of this thread
   mine(p): p >= core g("begin") && p < core g("free")
   take(n, head): {
     p: core g("free")
@@ -47,25 +50,25 @@ heap {
     old: core g("begin")
     used: core g("free") - old
     asked: core and(used * 4 + n + 67108864, 0 - 65536)
-    -- what is not touched costs nothing
-    want: asked < many least then many least else asked
+    # what is not touched costs nothing
+    want: if asked < many least { many least } else { asked }
     kept: core g("other") != 0 && core g("other size") >= want
-    core g("other") = 0 || kept then 0 else core c_munmap(core g("other"), core g("other size"))
-    size: kept then core g("other size") else want
-    p: kept then core g("other") else map(size)
+    if core g("other") = 0 || kept { 0 } else { core c_munmap(core g("other"), core g("other size")) }
+    size: if kept { core g("other size") } else { want }
+    p: if kept { core g("other") } else { dict(size) }
     core s("old", old)
     core s("old end", core g("free"))
-    was: core g("mapped")
+    was: core g("dict_literal")
     core s("begin", p)
     core s("free", p)
-    core s("mapped", size)
+    core s("dict_literal", size)
     roots
     core limb_trace(p)
     live: core g("free") - p
     core s("end", p + live * 3 + n + core g("young"))
     core s("moves", core g("moves") + 1)
-    -- the old place is used again the next time, unless much of it was touched
-    used > 268435456 then {
+    # the old place is used again the next time, unless much of it was touched
+    if used > 268435456 {
       core c_munmap(old, was)
       core s("other", 0)
     } else {
@@ -82,31 +85,34 @@ heap {
     core s("answer", copy(core g("answer")))
     0
   }
-  threads(t): t = 0 then 0 else {
+  threads(t): if t = 0 { 0 } else {
     range(core load(t, 8), core load(t, 24))
     range(t + 32, t + 56)
     range(t + 88, t + 104)
+    range(t + 112, t + 120)
     fresh(core load(t, 56))
     threads(core load(t, 80))
   }
-  fresh(f): f = 0 then 0 else {
+  fresh(f): if f = 0 { 0 } else {
     range(core load(f, 8) + 16, core load(f, 8) + 40)
+    range(core load(f, 8) + 80, core load(f, 8) + 88)
     fresh(core load(f, 16))
   }
-  lazies(l): l = 0 then 0 else {
+  lazies(l): if l = 0 { 0 } else {
     range(l + 16, l + 40)
+    range(l + 80, l + 88)
     lazies(core load(l, 56))
   }
-  -- every word from p up to q
-  range(p, q): p < q then {
+  # every word from p up to q
+  range(p, q): if p < q {
     v: core load(p, 0)
-    v > 15 && core and(v, 1) = 0 then core store(p, 0, moved(v)) else 0
+    if v > 15 && core and(v, 1) = 0 { core store(p, 0, moved(v)) } else { 0 }
     range(p + 8, q)
-  } else 0
-  copy(v): v < 16 || core and(v, 1) = 1 then v else moved(v)
-  moved(v): v < core g("old") || v > core g("old end") - 1 then v else {
+  } else { 0 }
+  copy(v): if v < 16 || core and(v, 1) = 1 { v } else { moved(v) }
+  moved(v): if v < core g("old") || v > core g("old end") - 1 { v } else {
     head: core load(v, 0)
-    core and(head, 1) = 0 then head else {
+    if core and(head, 1) = 0 { head } else {
       n: size(head)
       p: core g("free")
       core s("free", p + n)
@@ -114,49 +120,49 @@ heap {
       core store(v, 0, p)
     }
   }
-  words(from, to, n): n > 256 then core c_memcpy(to, from, n) else core limb_words(from, to, n)
+  words(from, to, n): if n > 256 { core c_memcpy(to, from, n) } else { core limb_words(from, to, n) }
   size(head): {
     kind: core and(head, 255)
     n: core shr(head, 8)
     kind when {
-      3: core and(n + 16, 0 - 8)
-      17: 16 + 8 * n
-      5, 1: 24
-      7, 25: 16 + 8 * n
-      23: 16
-      9, 11: 32
-      19: 24 + 8 * n
-      15: 8 + 32 * n
-      13: 8 + 8 * n
-      else: 40
+      3 -> core and(n + 16, 0 - 8)
+      17 -> 16 + 8 * n
+      5, 1 -> 24
+      7, 25 -> 16 + 8 * n
+      23 -> 16
+      9, 11 -> 32
+      19 -> 24 + 8 * n
+      15 -> 8 + 32 * n
+      13 -> 8 + 8 * n
+      else -> 48
     }
   }
-  -- What was copied may point to what was not copied yet. limb_trace goes through it, and leaves the rarer things to this
+  # What was copied may point to what was not copied yet. limb_trace goes through it, and leaves the rarer things to this
   one(p): {
     head: core load(p, 0)
     kind: core and(head, 255)
     n: size(head)
     kind when {
-      21: range(p + 16, p + n)
-      9, 19: range(p + 24, p + n)
-      11: range(p + 16, p + 32)
-      15: range(p + 8, p + n)
-      else: 0
+      21 -> range(p + 16, p + n)
+      9, 19 -> range(p + 24, p + n)
+      11 -> range(p + 16, p + 32)
+      15 -> range(p + 8, p + n)
+      else -> 0
     }
     n
   }
 }
 
--- Making things. The values are on the stack, from a.
+# Making things. The values are on the stack, from a.
 make {
-  -- n bytes that are not in the heap become a text
+  # n bytes that are not in the heap become a text
   text(p, n): {
     heap room(n + 24)
     t: blank(n)
     core c_memcpy(t + 8, p, n)
     t
   }
-  -- the room for it was asked for before
+  # the room for it was asked for before
   blank(n): {
     size: core and(n + 16, 0 - 8)
     t: heap take(size, n * 256 + 3)
@@ -164,7 +170,7 @@ make {
     core store(t, 0, n * 256 + 3)
     t
   }
-  number(n): core sar(core shl(n, 1), 1) = n then n * 2 + 1 else big(n, 1)
+  number(n): if core sar(core shl(n, 1), 1) = n { n * 2 + 1 } else { big(n, 1) }
   big(n, d): {
     heap room(24)
     p: heap take(24, 1)
@@ -172,7 +178,7 @@ make {
     core store(p, 16, d)
     p
   }
-  truth(x): x then 6 else 2
+  truth(x): if x { 6 } else { 2 }
   list(a, n): {
     heap room(8 * n + 48)
     raw_list(a, n)
@@ -183,7 +189,7 @@ make {
     heap words(a, b + 16, 8 * n)
     over(b, n)
   }
-  -- a list of the first n things of a buffer
+  # a list of the first n things of a buffer
   over(b, n): {
     l: heap take(24, 5)
     core store(l, 8, n)
@@ -208,22 +214,22 @@ make {
     heap words(a, p + 24, 8 * n)
     p
   }
-  -- names and values, one after the other
-  map(a, n): {
+  # names and values, one after the other
+  dict(a, n): {
     heap room(4 * n * 16 + 256 + 16 * 8 * n)
-    m: maps empty(n)
+    m: dicts empty(n)
     fill(a, n, m)
   }
-  fill(a, n, m): n = 0 then m else {
-    maps append(core load(m, 24), core load(a, 0), core load(a, 8), maps last(core load(m, 24), core load(a, 0), texts hash(core load(a, 0))), texts hash(core load(a, 0)))
+  fill(a, n, m): if n = 0 { m } else {
+    dicts append(core load(m, 24), core load(a, 0), core load(a, 8), dicts last(core load(m, 24), core load(a, 0), texts hash(core load(a, 0))), texts hash(core load(a, 0)))
     used: core load(core load(m, 24), 8)
     core store(m, 8, used)
-    core store(m, 16, maps names(m))
+    core store(m, 16, dicts names(m))
     fill(a + 16, n - 2, m)
   }
 }
 
--- A value is kept on the stack while something else is done that may move it.
+# A value is kept on the stack while something else is done that may move it.
 hold {
   put(v): {
     p: core top()

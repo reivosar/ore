@@ -5,12 +5,12 @@ Item {
   price Number
 }
 heavy {
-  build(n Number): 1 to n | each(i) { Item(name: "item " + i text, price: i * 3 / 2) }
-  again(k Number, sum Number): k = 0 then { sum } else { heavy again(k - 1, sum + (heavy build 5000 | where price > 100 | total price)) }
+  build(n Number): 1 to n | map(i -> Item(name: "item " + i text, price: i * 3 / 2))
+  again(k Number, sum Number): if k = 0 { sum } else { heavy again(k - 1, sum + (heavy build 5000 | filter price > 100 | sum price)) }
 }
 kept: heavy build 5000
 heavy again(60, 0)
-kept total price
+kept sum price
 kept last | name
 kept first | name
 --- ore .
@@ -22,8 +22,8 @@ kept first | name
 === going deep, and too deep
 --- file index.ore
 steps {
-  down(n Number): n = 0 then { 0 } else { 1 + steps down(n - 1) }
-  round_about(n Number, sum Number): n = 0 then { sum } else { steps round_about(n - 1, sum + n) }
+  down(n Number): if n = 0 { 0 } else { 1 + steps down(n - 1) }
+  round_about(n Number, sum Number): if n = 0 { sum } else { steps round_about(n - 1, sum + n) }
   forever(n Number): 1 + steps forever(n + 1)
 }
 steps down 100000
@@ -39,12 +39,12 @@ steps down 10
 === long lists, long texts and many names
 --- file index.ore
 all: 1 to 20000
-all total
-all sort(n) { 0 - n } | first 2
-text: all each(n) { n text } | join ","
+all sum
+all sort(n -> 0 - n) | first 2
+text: all map(n -> n text) | join ","
 text size
 text split "," | last | number
-names: all fold(m: {}, n) { m put("name " + n text, n) }
+names: all reduce({}, (m, n) -> m put("name " + n text, n))
 names size
 names find "name 19999"
 names find "name 20001" | else(e) { e }
@@ -59,10 +59,10 @@ names find "name 20001" | else(e) { e }
 
 === ids made one right after the other stay in order
 --- file index.ore
-ids: 1 to 10000 | each(i) { (ID new) text }
+ids: 1 to 10000 | map(i -> (ID new) text)
 sorted: ids sort
 sorted = ids
-ids fold(m: {}, d) { m put(d, true) } | size
+ids reduce({}, (m, d) -> m put(d, true)) | size
 --- ore .
 true
 10000

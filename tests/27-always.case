@@ -1,0 +1,80 @@
+=== whole numbers and fractions: what always holds
+--- always
+(a Whole, b Whole) -> b = 0 || (a quotient b) * b + (a remainder b) = a
+(a Number, b Number) -> b = 0 || b absolute > 1000 || ((a * 1_000_000_000) remainder (b * 1_000_000_000)) = (a remainder b) * 1_000_000_000
+(a Number, b Number) -> b = 0 || b absolute > 1000 || ((a * 1_000_000_000) quotient (b * 1_000_000_000)) = (a quotient b)
+(a Whole, b Whole) -> b = 0 || (if b > 0 { (a remainder b) >= 0 && (a remainder b) < b } else { (a remainder b) <= 0 && (a remainder b) > b })
+(a Number) -> a floor <= a && a < a floor + 1 && a ceiling >= a && a ceiling - 1 < a
+(a Number) -> a absolute >= 0 && (a absolute = a || a absolute = 0 - a)
+(a Number, b Number) -> (a < b) = (b > a) && (a <= b) = (not (a > b)) && (a = b) = (a >= b && a <= b)
+(a Number) -> a text number = a
+(a Number, n Place) -> n < 0 || a near / 1 = a near && (a decimals n) number = (a round n)
+(a Number, n Place) -> (a round n | round n) = (a round n)
+
+=== 1 to 3: what always holds
+--- always
+(a Place, b Number) -> b > 100 || (a to b) all(n -> n >= a && n <= b)
+(a Number, n Place) -> (a to (a + n)) size = (if n < 0 { 0 } else { n + 1 }) || a absolute > 1000000000
+(a Place, b Place) -> (a to b | sum) = (if b < a { 0 } else { (a + b) * (b - a + 1) / 2 })
+
+=== texts: what always holds
+--- always
+(s String, n Place) -> n < 0 || (s first n) + (s skip n) = s && (s first n | size) <= n
+(s String, n Place) -> n < 0 || n >= s size || (s skip (s size - n)) = (s last n)
+(s String, n Place) -> n < 1 || (s pieces n | join) = s && (s pieces n | all(p -> p size <= n))
+(s String, n Place) -> n < 1 || (s slices n | size) = ([0, s size - n + 1] | largest)
+(s String, n Place) -> (s repeat n | size) = ([0, s size * n] | largest)
+(s String) -> s reverse reverse = s && s characters reverse join = s reverse
+(s String) -> s to_json json = s && s base64 from_base64 = s && s bytes bytes = s
+(s String, t String) -> t = "" || (s split t | join t) = s && (s split t | size) = (s count_of t) + 1
+(s String, t String, u String) -> (s + t + u) has t
+(s String, t String) -> t = "" || s has t || (s count_of t) = 0 && (s replace(t, "x")) = s
+(s String, t String) -> t = "" || not (s has t) || (s first ((s place_of t) - 1)) + t + (s skip ((s place_of t) - 1 + t size)) = s
+(s String, t String) -> (s + t) starts s && (s + t) ends t && (s + t) has s
+(s String, n Place) -> (s pad_left n | trim) = s trim && (s pad_right n | trim) = s trim
+(s String) -> s characters map(c -> c code character) join = s
+
+=== lists: what always holds
+--- always
+(l List[Number], n Place) -> n < 0 || (l first n) + (l skip n) = l
+(l List[Number], n Place) -> n < 1 || n > l size || (l first n | last) = (l at n) && (l put(n, 7) | at n) = 7 && (l put(n, 7) | size) = l size
+(l List[Number], m List[Number]) -> (l + m) = (m reduce(l, (all, x) -> all add x)) && (l = m) = (l to_json = m to_json)
+(l List[Number], n Number) -> (l has n) = (l any(x -> x = n)) && (l count_of n) = (l filter(x -> x = n) | size)
+(l List[Number], n Place) -> n < 1 || (l pieces n | flat) = l && (l slices n | size) = ([0, l size - n + 1] | largest)
+(l List[Number]) -> (l sort | slices 2 | all(p -> p first <= p last)) && (l sort | size) = l size && l reverse reverse = l
+(l List[Number]) -> l empty || (l largest) = (l sort | last) && (l smallest) = (l sort | first)
+(l List[String]) -> (l unique | size) = (l counts | size) && (l counts | values | sum) = l size
+(l List[String]) -> l to_json json = l
+(l List[Number]) -> (l group(x -> x > 0) | map(g -> g items size) | sum) = l size
+
+=== dates: what always holds
+--- always
+(d Date) -> d text date = d
+(d Date, n Duration) -> d year < 3 || d year > 9997 || (d + n) - d = n && (d + n) - n = d
+(d Date, n Duration) -> d year < 3 || d year > 9997 || ((d + n) < d) = (n < 0 seconds)
+
+=== texts that are nearly the same are not the same
+--- always
+(s String, t String) -> (s = t) = (s to_json = t to_json) && (s != t) = (not (s = t))
+(s String, t String, n Place) -> (s repeat n) + "x" + t != (s repeat n) + "y" + t
+(s String, t String) -> [s < t, s = t, s > t] count_of true = 1
+(s String, t String) -> ({} put(s, 1) put(t, 2) | find t) = 2 && ({} put(s, 1) put(t, 2) | size) = (if s = t { 1 } else { 2 })
+
+=== a Dict finds what was put into it, and nothing else
+--- always
+(l List[String], s String) -> (l reduce({}, (d, x) -> d put(x, x size)) | keys) = l unique
+(l List[String], s String) -> (l reduce({}, (d, x) -> d put(x, x size)) | has s) = (l has s)
+(l List[Whole], n Whole) -> (l counts | find n text | else { 0 }) = (l count_of n)
+(n Place) -> (1 to n * 40 | reduce({}, (d, i) -> d put("k$i", i)) | map((k, v) -> if k = "k$v" { v } else { 0 - 1000000 }) | sum) = (if n < 1 { 0 } else { n * 40 * (n * 40 + 1) / 2 })
+(n Place) -> not (1 to n * 40 | reduce({}, (d, i) -> d put("k$i", i)) | has "k$(n * 40 + 1)") || n < 1
+
+=== sums and products come back
+--- always
+(a Whole, b Whole) -> b = 0 || a * b / b = a && a + b - b = a && a - b + b = a
+(a Whole, b Whole, c Whole) -> (a + b) * c = a * c + b * c && a * b = b * a && a - b = 0 - (b - a)
+(a Place, b Place, c Place) -> b = 0 || c = 0 || a / b + c / b = (a + c) / b && a / b / c = a / (b * c)
+(a Number, b Number) -> a absolute > 1000000000 || b absolute > 1000000000 || a + b - b = a && a * 2 - a = a
+(a Whole, n Place) -> n < 0 || a ** n * a = a ** (n + 1)
+(a Whole, b Whole) -> (a > b) = (a - b > 0) && (a = b) = (a - b = 0) && ([a, b] | sort | last) = ([b, a] | largest)
+(a Place, b Place) -> b = 0 || ((a / b) quotient 1) = (a quotient b) && a / b * b = a
+(a Whole) -> (a * a) root = a absolute

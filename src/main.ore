@@ -1,212 +1,251 @@
 main {
   start: {
-    a: core arguments()
-    -- ore makes the next ore: its source, the runtime, and where to put it
+    typed: core arguments()
+    # ore debug is for everything that runs an app
+    debug: typed size > 0 && typed _at 0 = "debug"
+    core share("debug", debug)
+    from_editor: debug && typed size = 2 && typed _at 1 = "--dap"
+    a: when {
+      from_editor -> editor begin
+      debug -> lists part(typed add ".", 1, if typed size < 2 { 2 } else { typed size })
+      else -> typed
+    }
+    if from_editor {
+      started(a) | else(e) { editor lost(e) }
+      editor ended(0)
+    } else { started(a) }
+  }
+  started(a List): {
     when {
-      a size = 4 && a _at 0 = "--make": {
-        made: files_of_mac ore(a _at 1, a _at 2)
-        -- macOS remembers the signature of a file that was started, so the old file goes first
-        { core file_delete(a _at 3) } | else(e) { done }
-        core file_write(a _at 3, made)
-        core file_mode(a _at 3, 493)
+      itself knows(a) -> itself start(a)
+      a size = 0 -> prompt start
+      a _at 0 = "test" -> {
+        rest: lists part(a, 1, a size)
+        coverage asked(rest filter(w -> w starts "--"))
+        folders: rest filter(w -> not (w starts "--"))
+        test(if folders size > 0 { folders _at 0 } else { "." })
       }
-      a size = 0: prompt start
-      a _at 0 = "test": test(a size > 1 then a _at 1 else ".")
-      a _at 0 = "tidy": tidy(a size > 1 then a _at 1 else ".")
-      else: app(a _at 0, lists part(a, 1, a size))
+      a _at 0 = "tidy" -> tidy(if a size > 1 { a _at 1 } else { "." })
+      else -> app(a _at 0, lists part(a, 1, a size))
     }
   }
 
-  load(path String, testing Bool): {
+  # runs: whether the lines of index.ore run, and db tables with them
+  load(path String, testing Bool, runs Bool): {
     file: core file_info(path)
-    p: file _at 3 then projects read(path ends "/" then path _cut(0, path _size - 1) else path, testing) else projects read_one(path, testing)
-    p wrong size > 0 then {
-      p wrong each(w) { core err(told(w) + "\n") }
-      core exit(2)
+    p: if file _at 3 { projects read(if path ends "/" { path _cut(0, path _size - 1) } else { path }, testing) } else { projects read_one(path, testing) }
+    if p wrong size > 0 {
+      refused(p wrong map(w -> told(w)))
     } else {
-      ready(p, file _at 3 then (path ends "/" then path else path + "/") + "data.db" else folder_of(path) + "data.db", testing)
-      misfits: testing then [] else compared(p)
-      misfits size > 0 then {
-        misfits each(w) { core err(told(w) + "\n") }
-        core exit(2)
-      } else {
+      ready(p, if file _at 3 { (if path ends "/" { path } else { path + "/" }) + "data.db" } else { folder_of(path) + "data.db" }, testing)
+      misfits: if testing { [] } else { compared(p, p makes && runs) }
+      if misfits size > 0 { refused(misfits map(w -> told(w))) } else {
         lost: unset(p, testing)
-        lost each(w) { core err("settings: " + w + "\n") }
-        lost size > 0 then core exit(2) else remarks(p)
+        if lost size > 0 { refused(lost map(w -> "settings: " + w)) } else { remarks(p) }
       }
     }
     p
   }
-  unset(p Program, testing Bool): environs fill(maps values(p world types) where(d) { d object && d name = "settings" }, testing)
-  -- what could be written better is told, and the app runs all the same
-  remarks(p Program): styles notes(p read) each(w) { core err("note: " + told(w) + "\n") }
+  # an app with a mistake in it does not start
+  refused(lines List): {
+    for w in lines { core err(w + "\n") }
+    if editor on { editor lost(lines join "\n") } else { core exit(2) }
+  }
+  leave(code Number): if editor on { editor ended(code) } else { core exit(code) }
+  unset(p Program, testing Bool): environs fill(dicts values(p world types) filter(d -> d object && d name = "settings"), testing)
+  # what could be written better is told, and the app runs all the same
+  remarks(p Program): styles notes(p read) map(w -> core err("note: " + told(w) + "\n"))
   tidy(path String): {
     r: tidying files(path)
-    r changed each(f) { core out(f + " is laid out\n") }
-    r wrong each(w) { core err(told(w) + "\n") }
+    for f in r changed { core out(f + " is laid out\n") }
+    for w in r wrong { core err(told(w) + "\n") }
     when {
-      r wrong size > 0: core exit(2)
-      r changed size = 0: core out("everything is tidy\n")
-      else: done
+      r wrong size > 0 -> leave(2)
+      r changed size = 0 -> core out("everything is tidy\n")
+      else -> done
     }
   }
-  folder_of(path String): lists part(path split "/", 0, (path split "/") size - 1) each(x) { x + "/" } | join
-  told(w Map): core map_has(w, "file") then w file + " line " + w line text + ": " + w text else w text
-  -- puts the program where it can run
+  folder_of(path String): lists part(path split "/", 0, (path split "/") size - 1) map(x -> x + "/") | join
+  told(w Dict): if core dict_has(w, "file") { w file + " line " + w line text + ": " + w text } else { w text }
+  # puts the program where it can run
   ready(p Program, database String, testing Bool): {
     lost: environs read(database _cut(0, database _size - 7), testing)
-    lost each(w) { core err(told(w) + "\n") }
-    lost size > 0 then core exit(2) else done
+    if lost size > 0 { refused(lost map(w -> told(w))) } else { done }
+    coverage start
     machine load(p unit)
     core share("testing", testing)
-    testing then done else core share("database file", database)
+    if testing { done } else { core share("database file", database) }
     shared(p)
   }
   shared(p Program): {
     core share("again", p again)
-    maps values(p world types) each(d) {
-      promises: maps values(d ops) where(s) { s promise } | each(s) { s word }
-      promises size > 0 then core share("promises " + d id, promises) else core share("words " + d id, d attrs + core map_keys(d ops))
+    core share("stop words", p words)
+    core share("tables", p stores)
+    for d in dicts values(p world types) {
+      promises: dicts values(d ops) filter(s -> s promise) | map(s -> s word)
+      if promises size > 0 { core share("promises " + d id, promises) } else { core share("words " + d id, d attrs + core dict_keys(d ops)) }
     }
-    core share("messages", core map_has(p world types, "/messages") then core global("/messages") else done)
-    p shares each(s) { s name = "log" || s name = "network" then core share(s name, core global(s id)) else done }
+    core share("messages", if core dict_has(p world types, "/messages") { core global("/messages") } else { done })
+    p shares map(s -> if s name = "log" || s name = "network" { core share(s name, core global(s id)) } else { done })
   }
 
-  -- the types and the SQL of the app, held against the database that is there
-  compared(p Program): not (prompt exists(core shared("database file"))) then [] else {
-    types: maps values(p world types) where(d) { not (d object) && (d attrs has "_saved") } fold(out: [], d) {
-      table: conventions plural(conventions small(d name))
-      columns: base columns(table) each(c) { c _at 0 }
-      columns size = 0 then out else {
-        lost: (lists numbers(0, d attrs size, [])) where(i) {
-          want: d kinds _at i
-          name: d attrs _at i
-          name starts "_" || want starts "List[" && not kept scalar(want) then false else not (columns has (kept scalar(want) then name else name + "_id"))
-        }
-        out + (lost each(i) { {file: d file, line: d line, text: "the table " + table + " has no column " + d attrs _at i} })
-      }
-    }
-    made: maps values(p world queries) where(q) { q making }
-    queries: maps values(p world queries) where(q) { not (q making) } fold(out: [], q) {
+  # the types and the SQL of the app, held against the database that is there. makes: db tables will add what is missing
+  compared(p Program, makes Bool): if not (prompt exists(core shared("database file"))) { [] } else {
+    added: if makes { p stores filter(t -> not (t hand)) } else { [] }
+    types: dicts values(p world types) filter(d -> not (d object) && (d attrs has "_saved") && not (added any(t -> t file = d file && t type = d name))) reduce([], (out, d) -> out + lacking(d, p makes && (p stores any(t -> t type = d name && not (t hand)))))
+    strange: p stores reduce([], (out, t) -> {
+      stopped: if added has t { stores blocked(t, stores looked(t name)) } else { [] }
+      wrong: stores misfits(t) filter(w -> not (added has t && w has "cannot be empty"))
+      out + ((wrong + stopped) map(w -> {file: t file, line: t line, text: w}))
+    })
+    to_make: {makers: dicts values(p world queries) filter(q -> q making), stores: p stores filter(t -> not (t hand)), added: added}
+    queries: dicts values(p world queries) filter(q -> not (q making)) reduce([], (out, q) -> {
       tried: { base ask("explain " + (queries_text(q tree) join), []) } | else(e) { e }
-      core type_of(tried) = "String" && not to_come(tried, made) then out add {file: q path, line: 1, text: tried} else out
+      if core type_of(tried) = "String" && not to_come(tried, to_make) { out add {file: q path, line: 1, text: tried} } else { out }
+    })
+    types + strange + queries
+  }
+  # made: db tables would add it, and does not run now
+  lacking(d Def, made Bool): {
+    table: stores table_of(d)
+    columns: base columns(table) map(c -> c _at 0)
+    if columns size = 0 { [] } else {
+      lost: (lists numbers(0, d attrs size, [])) filter(i -> {
+        want: d kinds _at i
+        name: d attrs _at i
+        if name starts "_" || want starts "List[" && not kept scalar(want) { false } else { not (columns has (if kept scalar(want) { name } else { name + "_id" })) }
+      })
+      lost map(i -> {file: d file, line: d line, text: "the table " + table + " has no column " + d attrs _at i + (if made { ". Run the app once, and db tables adds it" } else { "" })})
     }
-    types + queries
   }
-  -- a table that is not there yet, but is written in tables.sql, is made when the app runs
-  to_come(said String, made List): {
-    before: "the database says: no such table: "
-    said starts before && made any(q) { projects mentions(q sql, said _cut(before _size, said _size) lower) }
+  # what is not there yet, but is made when the app runs
+  to_come(said String, to_make Dict): {
+    after: before -> if said starts before { said _cut(before _size, said _size) lower } else { "" }
+    table: core run(after, "the database says: no such table: ")
+    column: core run(after, "the database says: no such column: ") split "." | last
+    when {
+      table != "" -> to_make makers any(q -> projects mentions(q sql, table)) || (to_make stores any(t -> t name = table))
+      column != "" -> to_make added any(t -> t columns any(c -> c name = column))
+      else -> false
+    }
   }
-  -- a query with everything in it and nothing given, only to see whether its names are right
+  # a query with everything in it and nothing given, only to see whether its names are right
   queries_text(n Node): {
     n kind when {
-      "str": [n text]
-      "list": n kids fold(out: [], k) { out + queries_text(k) }
-      "then": queries_text(n kids _at 1)
-      else: {
+      "str" -> [n text]
+      "list" -> n kids reduce([], (out, k) -> out + queries_text(k))
+      "then" -> queries_text(n kids _at 1)
+      else -> {
         n text when {
-          "queries.put": [n kids _at 1 text = "true" then "(null)" else "null"]
-          "queries.joined": queries_text(n kids _at 0 kids _at 1 kids _at 1)
-          else: []
+          "queries.put" -> [if n kids _at 1 text = "true" { "(null)" } else { "null" }]
+          "queries.joined" -> queries_text(n kids _at 0 kids _at 1 kids _at 1)
+          else -> []
         }
       }
     }
   }
 
-  -- typed: what follows the folder in the terminal, as in ore myapp sales close 2026-12-31
+  # typed: what follows the folder in the terminal, as in ore myapp sales close 2026-12-31
   app(path String, typed List): {
-    p: load(path, false)
-    { typed size = 0 then run(p lines, 0) else show(typed_message(p, typed)) } | else(e) {
-      core err(e + "\n")
+    p: load(path, false, typed size = 0)
+    stops begin(path)
+    { if typed size = 0 { run(p lines, 0) } else { show(typed_message(p, typed)) } } | else(e) {
+      place: trails failed
+      stops failed(e, false)
+      core err(e + place + "\n")
       base close
-      core exit(1)
+      leave(1)
     }
     when {
-      typed size > 0: later finish
-      core shared("open") != done: http serve
-      core shared("batches") = true: asleep
-      else: later finish
+      typed size > 0 -> later finish
+      core shared("open") != done -> http serve
+      core shared("batches") = true -> asleep
+      else -> later finish
     }
     base close
   }
-  -- one message from the terminal. The lines of index.ore do not run, so a batch does not open an API on its way
-  typed_message(p Program, typed List): {
-    name: typed _at 0
-    own: core map_has(p world names, "") then core map_get(p world names, "") else { {} }
+  # one message from the terminal. The lines of index.ore do not run, so a batch does not open an API on its way
+  typed_message(p Program, words List): {
+    name: words _at 0
+    own: if core dict_has(p world names, "") { core dict_get(p world names, "") } else { {} }
+    # an operation outside { } is asked by its name alone
+    typed: if core dict_has(own, name) && core dict_get(own, name) how = "lone" { [name] + words } else { words }
     to: when {
-      core map_has(own, name): core map_get(own, name)
-      core map_has(p outer, name): core map_get(p outer, name)
-      else: {id: "", kind: ""}
+      core dict_has(own, name) -> core dict_get(own, name)
+      core dict_has(p outer, name) -> core dict_get(p outer, name)
+      else -> {id: "", kind: ""}
     }
-    -- an object is known by itself in its own folder, and by its interface everywhere else
-    unknown: core map_has(own, name) then to kind != to id else to id = ""
-    unknown || not (core map_has(p world types, to kind)) then core failure("input", "there is no object named " + name) else {
-      ops: core map_get(p world types, to kind) ops
-      understands: "It understands: " + (core map_keys(ops) where(w) { not (w starts "_") } | join ", ")
+    # an object is known by itself in its own folder, and by its interface everywhere else
+    unknown: if core dict_has(own, name) { to kind != to id } else { to id = "" }
+    if unknown || not (core dict_has(p world types, to kind)) { core failure("input", "there is no object named " + name) } else {
+      ops: core dict_get(p world types, to kind) ops
+      understands: "It understands: " + (core dict_keys(ops) filter(w -> not (w starts "_")) | join ", ")
       when {
-        typed size = 1: core failure("input", name + " needs to be told what to do. " + understands)
-        not (core map_has(ops, typed _at 1)): core failure("input", name + " does not understand " + typed _at 1 + ". " + understands)
-        else: {
-          s: core map_get(ops, typed _at 1)
+        typed size = 1 -> core failure("input", name + " needs to be told what to do. " + understands)
+        not (core dict_has(ops, typed _at 1)) -> core failure("input", name + " does not understand " + typed _at 1 + ". " + understands)
+        else -> {
+          s: core dict_get(ops, typed _at 1)
           given: lists part(typed, 2, typed size)
           least: needed(s kinds, s kinds size)
-          given size > s params size || given size < least then {
-            names: s params size = 0 then "" else " (" + (s params join ", ") + ")"
-            core failure("input", s word + " takes " + (least < s params size then "$least to " else "") + projects values_text(s params size) + names + ", not " + given size text)
+          if given size > s params size || given size < least {
+            names: if s params size = 0 { "" } else { " (" + (s params join ", ") + ")" }
+            core failure("input", s word + " takes " + (if least < s params size { "$least to " } else { "" }) + projects values_text(s params size) + names + ", not " + given size text)
           } else {
-            core send(core global(to id), s word, doors ready(to id, s word, s params, lists numbers(0, s params size, []) each(i) {
-              i < given size then checks tried(s params _at i, () { doors from_terminal(given _at i, s kinds _at i, s params _at i) }) else { {value: done, errors: []} }
-            }))
+            core send(core global(to id), s word, doors ready(to id, s word, s params, lists numbers(0, s params size, []) map(i -> {
+              if i < given size { checks tried(s params _at i, () -> doors from_terminal(given _at i, s kinds _at i, s params _at i)) } else { {value: done, errors: []} }
+            })))
           }
         }
       }
     }
   }
-  -- how many values there have to be: the last ones can be Optional
-  needed(kinds List, i Number): i > 0 && kinds _at (i - 1) starts "Optional[" then needed(kinds, i - 1) else i
+  # how many values there have to be: the last ones can be Optional
+  needed(kinds List, i Number): if i > 0 && kinds _at (i - 1) starts "Optional[" { needed(kinds, i - 1) } else { i }
   asleep: {
     core wait(3600000)
     asleep
   }
   run(lines List, i Number): {
-    i = lines size then done else {
+    if i = lines size { done } else {
       l: lines _at i
-      l type = "" then {
+      if l type = "" {
         when {
-          core bit_and(l does, 2) != 0: core global(l word)
-          core bit_and(l does, 1) != 0: ahead(l word)
-          else: done
+          core bit_and(l does, 2) != 0 -> core global(l word)
+          core bit_and(l does, 1) != 0 -> ahead(l word)
+          else -> done
         }
-      } else show(core send(core global(l type), l word, []))
+      } else { show(core send(core global(l type), l word, [])) }
       run(lines, i + 1)
     }
   }
-  -- a name that waits is started at once, and waited for where it is used
+  # a name that waits is started at once, and waited for where it is used
   ahead(id String): {
-    core task(() { core global(id) | else(e) { done } })
+    core task(() -> core global(id) | else(e) { done })
     done
   }
-  show(thing): core type_of(thing) = "Done" then done else core out(shower answer(thing) + "\n")
+  show(thing): if core type_of(thing) = "Done" { done } else { core out(shower answer(thing) + "\n") }
 
   test(path String): {
-    p: load(path, true)
-    makers: maps values(p world queries) where(q) { q making }
+    p: load(path, true, true)
+    stops begin(path)
+    makers: dicts values(p world queries) filter(q -> q making)
     core set_cell("tests", [])
-    p tests each(t) {
+    for t in p tests {
       core share("database", core sql_open(":memory:"))
-      makers each(q) { base run(q sql) }
-      core share("again", p unit names each(n) { n id })
+      stores make("")
+      for q in makers { base run(q sql) }
+      core share("again", p unit names map(n -> n id))
       core set_cell("tests", core cell("tests") + results(p, t))
     }
     all: core cell("tests")
-    bad: all where(r) { not (r _at 0) }
-    bad each(r) { core out(r _at 1 + "\n") }
+    bad: all filter(r -> not (r _at 0))
+    for r in bad { core out(r _at 1 + "\n") }
     remarks: styles notes(p read) size
-    core out((all size - bad size) text + " passed, " + bad size text + " failed" + (remarks > 0 then ", " + remarks text + (remarks = 1 then " note" else " notes") else "") + "\n")
-    bad size > 0 || remarks > 0 then core exit(1) else done
+    core out((all size - bad size) text + " passed, " + bad size text + " failed" + (if remarks > 0 { ", " + remarks text + (if remarks = 1 { " note" } else { " notes" }) } else { "" }) + "\n")
+    enough: coverage report
+    if bad size > 0 || remarks > 0 || not enough { leave(1) } else { done }
   }
-  results(p Program, t Map): core renew(p unit names each(n) { n id }, () {
+  results(p Program, t Dict): core renew(p unit names map(n -> n id), () -> {
     core set_cell("tests", [])
     core send(core global("/_tests"), t word, [])
     later finish
@@ -214,111 +253,115 @@ main {
   })
 }
 
--- Where a program runs.
+# Where a program runs.
 machine {
-  load(u Unit): core install(images memory(u))
+  load(u Unit): {
+    made: images memory(u)
+    trails known(core install(made code), made code _size, made places)
+  }
 }
 
--- One line at a time. What a line names stays for the lines after it.
+# One line at a time. What a line names stays for the lines after it.
 prompt {
   start: {
-    mine: exists("index.ore") then main load(".", false) else {
+    mine: if exists("index.ore") { main load(".", false, false) } else {
       p: projects build(".", projects no_files, false, "index.ore")
       main ready(p, "data.db", false)
       p
     }
-    -- the lines of the app wait for ore to be given its folder. Here only its names are used
-    kept: mine read each(r) { {file: r file, nodes: r nodes where(x) { ["typedef", "object", "named"] has x node kind }, wrong: []} }
+    # the lines of the app wait for ore to be given its folder. Here only its names are used
+    kept: mine read map(r -> {file: r file, nodes: r nodes filter(x -> ["typedef", "object", "named"] has x node kind), wrong: []})
     talk({read: kept, mine: [], queries: mine queries, words: mine words, line: "", answer: ""}, core terminal())
     base close
   }
   exists(path String): { core file_info(path) _at 1 >= 0 } | else(e) { false }
 
-  talk(s Map, person Bool): {
+  talk(s Dict, person Bool): {
     text: entry("", person)
-    text = done then { person then core out("\n") else done }
-    else text trim when {
-      "": talk(s, person)
-      "keep": {
+    if text = done { if person { core out("\n") } else { done } } else { text trim when {
+      "" -> talk(s, person)
+      "keep" -> {
         keep(s)
         talk(s, person)
       }
-      else: talk(turn(s, text), person)
-    }
+      else -> talk(turn(s, text), person)
+    } }
   }
-  -- one line, or more of them while a bracket is open, or while only marks are there
+  # one line, or more of them while a bracket is open, or while only marks are there
   entry(before String, person Bool): {
-    person then core out(before = "" then "> " else "  ") else done
+    if person { core out(if before = "" { "> " } else { "  " }) } else { done }
     line: core line() | else(e) { done }
-    line = done then { before = "" then done else before } else {
+    if line = done { if before = "" { done } else { before } } else {
       all: before + line
-      open(all) then entry(all + "\n", person) else all
+      if open(all) { entry(all + "\n", person) } else { all }
     }
   }
   open(text String): {
     t: Lexer(file: "", src: text) tokens
-    -- a mark alone waits for what it is about
-    t _at 0 kind = "@" && t _at(Reader(file: "", t: t, words: {}, own: {}, near: {}, lib: false) marked_thing(0)) kind = "end"
+    # a mark alone waits for what it is about
+    t _at 0 kind = "@" && t _at(Reader(file: "", t: t, words: {}, own: {}, near: {}, lib: false, asks: false) marked_thing(0)) kind = "end"
   } | else(e) { e ends "is never closed" }
 
   file: {path: "", folder: "", name: "index.ore"}
-  turn(s Map, text String): {
+  turn(s Dict, text String): {
     r: { [take(s, text), ""] } | else(e) { [done, e] }
-    r _at 1 = "" then r _at 0 else {
+    if r _at 1 = "" { r _at 0 } else {
       core err(r _at 1 + "\n")
       s
     }
   }
-  take(s Map, text String): {
-    tokens: told(() { Lexer(file: "", src: text) tokens })
+  take(s Dict, text String): {
+    tokens: told(() -> Lexer(file: "", src: text) tokens)
     stop(projects private(tokens, ""))
     words: projects user_words(tokens, 0, "", {words: s words, wrong: []})
     stop(words wrong)
-    nodes: told(() { Reader(file: "", t: tokens, words: words words, own: {}, near: {}, lib: false) program }) where(n) { n kind != "gap" } each(n) { projects unmarked(n, []) }
-    names: nodes where(x) { ["typedef", "object", "named"] has x node kind } each(x) { x node text }
-    older: s mine where(x) { not (names has x node text) }
-    mine: older + (nodes where(x) { ["typedef", "object", "named"] has x node kind })
-    -- a name that is given again at the prompt takes the place of the old one
-    read: s read each(r) { r file folder = "" then { {file: r file, nodes: r nodes where(x) { not (mine any(y) { y node text = x node text }) }, wrong: []} } else r }
-    lines: nodes where(x) { not (["typedef", "object", "named"] has x node kind) }
+    known: (s read reduce([], (out, r) -> if r file folder = "" { out + r nodes } else { out }) + s mine) filter(x -> projects is_lone(x node)) reduce({}, (m, x) -> core dict_put(m, x node text, projects takes(x node)))
+    nodes: told(() -> projects reader("", tokens, words words, known) program) filter(n -> n kind != "gap") map(n -> projects unmarked(n, []))
+    names: nodes filter(x -> ["typedef", "object", "named"] has x node kind) map(x -> x node text)
+    older: s mine filter(x -> not (names has x node text))
+    mine: older + (nodes filter(x -> ["typedef", "object", "named"] has x node kind))
+    # a name that is given again at the prompt takes the place of the old one
+    read: s read map(r -> if r file folder = "" { {file: r file, nodes: r nodes filter(x -> not (mine any(y -> y node text = x node text))), wrong: []} } else { r })
+    lines: nodes filter(x -> not (["typedef", "object", "named"] has x node kind))
     p: projects joined(read add {file: file, nodes: mine + lines, wrong: []}, s queries, words words, false, "index.ore")
     stop(p wrong)
-    news: names each(n) { "/" + n }
-    machine load(Unit(types: p unit types where(t) { t id = "/_lines" || news has t id }, names: p unit names where(n) { news has n id }))
+    # a policy is a part of every type that follows it
+    news: (if names has "policies" { mine map(x -> x node text) } else { names }) map(n -> "/" + n)
+    machine load(Unit(types: p unit types filter(t -> t id = "/_lines" || news has t id), names: p unit names filter(n -> news has n id)))
     main shared(p)
-    stop(main unset(p, false) each(w) { {text: "settings: " + w} })
+    stop(main unset(p, false) map(w -> {text: "settings: " + w}))
     next: {read: s read, mine: mine, queries: s queries, words: words words, line: text, answer: ""}
-    p lines where(l) { l type != "" || news has l word } | fold(state: next, l) { one(state, l) }
+    p lines filter(l -> l type != "" || news has l word) | reduce(next, (state, l) -> one(state, l))
   }
-  one(state Map, l Map): {
-    l type = "" then {
+  one(state Dict, l Dict): {
+    if l type = "" {
       when {
-        core bit_and(l does, 2) != 0: core global(l word)
-        core bit_and(l does, 1) != 0: main ahead(l word)
-        else: done
+        core bit_and(l does, 2) != 0 -> core global(l word)
+        core bit_and(l does, 1) != 0 -> main ahead(l word)
+        else -> done
       }
       state
     } else {
-      r: { ["", core send(core global(l type), l word, [])] } | else(e) { [core cell("kind"), e] }
-      r _at 0 = "" then {
+      r: { ["", core send(core global(l type), l word, [])] } | else(e) { [core cell("kind"), e, trails failed] }
+      if r _at 0 = "" {
         main show(r _at 1)
-        core shared("open") != done && core shared("serving") = done then {
-          core task(() { http serve | else(e) { core err(e + "\n") } })
+        if core shared("open") != done && core shared("serving") = done {
+          core task(() -> http serve | else(e) { core err(e + "\n") })
           core wait(50)
-        } else done
-        state put("answer", core type_of(r _at 1) = "Done" then "" else shower literal(r _at 1))
+        } else { done }
+        state put("answer", if core type_of(r _at 1) = "Done" { "" } else { shower literal(r _at 1) })
       } else {
-        core err(r _at 1 + "\n")
+        core err(r _at 1 + r _at 2 + "\n")
         state put("answer", "fail " + texts quoted(r _at 1))
       }
     }
   }
-  -- a mistake at the prompt needs no file and no line
-  told(do Block): core run(do) | else(e) { core failure("input", core text_find(e, ": ", 0) >= 0 then e _cut(core text_find(e, ": ", 0) + 2, e _size) else e) }
-  stop(wrong List): wrong size = 0 then done else core failure("input", wrong each(w) { w text } | join "\n")
+  # a mistake at the prompt needs no file and no line
+  told(do Block): core run(do) | else(e) { core failure("input", if core text_find(e, ": ", 0) >= 0 { e _cut(core text_find(e, ": ", 0) + 2, e _size) } else { e }) }
+  stop(wrong List): if wrong size = 0 { done } else { core failure("input", wrong map(w -> w text) | join "\n") }
 
-  -- the last line and its answer become a test
-  keep(s Map): s line = "" || s answer = "" then core err("there is no answer to keep yet\n") else {
+  # the last line and its answer become a test
+  keep(s Dict): if s line = "" || s answer = "" { core err("there is no answer to keep yet\n") } else {
     core file_append("index.test.ore", s line + "\n" + s answer + "\n\n")
     core out("kept in index.test.ore\n")
   }

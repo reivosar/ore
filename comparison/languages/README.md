@@ -21,14 +21,14 @@ All six were run. In the first two tasks ore also shows the size and the date of
 
 | Task | ore | Python | Go | Rust | Elixir | Java |
 |---|---|---|---|---|---|---|
-| [1. List the files over 1 MB](1-list/README.md) | 5 | 44 | 110 | 131 | 60 | 123 |
-| [2. Open that list as an API](2-api/README.md) | 10 | 140 | 235 | 263 | 154 | 253 |
+| [1. List the files over 1 MB](1-list/README.md) | 6 | 44 | 110 | 131 | 60 | 123 |
+| [2. Open that list as an API](2-api/README.md) | 11 | 140 | 235 | 263 | 154 | 253 |
 | [3. Keep a number that many can add to safely](3-state/README.md) | - | 71 | 46 | 88 | 65 | 64 |
 | [4. A type with operations](4-type/README.md) | 49 | 89 | 109 | 137 | 115 | 113 |
 | [5. Something is not there](5-failure/README.md) | 50 | 61 | 176 | 140 | 113 | 144 |
 | [6. Replace mail in a test](6-swap/README.md) | 71 | 142 | 138 | 190 | 122 | 144 |
 | [7. Do two slow things at once](7-together/README.md) | 38 | 63 | 100 | 114 | 74 | 119 |
-| [8. Delete old files every day](8-batch/README.md) | 16 | 66 | 168 | 175 | 101 | 122 |
+| [8. Delete old files every day](8-batch/README.md) | 17 | 66 | 168 | 175 | 101 | 122 |
 
 Empty lines are not counted. A word, a number, or a single symbol counts as one.
 
@@ -50,7 +50,7 @@ Empty lines are not counted. A word, a number, or a single symbol counts as one.
 ore:
 
 ```
-big: files where size > 1000000
+big: files | filter size > 1000000
 api open big
 ```
 
@@ -162,7 +162,7 @@ asyncio.run(main())
 ore:
 
 ```
-old: files where age > 30 days
+old: files | filter age > 30 days
 @every(1 day) old delete
 ```
 

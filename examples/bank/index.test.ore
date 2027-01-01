@@ -1,0 +1,14 @@
+bank open_for("ann", 100)
+bank open_for("bob", 0)
+bank send("ann", "bob", 30)
+bank balances
+["ann: 70", "bob: 30"]
+
+bank open_for("ann", 100)
+bank open_for("bob", 0)
+bank send("ann", "bob", 101) | else(reason) reason
+bank balances
+["ann: 100", "bob: 0"]
+
+bank balances
+[]

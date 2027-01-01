@@ -2,10 +2,10 @@ counted {
   @use(screen)
   begin: {
     dna: screen read split ">THREE" | last | lines | skip 1 | join | upper
-    screen show ([1, 2, 3, 4, 6, 12, 18] each(k) { told(dna slices k | counts, k) } | join "\n")
+    screen show ([1, 2, 3, 4, 6, 12, 18] | map(k -> told(dna slices k | counts, k)) | join "\n")
   }
-  told(all Map, k Number): k < 3 then {
-    all pairs | sort first | sort(0 - last) | each(p) { "$(p first) $(p last * 100 / (all values total) | decimals 3)\n" } | join
+  told(all Dict, k Number): if k < 3 {
+    all pairs | sort first | sort(0 - last) | map(p -> "$(p first) $(p last * 100 / (all values sum) | decimals 3)\n") | join
   } else {
     word: "GGTATTTTAATTTATAGT" first k
     "$(all find word | else 0)\t$word"

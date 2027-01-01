@@ -1,2 +1,2 @@
-old: files where age > 30 days
+old: files | filter age > 30 days
 @every(1 day) old delete

@@ -1,0 +1,116 @@
+# ore test --coverage: which lines and which branches of an app its tests have run.
+# The same marks are put into ore itself to see what its own tests reach (see itself.ore).
+
+coverage {
+  on: core shared("coverage") = true
+
+  # what is typed after ore test: --coverage, --coverage=80 to fail when it is less, and --lcov=FILE for other programs
+  asked(flags List): {
+    known: flags all(w -> w = "--coverage" || w starts "--coverage=" || w starts "--lcov=" && w _size > 7)
+    if known { done } else { core failure("input", "ore test knows --coverage, --coverage=80 and --lcov=FILE, and not " + (flags join " ")) }
+    wanted: flags filter(w -> w starts "--coverage=") map(w -> numbers read(w _cut(11, w _size)) | else(e) { 0 - 1 })
+    if wanted any(n -> n < 0 || n > 100) { core failure("input", "write a number from 0 to 100 after --coverage=") } else { done }
+    core share("coverage", flags size > 0)
+    core share("coverage wanted", if wanted size = 0 { 0 } else { wanted last })
+    core share("lcov", flags filter(w -> w starts "--lcov=") map(w -> w _cut(7, w _size)))
+  }
+
+  # While the app is read, every line and every branch gets a number. counts: whether it belongs to what tests can run
+  places: if core shared("coverage places") = done { {} } else { core shared("coverage places") }
+  counts(l Lowerer, line Number): on && line > 0 && l op != "_top" && not (l file ends ".test.ore")
+  mark(l Lowerer, line Number, what String, key String): irs of("prim", if l world lib { "cover_here" } else { "cover" }, [irs number(number(l file, line, what, key), 1)])
+  number(file String, line Number, what String, key String): {
+    all: places
+    id: file + ":" + line text + ":" + what + key
+    there: core dict_has(all, id)
+    n: if there { core dict_get(all, id) n } else { core dict_size(all) }
+    if there { done } else { core share("coverage places", all put(id, {n: n, file: file, line: line, what: what})) }
+    n
+  }
+  # A mark in the runtime. The registers 9, 10 and 11 are free wherever one goes. The operating system calls some of it
+  # by itself, where no register says where the notes are
+  low(r Raw, c Code, n Node, what String): if not on || ["boot", "covering"] has r object { c } else {
+    at: number(r file, stops first_line(n), what, if what = "" { "" } else { n next text })
+    c to(arm adrp(9), "world", "marks") puts([arm ldr(9, 9, 0), arm movz(10, at, 0), arm movz(11, 1, 0), arm strb_x(11, 9, 10)])
+  }
+  # the steps so far, and a mark before the next one
+  before(l Lowerer, kids List, i Number, out List): if not on || i = kids size || not (stops real(kids _at i)) { out } else {
+    line: stops first_line(kids _at i)
+    if counts(l, line) { out add mark(l, line, "", "") } else { out }
+  }
+  # What follows if, else, or a question in when { }. An else that only asks the next question is not a branch of its own
+  branch(l Lowerer, r IR, n Node, i Number, what String): {
+    arm: n kids _at i
+    at: stops first_line(arm)
+    shown: if at = 0 { n line } else { at }
+    # what ore added has no place in the file
+    if n next = 0 || what = "else" && arm kind = "then" || not (counts(l, shown)) { r } else { irs of("steps", "", [mark(l, shown, what, arm next text), r]) }
+  }
+  # the same for an else that is not written
+  missing(l Lowerer, r IR, n Node): if n next = 0 || not (counts(l, n line)) { r } else {
+    r with {a: r a add irs of("steps", "", [mark(l, n line, "else", "-" + n next text), irs of("done", "", [])])}
+  }
+  # the lines of index.ore do not run in a test
+  outside(l Lowerer): if on { l with {op: "_top"} } else { l }
+
+  start: if on { core cover_room(core dict_size(places) + 1) } else { done }
+
+  # the answer says whether it is enough
+  report: if not on { true } else {
+    all: dicts values(places) map(x -> x put("ran", core covered(x n)))
+    core out("\n" + shower table(rows(all)) + "\n")
+    for path in core shared("lcov") { core file_write(path, lcov(all)) }
+    want: core shared("coverage wanted")
+    low: [["lines", lines_of(all)], ["branches", branches_of(all)]] filter(x -> x _at 1 size > 0 && 100 * (x _at 1 filter(y -> y ran) | size) < want * x _at 1 size)
+    if low size = 0 { true } else {
+      core out("\n" + (low map(x -> x _at 0 + " " + share_of(x _at 1)) | join " and ") + " are less than " + want text + "%\n")
+      false
+    }
+  }
+  lines_of(all List): all filter(x -> x what = "")
+  branches_of(all List): all filter(x -> x what != "")
+  rows(all List): {
+    files: all map(x -> x file) | unique | sort
+    if files size = 0 { [{file: "there is nothing to run", lines: "-", branches: "-", "not run": ""}] } else {
+      each_file: files map(f -> row(f, all filter(x -> x file = f)))
+      if files size = 1 { each_file } else { each_file add (row("all", all) put("not run", "")) }
+    }
+  }
+  row(name String, all List): {
+    lines: lines_of(all)
+    branches: branches_of(all)
+    {file: name, lines: share_of(lines), branches: share_of(branches), "not run": not_run(lines, branches)}
+  }
+  # the form that editors and services read: for each file its lines, and its branches with the number of each in its line
+  lcov(all List): all map(x -> x file) | unique | sort | map(f -> {
+    lines: lines_of(all filter(x -> x file = f)) sort(x -> x line)
+    branches: branches_of(all filter(x -> x file = f)) sort(x -> x line)
+    shown: lines map(x -> "DA:" + x line text + "," + hit(x) + "\n") | join
+    arms: (lists numbers(0, branches size, [])) map(i -> {
+      x: branches _at i
+      "BRDA:" + x line text + ",0," + x what + " " + i text + "," + hit(x) + "\n"
+    }) | join
+    "SF:" + f + "\n" + arms + counted("BR", branches) + shown + counted("L", lines) + "end_of_record\n"
+  }) | join
+  hit(x Dict): if x ran { "1" } else { "0" }
+  counted(letters String, all List): letters + "F:" + all size text + "\n" + letters + "H:" + (all filter(x -> x ran) | size) text + "\n"
+
+  # never 100% when something is missing
+  share_of(all List): if all size = 0 { "-" } else { numbers floor(100 * (all filter(x -> x ran) | size) / all size) text + "%" }
+
+  # 4, 7-9, 12 else: lines, lines next to each other, and a branch of a line that did run
+  not_run(lines List, branches List): {
+    lost: lines filter(x -> not (x ran)) map(x -> x line)
+    arms: branches filter(x -> not (x ran) && not (lost has x line)) map(x -> {from: x line, until: x line, text: " " + x what}) | unique
+    (ranges(lines sort(x -> x line), 0, []) + arms) sort(r -> r from) map(r -> r from text + (if r until = r from { "" } else { "-" + r until text }) + r text) | join ", "
+  }
+  ranges(lines List, i Number, out List): if i = lines size { out } else {
+    x: lines _at i
+    grows: i > 0 && not (lines _at (i - 1) ran)
+    ranges(lines, i + 1, when {
+      x ran -> out
+      grows -> lists part(out, 0, out size - 1) add {from: (out last) from, until: x line, text: ""}
+      else -> out add {from: x line, until: x line, text: ""}
+    })
+  }
+}

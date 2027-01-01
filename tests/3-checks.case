@@ -99,14 +99,14 @@ index.ore line 2: [ is never closed
 
 === a condition that is not true or false
 --- file index.ore
-[{a: 1}] where a
+[{a: 1}] filter a
 Order {
   name String
 }
-[Order(name: "a")] where name
-[Order(name: "a")] where nome = "a"
+[Order(name: "a")] filter name
+[Order(name: "a")] filter nome = "a"
 --- ore .
-index.ore line 5: where needs something that is true or false, not a String
+index.ore line 5: filter needs something that is true or false, not a String
 index.ore line 6: an Order has no nome. It has: name
 (exit 2)
 

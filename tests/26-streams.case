@@ -1,0 +1,115 @@
+=== what to do with each one is written with ->
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+orders: [Order(name: "tea", price: 50), Order(name: "pot", price: 500), Order(name: "cup", price: 120)]
+orders | filter(o -> o price > 100) | map(o -> o name)
+orders | filter price > 100 | map name
+orders | sum(o -> o price * 2)
+orders | sum price
+[1, 2, 3] | sum
+[] | sum
+[2, 3, 4] | reduce(1, (all, n) -> all * n)
+orders | reduce({}, (all, o) -> all put(o name, o price))
+orders | map(o -> {
+  # several lines
+  taxed: o price * 1.1
+  "$(o name): $taxed"
+})
+orders | map(o -> {name: o name})
+orders | map(o -> if o price > 100 { "high" } else { "low" })
+orders | map(o -> o price | else 0) | largest
+orders | sort(o -> 0 - o price) | map name | join ", "
+orders | any(o -> o price > 400)
+if orders any(o -> o price > 400) && orders all(o -> o price > 10) { "both" } else { "no" }
+orders | group(o -> o price > 100) | map(g -> g items size)
+{a: 1, b: 2} | map((k, v) -> "$k$v")
+{a: 1, b: 2} | filter((k, v) -> v > 1)
+"a-b" replace("[a-z]" pattern, x -> x text upper)
+[[1, 2], [3]] | map(row -> row | map(n -> n * 10) | sum)
+when {
+  orders any(o -> o price > 400) -> "expensive"
+  else -> "cheap"
+}
+[3, 1] map(n -> n + 1) sort
+--- ore .
+["pot", "cup"]
+["pot", "cup"]
+1340
+670
+6
+0
+24
+{tea: 50, pot: 500, cup: 120}
+["tea: 55", "pot: 550", "cup: 132"]
+name
+tea
+pot
+cup
+["low", "high", "high"]
+500
+"pot, cup, tea"
+true
+"both"
+[1, 2]
+["a1", "b2"]
+{b: 2}
+"A-B"
+[30, 30]
+"expensive"
+[2, 4]
+
+=== the words and the form of before are told what is written now
+--- type
+[1, 2] | total
+[1, 2] total
+[1, 2] each(n) { n * 2 }
+[1, 2] | each(n -> n * 2)
+[1, 2] where n > 1
+[[1] where n > 1]
+[1, 2] fold(sum: 0, n) { sum + n }
+[1, 2] map(n) { n * 2 }
+[1, 2] reduce(sum: 0, n) { sum + n }
+[1, 2] map n -> n * 2
+double: n -> n * 2
+m Map[String, Number]: {a: 1}
+m Map: {a: 1}
+m Dict[Number]: {a: 1}
+[1, 2] map(n, n * 2)
+--- ore
+total is written sum here
+total is written sum here
+each is written map here
+each is written map here
+where is written filter here
+where is written filter here
+fold is written reduce here
+map takes what to do with -> in the ( ), as in map(n -> n * 2)
+reduce takes what to do with -> in the ( ), as in reduce(0, (all, n) -> all + n)
+what to do with each one stands in ( ), as in map(n -> n * 2)
+an operation is written with what it takes in front of the :, as in double(n Number): n * 2
+Map is written Dict here
+Map is written Dict here
+a Dict is written with the type of its keys, which is String, and the type of its values, as in Dict[String, Number]
+map takes one value, not 2
+
+=== an app can have the older words for itself
+--- file index.ore
+Sale {
+  total Number
+}
+box {
+  each(n Number): n + 1
+  fold: "paper"
+}
+box each 3
+box fold
+Sale(total: 5) total
+[Sale(total: 5), Sale(total: 6)] | sum total
+--- ore .
+4
+"paper"
+5
+11

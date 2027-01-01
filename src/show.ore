@@ -1,102 +1,102 @@
--- How an answer is written. The same text can be typed back in, so an answer can be kept as a test.
+# How an answer is written. The same text can be typed back in, so an answer can be kept as a test.
 
 shower {
   plain_name(id String): {
     at: core text_find(id, "/", 0)
-    at < 0 then id else plain_name(id _cut(at + 1, id _size))
+    if at < 0 { id } else { plain_name(id _cut(at + 1, id _size)) }
   }
 
-  -- a type the way it is written: List[/shop/Order] is List[Order]
+  # a type the way it is written: List[/shop/Order] is List[Order]
   type_name(k String): {
-    around: ["List[", "Optional[", "Map["] where(x) { k starts x }
-    around size = 0 then plain_name(k) else {
+    around: ["List[", "Optional[", "Dict["] filter(x -> k starts x)
+    if around size = 0 { plain_name(k) } else {
       item: type_name(doors inner(k))
       known: not (["unknown", "never"] has item)
       around first when {
-        "Map[": known then "Map[String, $item]" else "Map"
-        "List[": known then "List[$item]" else "List"
-        else: "Optional[$item]"
+        "Dict[" -> if known { "Dict[String, $item]" } else { "Dict" }
+        "List[" -> if known { "List[$item]" } else { "List" }
+        else -> "Optional[$item]"
       }
     }
   }
 
-  -- the text of a value when it is joined to other text
-  text_of(thing): core type_of(thing) = "String" then thing else literal thing
+  # the text of a value when it is joined to other text
+  text_of(thing): if core type_of(thing) = "String" { thing } else { literal thing }
 
   literal(thing): {
     kind: core type_of(thing)
     kind when {
-      "String": texts quoted(thing)
-      "Number", "Bool", "Done": thing text
-      "List": "[" + (thing each(y) { literal y } | join ", ") + "]"
-      "Map": "{" + (thing each(k, v) { key(k) + ": " + literal(v) } | join ", ") + "}"
-      "Block": "a block"
-      else: when {
-        core has_operation(thing, "_value"): literal(thing _value)
-        core is_object(thing): plain_name(kind)
-        core has_operation(thing, "text"): thing text
-        else: {
+      "String" -> texts quoted(thing)
+      "Number", "Bool", "Done" -> thing text
+      "List" -> "[" + (thing map(y -> literal y) | join ", ") + "]"
+      "Dict" -> "{" + (thing map((k, v) -> key(k) + ": " + literal(v)) | join ", ") + "}"
+      "Block" -> "a block"
+      else -> when {
+        core has_operation(thing, "_value") -> literal(thing _value)
+        core is_object(thing) -> plain_name(kind)
+        core has_operation(thing, "text") -> thing text
+        else -> {
           names: core attributes(kind)
           values: core fields(thing)
-          seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") && not (values _at i = done && names _at i _at 1 starts "Optional[") }
-          plain_name(kind) + "(" + (seen each(i) { names _at i _at 0 + ": " + literal(values _at i) } | join ", ") + ")"
+          seen: (lists numbers(0, names size, [])) filter(i -> not (names _at i _at 0 starts "_") && not (values _at i = done && names _at i _at 1 starts "Optional["))
+          plain_name(kind) + "(" + (seen map(i -> names _at i _at 0 + ": " + literal(values _at i)) | join ", ") + ")"
         }
       }
     }
   }
 
-  key(k String): word_like(k, 0) then k else texts quoted(k)
+  key(k String): if word_like(k, 0) { k } else { texts quoted(k) }
   word_like(k String, i Number): {
-    i = k _size then i > 0 else {
+    if i = k _size { i > 0 } else {
       c: k _byte i
-      fits: numbers digit(c) then i > 0 else ascii in_name(c)
-      fits then word_like(k, i + 1) else false
+      fits: if numbers digit(c) { i > 0 } else { ascii in_name(c) }
+      if fits { word_like(k, i + 1) } else { false }
     }
   }
 
-  -- the answer as it is shown at the prompt: lists of records become tables
+  # the answer as it is shown at the prompt: lists of records become tables
   answer(thing): {
     kind: core type_of(thing)
     when {
-      core has_operation(thing, "_value"): answer(thing _value)
-      kind = "List" && thing size > 0 && (thing all(y) { row_like y }): table thing
-      kind = "List" && thing size > 0 && (literal(thing) _size > 100): thing each(y) { literal y } | join "\n"
-      else: literal thing
+      core has_operation(thing, "_value") -> answer(thing _value)
+      kind = "List" && thing size > 0 && (thing all(y -> row_like y)) -> table thing
+      kind = "List" && thing size > 0 && (literal(thing) _size > 100) -> thing map(y -> literal y) | join "\n"
+      else -> literal thing
     }
   }
   row_like(thing): {
     kind: core type_of(thing)
     kind when {
-      "Map": thing size > 0
-      "File": true
-      else: core text_find(kind, "/", 0) >= 0 && not core is_object(thing) && core attributes(kind) size > 0
+      "Dict" -> thing size > 0
+      "File" -> true
+      else -> core text_find(kind, "/", 0) >= 0 && not core is_object(thing) && core attributes(kind) size > 0
     }
   }
   columns(thing): when {
-    core type_of(thing) = "Map": thing keys
-    core type_of(thing) = "File": ["name", "size", "changed"]
-    else: {
-      names: core attributes(core type_of(thing)) each(a) { a _at 0 } | where(n) { not (n starts "_") }
-      records kept(thing) && not (names has "id") then ["id"] + names else names
+    core type_of(thing) = "Dict" -> thing keys
+    core type_of(thing) = "File" -> ["name", "size", "changed"]
+    else -> {
+      names: core attributes(core type_of(thing)) map(a -> a _at 0) | filter(n -> not (n starts "_"))
+      if records kept(thing) && not (names has "id") { ["id"] + names } else { names }
     }
   }
   table(rows List): {
-    names: rows fold(out: [], r) { columns(r) fold(all: out, c) { all has c then all else all add c } }
-    cells: rows each(r) { names each(n) { has_cell(r, n) then cell(core send(r, n, [])) else "" } }
-    numeric: names each(n) { rows all(r) { has_cell(r, n) && core type_of(core send(r, n, [])) = "Number" } }
-    widths: lists numbers(0, names size, []) each(i) { cells fold(w: texts wide(names _at i), row) { texts wide(row _at i) > w then texts wide(row _at i) else w } }
-    line: (row) {
-      lists numbers(0, names size, []) each(i) {
-        numeric _at i then texts repeat(" ", widths _at i - texts wide(row _at i)) + row _at i else texts pad(row _at i, widths _at i)
-      } | join "  " | _right
+    names: rows reduce([], (out, r) -> columns(r) reduce(out, (all, c) -> if all has c { all } else { all add c }))
+    cells: rows map(r -> names map(n -> if has_cell(r, n) { cell(core send(r, n, [])) } else { "" }))
+    numeric: names map(n -> rows all(r -> has_cell(r, n) && core type_of(core send(r, n, [])) = "Number"))
+    widths: lists numbers(0, names size, []) map(i -> cells reduce(texts wide(names _at i), (w, row) -> if texts wide(row _at i) > w { texts wide(row _at i) } else { w }))
+    line: row -> {
+      lists numbers(0, names size, []) map(i -> {
+        if numeric _at i { texts repeat(" ", widths _at i - texts wide(row _at i)) + row _at i } else { texts pad(row _at i, widths _at i) }
+      }) | join "  " | _right
     }
-    [core run(line, names)] + (cells each(row) { core run(line, row) }) | join "\n"
+    [core run(line, names)] + (cells map(row -> core run(line, row))) | join "\n"
   }
   has_cell(r, n String): core knows(r, n) && (n != "id" || has_id(r))
-  has_id(r): core type_of(r) = "Map" || records kept(r) || core attributes(core type_of(r)) any(a) { a _at 0 = "id" }
+  has_id(r): core type_of(r) = "Dict" || records kept(r) || core attributes(core type_of(r)) any(a -> a _at 0 = "id")
   cell(thing): when {
-    core type_of(thing) = "String": thing has "\n" then texts quoted(thing) else thing
-    core type_of(thing) = "Done": ""
-    else: literal thing
+    core type_of(thing) = "String" -> if thing has "\n" { texts quoted(thing) } else { thing }
+    core type_of(thing) = "Done" -> ""
+    else -> literal thing
   }
 }

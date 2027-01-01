@@ -1,15 +1,10 @@
--- Checks at the door: what is wrong is told before anything runs, all of it at once.
--- bin/ore examples/booking, then
--- curl -d '{"booking": {"name": "", "people": 12, "start": "2026-12-31", "finish": "2026-12-30"}}' localhost:8000/bookings/plan
+# Checks at the door: what is wrong is told before anything runs, all of it at once.
+# bin/ore examples/booking, then
+# curl -d '{"booking": {"name": "", "people": 12, "start": "2026-12-31", "finish": "2026-12-30"}}' localhost:8000/bookings/plan
 
-@check {
-  name: not empty, max 50
-  people: 1 to 10
-  phone: like "[0-9-]+"
-  fail when {
-    finish <= start: "the end must be after the start"
-  }
-}
+# name and phone follow the policies of the same name in policies.ore. These are chosen here
+@policy(period)
+@policy { people: 1 to 10 }
 Booking {
   name String
   people Number
@@ -20,7 +15,7 @@ Booking {
   nights: (finish - start) days
 }
 
--- how it is said can be changed. The rest stays as it is
+# how it is said can be changed. The rest stays as it is
 messages {
   empty: "please write the $name"
 }

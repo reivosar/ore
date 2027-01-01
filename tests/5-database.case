@@ -11,19 +11,19 @@ db tables
 db orders add Order(name: "melon", price: 1500.5)
 db orders add Order(name: "pear", price: 300)
 db orders add {name: "apple", price: 900}
-db orders where price > 500 | sort price | each name
-db orders where taxed < 500 | each name
-db orders where price > 100 && name starts "p" | each name
-db orders where not (price > 1000) | sort name | each name
-db orders where name = "pear" || name = "apple" | size
-db orders where 500 < price | size
-db orders where name has "e" | sort price | first | name
-db orders sort name | first 2 | each name
-db orders sort name | reverse | each name
-db orders total price
+db orders filter price > 500 | sort price | map name
+db orders filter taxed < 500 | map name
+db orders filter price > 100 && name starts "p" | map name
+db orders filter not (price > 1000) | sort name | map name
+db orders filter name = "pear" || name = "apple" | size
+db orders filter 500 < price | size
+db orders filter name has "e" | sort price | first | name
+db orders sort name | first 2 | map name
+db orders sort name | reverse | map name
+db orders sum price
 db orders size
-db orders each name | sort
-db orders where price > 500 | sort price | sql
+db orders map name | sort
+db orders filter price > 500 | sort price | sql
 first: db orders sort price | first
 paid: db orders update (first id) {price: 0.1}
 paid price + 0.2
@@ -32,8 +32,8 @@ db orders find (first id) | price
 db orders has (first id)
 db orders delete (first id)
 db orders has (first id)
-db orders where price > 1000 | delete
-db orders each name
+db orders filter price > 1000 | delete
+db orders map name
 db orders find "nothing"
 --- ore .
 Order(name: "melon", price: 1500.5)
@@ -59,6 +59,7 @@ true
 false
 ["apple"]
 nothing is not found in orders
+  index.ore line 33: db orders find "nothing"
 (exit 1)
 
 === what is saved is there the next time
@@ -92,10 +93,10 @@ shop {
   @use(db)
   place(name String): {
     db transaction {
-      stock: db stocks where (name = "apple") | first
+      stock: db stocks filter (name = "apple") | first
       db stocks update (stock id) {count: stock count - 1}
       db orders add Order(name: name)
-      stock count > 1 then { "sold" } else { fail "sold out" }
+      if stock count > 1 { "sold" } else { fail "sold out" }
     }
   }
 }
@@ -121,12 +122,12 @@ select name, sum(price) as total
 from orders
 where price >= /* least */ 100
   and shop in /* shops */ ('tokyo', 'osaka')
-  /* area given then { */ and area = /* area */ 'east' /* } */
+  /* if area given { */ and area = /* area */ 'east' /* } */
 group by name
 order by name
 --- file search.sql
 select name from orders
-where ( /* words each(w) { */ name like /* w */ /* } join match */ )
+where ( /* words | map(w -> { */ name like /* w */ /* }) | join match */ )
 order by name
 --- file index.ore
 Sale {
@@ -138,9 +139,9 @@ db orders add {name: "a", price: 0.1, area: "east", shop: "tokyo"} | name
 db orders add {name: "a", price: 0.2, area: "west", shop: "osaka"} | name
 db orders add {name: "b", price: 5, area: "east", shop: "kyoto"} | name
 db sales {least: 0, shops: ["tokyo", "osaka"]}
-db sales {least: 0, shops: ["tokyo", "osaka", "kyoto"], area: "east"} | each total
+db sales {least: 0, shops: ["tokyo", "osaka", "kyoto"], area: "east"} | map total
 db sales {least: 0, shops: "kyoto"} | first | name
-db search {words: ["%a%", "%b%"], match: "or"} | each name
+db search {words: ["%a%", "%b%"], match: "or"} | map name
 db search {words: ["%a%", "%b%"], match: "and"}
 db search {words: ["%a%"], match: "; drop table orders"} | else(e) { e }
 db search {words: [], match: "or"} | else(e) { e }
@@ -163,7 +164,7 @@ a       0.3
 --- file sales.sql
 select name from orders where price > /* least */ and area = /* area */
 --- file change.sql
-update orders set price = 0 where 1 = 1 /* id given then { */ and id = /* id */ /* } */
+update orders set price = 0 where 1 = 1 /* if id given { */ and id = /* id */ /* } */
 --- file index.ore
 db sales {least: 1}
 db sales {least: 1, area: "a", other: 2}
@@ -246,9 +247,9 @@ taro: db members add Member(name: "Taro")
 hana: db members add Member(name: "Hana")
 db orders add Order(name: "one", member: taro, items: [Item(name: "pen"), Item(name: "ink")])
 db orders add Order(name: "two", member: hana, items: [])
-db orders where member name = "Taro" | each name
-db orders where name = "one" | first | items each name
-db orders each(o) { o member name }
+db orders filter member name = "Taro" | map name
+db orders filter name = "one" | first | items map name
+db orders map(o -> o member name)
 --- ore .
 Order(name: "one", member: Member(name: "Taro"), items: [Item(name: "pen"), Item(name: "ink")])
 Order(name: "two", member: Member(name: "Hana"), items: [])
@@ -270,6 +271,7 @@ db orders add Order(name: "a", price: 1)
 --- ore .
 "the database says: no such table: notes"
 the table orders has no column price
+  index.ore line 7: db orders add Order(name: "a", price: 1)
 (exit 1)
 --- ore .
 index.ore line 1: the table orders has no column price
@@ -281,12 +283,12 @@ create table if not exists stocks (id integer primary key, name text, count inte
 create table if not exists orders (id integer primary key, name text, memo text);
 --- file index.ore
 Network {
-  answer(request Map) String
+  answer(request Dict) String
 }
 @share(network)
 fakenet {
   @use(files)
-  answer(request Map): files append("sent.txt", request content + " ") | name
+  answer(request Dict): files append("sent.txt", request content + " ") | name
 }
 Stock {
   id Number
@@ -337,7 +339,7 @@ shop {
         fail "deep"
       } | else(e) { db orders add {name: "after " + e} | name }
     } | else(e) { "never" }
-    -- what is not there is not a failure, so the change stays
+    # what is not there is not a failure, so the change stays
     m: db orders update 1 {name: "new"} | memo | else "no memo"
     [x, m]
   }
@@ -353,7 +355,7 @@ db stocks first | count
 shop lost "b" | else(e) e
 db stocks first | count
 shop deep
-db orders each(o) { o name }
+db orders map(o -> o name)
 shop later "outside" | else(e) e
 db orders size
 total: db transaction {
@@ -385,7 +387,7 @@ create table if not exists people (id integer primary key, home integer referenc
 --- file index.ore
 shop {
   @use(db)
-  -- like a full disk, this makes SQLite put back all of it, not only this line
+  # like a full disk, this makes SQLite put back all of it, not only this line
   clash: db run "insert or rollback into orders (name) values ('a')"
   goes_on: db transaction {
     db orders add {name: "b"}
@@ -406,7 +408,7 @@ shop {
     db run "insert into people (home) values (99)"
   }
   many: db transaction {
-    1 to 500 | each(i) { db orders add {name: "n" + i text} }
+    1 to 500 | map(i -> db orders add {name: "n" + i text})
     db orders add {name: "a"}
   }
 }
@@ -418,7 +420,7 @@ shop stops | else(e) e
 shop inside | else(e) e
 shop at_the_end | else(e) e
 shop many | else(e) e
-db orders each(o) { o name }
+db orders map(o -> o name)
 db people size
 db transaction {
   db orders add {name: "e"}
@@ -447,14 +449,14 @@ shop {
     db orders add {name: name}
     db orders add {name: name}
   }
-  many(names List): names each(n) { db orders add {name: n} }
+  many(names List): names map(n -> db orders add {name: n})
   asks(name String): {
     one name
     one name
   }
   one(name String): db orders add {name: name}
-  either(name String): name = "a" then { db orders add {name: "x"} } else { db orders add {name: "y"} }
-  apart(names List): names each(n) { db transaction { one n } }
+  either(name String): if name = "a" { db orders add {name: "x"} } else { db orders add {name: "y"} }
+  apart(names List): names map(n -> db transaction { one n })
 }
 shop one "a"
 --- ore .

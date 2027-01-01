@@ -1,0 +1,11 @@
+# The rules that are used again and again, written once.
+# A value follows the policy of its own name. Any other one is chosen with @policy.
+policies {
+  name: not empty, max 50
+  phone: like "[0-9-]+"
+  period: {
+    fail when {
+      finish <= start -> "the end must be after the start"
+    }
+  }
+}

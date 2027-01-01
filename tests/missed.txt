@@ -1,0 +1,66 @@
+rt/boot.ore:  >  ->  >=  at 34: if core g("words used") * 2 > core g("words room") { words grow } else { 0 }
+rt/boot.ore: 0 -> 1 at 32: globals(b, p, n): if n = 0 { 0 } else {
+rt/heap.ore:  +  ->  -  at 20: range(l + 80, l + 88)
+rt/heap.ore:  <  ->  <=  at 20: range(p, q): if p < q {
+rt/large.ore: 0 -> 1 at 63: places: if point { run(s + whole + 1, left - whole - 1, 0) } else { 0 }
+rt/large.ore: 25 -> 26 at 11: k = 25 || j = 25 -> again(a)
+rt/large.ore: 32 -> 33 at 114: guess(h, l, d1, d0, q, r): if (core shr(q, 32) != 0 || core below(core shl(r, 32) + l, q * d0)) && core shr(r, 32) = 0 { guess(h, l, d1, d0, q - 1, r + d1) } else { q }
+rt/large.ore: 8 -> 9 at 20: heap take(16 + 8 * n, 25)
+rt/names.ore: 0 -> 1 at 57: k = 17 && types attribute(core load(v, 8), w) > 0 - 1 -> 1
+rt/names.ore: 1 -> 2 at 46: core store_two(e, core load(x, 8), 1)
+rt/names.ore: 3 -> 4 at 28: core store(l, 8, 3)
+rt/names.ore: 95 -> 96 at 68: shown: w != 0 && letter(core byte(w, 8)) && core byte(w, 8) != 95
+rt/others.ore: 2 -> 3 at 35: settings: gathered(prims v(a, 2), known, counted(known, 0))
+rt/others.ore: 3 -> 4 at 22: core set_byte(p, 3, core and(port, 255))
+rt/others.ore: 8 -> 9 at 21: k: core load(l, 8)
+rt/prims.ore:  +  ->  -  at 36: if k < 0 { 0 } else { into(f, p + k, n - k) }
+rt/prims.ore:  ||  ->  &&  at 18: places > 18 || places < 0 - 18 -> core store(m, 24, 2)
+rt/prims.ore: 0 -> 1 at 31: places > 18 || places < 0 - 18 -> core store(m, 24, 2)
+rt/prims.ore: 2 -> 3 at 52: n: c when { < 128 -> 1, < 194 -> 0, < 224 -> 2, < 240 -> 3, < 245 -> 4, else -> 0 }
+rt/prims.ore: 2 -> 3 at 95: if is text(v(a, 0)) && i > 0 - 1 && i < texts size(v(a, 0)) { core byte(v(a, 0) + 8, i) * 2 + 1 } else { wrong("text_byte") }
+rt/search.ore:  +  ->  -  at 30: c: core c_malloc(8 * many + 8)
+rt/search.ore:  +  ->  -  at 9: e: t + 16 * core and(h, mask)
+rt/search.ore: 0 -> 1 at 12: if i = 0 {
+rt/search.ore: 8 -> 9 at 25: core c_memset(r + 8 + size, 0, all - 8 - size)
+rt/search.ore: 8 -> 9 at 44: core store(p, 56, core c_calloc(n + 1, 8))
+rt/search.ore: 8 -> 9 at 59: follow(p, i, before, c): if core load(core load(p, 32), 8 * i) = core load(p, 40) { 0 } else {
+rt/turn.ore: 8 -> 9 at 43: > 2 -> core half(core g("fds") + 6, 8 * i) != 0
+rt/values.ore: 123 -> 124 at 54: letter(c): core or(c, 32) > 96 && core or(c, 32) < 123
+src/data.ore:  +  ->  -  at 38: not: Condition(_sql: "not (" + _sql + ")", _args: _args)
+src/doors.ore: 0 -> 1 at 45: cut: core text_find(head, "\r\n\r\n", 0)
+src/editor.ore: 1 -> 2 at 98: "variables" -> reply(m, {variables: core shared("opened") _at(given(m, "variablesReference", 1) - 1) map(v -> variable(v))})
+src/image.ore: 144 -> 145 at 146: core text_join([core text_of([16 + from, 64]), "_", name, core text_of([0, 81, 114]), core text_of(small_number(8 * i, [])), core text_of([144])])
+src/known.ore: false -> true at 40: reduce: [2, false, true], map: [1, false, true], filter: [1, false, true], any: [1, false, true], all: [1, false, true]
+src/known.ore: false -> true at 79: pad_left: [1, false, false], pad_right: [1, false, false], pair_with: [1, false, false], shuffle: [1, false, false], ask: [1, false, false]
+src/lex.ore: 1 -> 2 at 54: {found: Token(kind: "num", text: t, n: 0, d: 1, line: line, space: space), to_place: long + power long}
+src/lower.ore: 0 -> 1 at 172: Lowerer(world: world, file: file, folder: folder, cur: cur, within: "", op: op) expr(Node(kind: "mark", text: "async", n: 0, d: 1, line: k line, kids: [k, k], next: 0), e)
+src/lower.ore: 90 -> 91 at 93: core text_join((lists numbers(0, b _count, [])) map(i -> if b _at i >= 65 && b _at i <= 90 { (if i = 0 { "" } else { "_" }) + core text_of([b _at i + 32]) } else { core text_of([b _at i]) }))
+src/main.ore: 0 -> 1 at 26: if promises size > 0 { core share("promises " + d id, promises) } else { core share("words " + d id, d attrs + core dict_keys(d ops)) }
+src/native.ore: 0 -> 1 at 130: a: codes empty puts([arm stp_down(29, 30, 80), arm mov(3, 0)]) to(arm ldr(4, 21, 0), "world_near", "free") to(arm ldr(5, 21, 0), "world_near", "old") to(arm ldr(6, 21, 0), "world_near", "old end") put(arm movn(13, 7))
+src/native.ore: 0 -> 1 at 147: if o = done { into(n kids, names, free, c) call("raw:" + object + "." + n text) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+src/native.ore: 0 -> 1 at 215: g: f mark("copy") puts([arm low_byte(10, 9), arm over_byte(11, 9), arm movz(12, 24, 0), arm cmp_i(10, 5)]) to(arm b_if(0), "c", "move") put(arm cmp_i(10, 1)) to(arm b_if(0), "c", "move") puts([arm movz(12, 16, 0), arm cmp_i(10, 23)]) to(arm b_if(0), "c", "move") puts([arm add_words(12, 12, 11, 3), arm cmp_i(10, 17)]) to(arm b_if(0), "c", "move") put(arm cmp_i(10, 7)) to(arm b_if(0), "c", "move") puts([arm add_i(12, 11, 16), arm band(12, 12, 13), arm cmp_i(10, 3)]) to(arm b_if(1), "c", "far")
+src/native.ore: 0 -> 1 at 25: framed: if room = 0 { start } else { start put(arm sub_i(31, 31, 16 * core div(room + 1, 2))) }
+src/native.ore: 0 -> 1 at 28: m: b to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(11, 21, 0), "world_near", "begin") put(arm cmp(9, 11)) to(arm b_if(3), "c", "no") put(arm cmp(9, 0)) to(arm b_if(2), "c", "no")
+src/native.ore: 0 -> 1 at 45: fixed(r IR): if sum_of(r) { fixed(r a _at 0) && fixed(r a _at 1) } else { r k = "num" || written_near(r) }
+src/native.ore: 0 -> 1 at 73: b: a to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(12, 21, 0), "world_near", "end") puts([arm add_i(9, 0, 80), arm cmp(9, 12)]) to(arm b_if(8), "c", "no")
+src/native.ore: 11 -> 12 at 51: b: a puts([arm ldr(9, 0, 8), arm load_two(10, 11, 2), arm cmp(9, 10)]) to(arm b_if(1), "c", "slow") puts([arm asrv_1(0, 11), arm ret])
+src/native.ore: 13 -> 14 at 96: e: d mark("hashed") puts([arm lsrv(11, 8, 15), arm eor(8, 8, 11), arm mov(12, 8), arm lsrv(13, 8, 15)])
+src/native.ore: 16 -> 17 at 50: worker: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29), arm mov(21, 0)]) to(arm ldr(9, 21, 0), "world_near", "now") puts([arm ldr(20, 9, 8), arm mov(19, 20)]) call("raw:many.work")
+src/native.ore: 17 -> 18 at 318: g: f mark("copy") puts([arm low_byte(10, 9), arm over_byte(11, 9), arm movz(12, 24, 0), arm cmp_i(10, 5)]) to(arm b_if(0), "c", "move") put(arm cmp_i(10, 1)) to(arm b_if(0), "c", "move") puts([arm movz(12, 16, 0), arm cmp_i(10, 23)]) to(arm b_if(0), "c", "move") puts([arm add_words(12, 12, 11, 3), arm cmp_i(10, 17)]) to(arm b_if(0), "c", "move") put(arm cmp_i(10, 7)) to(arm b_if(0), "c", "move") puts([arm add_i(12, 11, 16), arm band(12, 12, 13), arm cmp_i(10, 3)]) to(arm b_if(1), "c", "far")
+src/native.ore: 29 -> 30 at 66: main_: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29), arm movz(19, 0, 0), arm movz(20, 0, 0)]) to(arm adrp(21), "world_add", "limit") put(arm add_i(21, 21, 0)) call("raw:boot.start")
+src/native.ore: 3 -> 4 at 70: "/" -> x puts([arm asrv_1(2, 0), arm asrv_1(3, 1), arm sdiv(4, 3, 2), arm msub(5, 4, 2, 3)]) to(arm cbz(2), "c", "slow" + l) to(arm cbnz(5), "c", "slow" + l) puts([arm add(4, 4, 4), arm add_i(0, 4, 1)])
+src/native.ore: 31 -> 32 at 186: h: g mark("wide") put(arm cmp_i(0, 8)) to(arm b_if(3), "c", "narrow") puts([arm next(11, 9), arm str(12, 31, 24), arm next(12, 10), arm sub_i(0, 0, 8), arm cmp(11, 12), arm ldr(12, 31, 24)]) to(arm b_if(1), "c", "differs") jump("wide")
+src/native.ore: 8 -> 9 at 116: c: b mark("eight") put(arm cmp_i(10, 8)) to(arm b_if(3), "c", "rest") puts([arm next(11, 9), arm sub_i(10, 10, 8), arm eor(11, 11, 8), arm mul(11, 11, 17), arm lsrv(8, 8, 16), arm add(8, 8, 11)]) jump("eight")
+src/native.ore: 9 -> 10 at 181: right: codes empty puts([arm movz(9, 64, 0), arm sub(9, 9, 2)]) mark("go") to(arm cbz(1), "c", "end") puts([arm ldr(5, 0, 0), arm ldr(6, 0, 8), arm lsrv(5, 5, 2), arm lslv(6, 6, 9), arm orr(5, 5, 6), arm push(5, 0), arm sub_i(1, 1, 1)]) jump("go") mark("end") put(arm ret)
+src/native.ore: 9 -> 10 at 71: c: if w = "/" { b put(arm fmov_from(9) + 2 * 32) put(arm add(9, 9, 9)) to(arm cbz(9), "c", "no") } else { b }
+src/parse.ore:  &&  ->  ||  at 21: word(i, "not") && word(i + 1, "empty") -> node("needs", "empty", [], i + 2) with {line: x line}
+src/parse.ore: 0 -> 1 at 25: program: inside(lones(0, {})) programs(lines 0, [])
+src/parse.ore: 0 -> 1 at 32: typed: type_end(i + 1) > 0
+src/parse.ore: 2 -> 3 at 90: block: node("block", "", [node("params", "", [node("param", x text, [], i + 2)], i + 2), b], b next)
+src/pattern.ore:  >  ->  >=  at 9: lo > hi -> []
+src/sqls.ore:  ||  ->  &&  at 33: plain: text ends "{" || text starts "}"
+src/stop.ore: 0 -> 1 at 154: IR(k: "block", s: "", i: 0, n: n + 1, d: 1, a: [all], l: (lists numbers(0, n, [])) reduce([], (l, i) -> (l add (from _at i)) add i), keys: [], line: 0)
+src/style.ore:  &&  ->  ||  at 33: if sign && t kids size = 2 && not (["str", "num", "date", "dur"] has t kids _at 0 kind) { t kids _at 0 } else { done }
+src/text.ore:  <=  ->  <  at 32: large(c Number): c >= 65 && c <= 90
+src/tidy.ore:  &&  ->  ||  at 70: same_text(a Node, b Node): a text = b text || a text starts "_when" && b text starts "_when"
+src/tidy.ore: true -> false at 30: 10 -> bits(l, i + 1, true, [], out add line)

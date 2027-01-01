@@ -47,8 +47,8 @@ to with {content_type: "text/csv"} | post {a: 1} | else(e) { e }
 "path is a part of the address, not a header"
 "\"a b\" cannot be the name of a header"
 "the header x_note has to be one line"
-"the header x_note is a text, a number, a Secret, or a list of them, not a Map"
-"only a String can be sent as text/csv, not a Map"
+"the header x_note is a text, a number, a Secret, or a list of them, not a Dict"
+"only a String can be sent as text/csv, not a Dict"
 
 === a request that is sent on to another place leaves the keys behind
 --- mirrors
@@ -83,16 +83,16 @@ keys: {x_api_key: "k", accept: "a/b"}
 "http://example.com" with {x_num: 1} fetch
 "http://example.com" with {x_num: 1} post 3
 --- ore .
-index.ore line 1: a Map does not know fetch. Write | before it, as in address with { ... } | fetch
-index.ore line 2: a Map does not know post. Write | before it, as in address with { ... } | post
+index.ore line 1: a Dict does not know fetch. Write | before it, as in address with { ... } | fetch
+index.ore line 2: a Dict does not know post. Write | before it, as in address with { ... } | post
 (exit 2)
 
 === a stand-in sees the headers, and the network has to be asked for
 --- file index.ore
-Network { answer(request Map) String }
+Network { answer(request Dict) String }
 @share(network)
 fakenet {
-  answer(request Map): "$(request method) $(request address) $(request headers x_api_key) $(request headers x_api_key matches "k")"
+  answer(request Dict): "$(request method) $(request address) $(request headers x_api_key) $(request headers x_api_key matches "k")"
 }
 settings { a_key Secret }
 weather {

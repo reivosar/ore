@@ -174,16 +174,16 @@ false
 --- type
 [3, 1, 2] sort
 [3, 1, 2] sort | reverse
-[3, 1, 2] total
-[] total
-[0.1, 0.2] total
+[3, 1, 2] sum
+[] sum
+[0.1, 0.2] sum
 [3, 1, 2] largest
 [3, 1, 2] smallest
-[1, 2, 3, 4] where(n) { n > 2 }
-[1, 2, 3] each(n) { n * 2 }
-[1, 2, 3] fold(sum: 10, n) { sum + n }
-[1, 2, 3] any(n) { n > 2 }
-[1, 2, 3] all(n) { n > 2 }
+[1, 2, 3, 4] filter(n -> n > 2)
+[1, 2, 3] map(n -> n * 2)
+[1, 2, 3] reduce(10, (sum, n) -> sum + n)
+[1, 2, 3] any(n -> n > 2)
+[1, 2, 3] all(n -> n > 2)
 [1, 1, 2] unique
 [1, 2, 3] first
 [1, 2, 3] first 2
@@ -226,15 +226,15 @@ true
 --- type
 people: [{name: "Taro", age: 30}, {name: "Hanako", age: 25}, {name: "Jiro", age: 30}]
 people
-people where age > 26
-people where age > 26 && name = "Jiro"
-people sort age | each name
-people total age
+people filter age > 26
+people filter age > 26 && name = "Jiro"
+people sort age | map name
+people sum age
 people largest age
-people group age | each key
-people group age | each(g) { g items size }
-people each name | join ", "
-people where (not (age = 30))
+people group age | map key
+people group age | map(g -> g items size)
+people map name | join ", "
+people filter (not (age = 30))
 --- ore
 name    age
 Taro     30
@@ -304,11 +304,11 @@ Money does not take + with a Number
 === choosing
 --- type
 vip: true
-vip then { 100 } else { 10 }
+if vip { 100 } else { 10 }
 stock: 3
-stock when { > 5: "many", > 0: "few", else: "none" }
-stock > 5 then { "many" }
-3 then { 1 }
+stock when { > 5 -> "many", > 0 -> "few", else -> "none" }
+if stock > 5 { "many" }
+if 3 { 1 }
 --- ore
 100
 "few"

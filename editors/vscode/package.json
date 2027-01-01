@@ -1,0 +1,65 @@
+{
+  "name": "ore",
+  "displayName": "ore",
+  "description": "Colours, breakpoints, tests and coverage for ore.",
+  "version": "0.1.0",
+  "publisher": "ore",
+  "repository": "https://github.com/reivosar/ore",
+  "engines": { "vscode": "^1.88.0" },
+  "categories": ["Programming Languages", "Debuggers"],
+  "main": "./extension.js",
+  "activationEvents": ["onDebug", "workspaceContains:**/*.test.ore"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false, "description": "Debugging and testing run the app." } },
+  "contributes": {
+    "languages": [
+      { "id": "ore", "aliases": ["ore"], "extensions": [".ore"], "configuration": "./language.json" }
+    ],
+    "grammars": [{ "language": "ore", "scopeName": "source.ore", "path": "./syntaxes/ore.json" }],
+    "breakpoints": [{ "language": "ore" }],
+    "commands": [
+      { "command": "ore.debug", "title": "Debug", "category": "ore", "icon": "$(debug-alt)", "enablement": "!inDebugMode" }
+    ],
+    "menus": {
+      "editor/title/run": [{ "command": "ore.debug", "when": "resourceLangId == ore", "group": "1_run" }],
+      "commandPalette": [{ "command": "ore.debug", "when": "resourceLangId == ore" }]
+    },
+    "configuration": {
+      "title": "ore",
+      "properties": {
+        "ore.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Where the file ore is. Without it, bin/ore of the open folder is used, or the ore that a terminal would find."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "ore",
+        "label": "ore",
+        "languages": ["ore"],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": { "type": "string", "description": "The folder of the app, or one file. Without it, the app that the open file belongs to." },
+              "args": { "type": "array", "items": { "type": "string" }, "description": "One message, as in [\"shop\", \"cost\", \"3\", \"500\"]. Without it, the lines of index.ore run.", "default": [] },
+              "test": { "type": "boolean", "description": "Run the tests of the app.", "default": false },
+              "cwd": { "type": "string", "description": "The folder to start in.", "default": "${workspaceFolder}" },
+              "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Settings for the app.", "default": {} },
+              "stopOnEntry": { "type": "boolean", "description": "Stop at the first line.", "default": false }
+            }
+          }
+        },
+        "initialConfigurations": [
+          { "type": "ore", "request": "launch", "name": "ore" }
+        ],
+        "configurationSnippets": [
+          { "label": "ore: an app", "body": { "type": "ore", "request": "launch", "name": "ore", "program": "^\"\\${workspaceFolder}\"" } },
+          { "label": "ore: one message", "body": { "type": "ore", "request": "launch", "name": "ore: one message", "program": "^\"\\${workspaceFolder}\"", "args": ["shop", "cost", "3", "500"] } },
+          { "label": "ore: tests", "body": { "type": "ore", "request": "launch", "name": "ore: tests", "program": "^\"\\${workspaceFolder}\"", "test": true } }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "scopeName": "source.ore",
+  "patterns": [{ "include": "#line" }, { "include": "#any" }],
+  "repository": {
+    "line": {
+      "patterns": [
+        {
+          "comment": "shop {  or  Order {",
+          "match": "^(?:([A-Z]\\w*)|([a-z_]\\w*))(?=\\s*\\{)",
+          "captures": { "1": { "name": "entity.name.type.ore" }, "2": { "name": "entity.name.type.class.ore" } }
+        },
+        {
+          "comment": "cost(count Number):  or  cost(count Number) Number",
+          "match": "^\\s*(?!if\\b|for\\b|else\\b|when\\b|fail\\b)([a-z_]\\w*)(?=\\((?:[^()]|\\([^()]*\\))*\\)\\s*(?::|[A-Z][\\w\\[\\], ]*\\s*$))",
+          "captures": { "1": { "name": "entity.name.function.ore" } }
+        },
+        {
+          "comment": "sum: price * count",
+          "match": "^\\s*(?!if\\b|for\\b|else\\b|when\\b|fail\\b|true\\b|false\\b|done\\b)([a-z_]\\w*)(?=(?:\\s+[A-Z][\\w\\[\\], ]*)?:)",
+          "captures": { "1": { "name": "entity.name.function.ore" } }
+        },
+        {
+          "comment": "name String",
+          "match": "^\\s+([a-z_]\\w*)(?=\\s+[A-Z][\\w\\[\\], ]*(?:#.*)?$)",
+          "captures": { "1": { "name": "variable.other.property.ore" } }
+        }
+      ]
+    },
+    "any": {
+      "patterns": [
+        { "name": "comment.line.number-sign.ore", "match": "#.*$" },
+        { "include": "#text" },
+        { "name": "storage.type.annotation.ore", "match": "@\\s*[a-z_]\\w*" },
+        { "name": "constant.numeric.date.ore", "match": "\\b\\d{4}-\\d{2}-\\d{2}\\b" },
+        {
+          "match": "\\b(\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?%?)(?:\\s+(KB|MB|GB|TB|ms|seconds?|minutes?|hours?|days?|weeks?)\\b)?",
+          "captures": { "1": { "name": "constant.numeric.ore" }, "2": { "name": "keyword.other.unit.ore" } }
+        },
+        { "match": "\\b(for)\\s+(\\w+)\\s+(in)\\b", "captures": { "1": { "name": "keyword.control.ore" }, "3": { "name": "keyword.control.ore" } } },
+        { "name": "keyword.control.ore", "match": "\\b(?:if|else|when|for|fail)\\b" },
+        { "name": "constant.language.ore", "match": "\\b(?:true|false|done)\\b" },
+        { "name": "variable.language.ore", "match": "\\bself\\b" },
+        { "name": "entity.name.type.ore", "match": "\\b[A-Z]\\w*" },
+        { "comment": "a word, so that a number in it stays a part of it", "match": "\\b[a-z_]\\w*" },
+        { "name": "keyword.operator.ore", "match": "->|&&|\\|\\||\\*\\*|!=|<=|>=|[-+*/<>=|]" }
+      ]
+    },
+    "text": {
+      "name": "string.quoted.double.ore",
+      "begin": "\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.ore" } },
+      "end": "\"|$",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.ore" } },
+      "patterns": [
+        { "name": "constant.character.escape.ore", "match": "\\\\." },
+        {
+          "name": "meta.embedded.ore",
+          "begin": "\\$\\(",
+          "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.ore" } },
+          "end": "\\)|$",
+          "endCaptures": { "0": { "name": "punctuation.section.embedded.end.ore" } },
+          "patterns": [{ "include": "#inside" }, { "include": "#any" }]
+        },
+        { "name": "variable.other.ore", "match": "\\$[A-Za-z_]\\w*" }
+      ]
+    },
+    "inside": {
+      "begin": "\\(",
+      "end": "\\)|$",
+      "patterns": [{ "include": "#inside" }, { "include": "#any" }]
+    }
+  }
+}

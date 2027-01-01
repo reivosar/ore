@@ -1,4 +1,4 @@
--- The instructions of the arm64 processor, as numbers of 32 bits.
+# The instructions of the arm64 processor, as numbers of 32 bits.
 arm {
   movz(d Number, v Number, part Number): 3531603968 + part * 2097152 + v * 32 + d
   movk(d Number, v Number, part Number): 4068474880 + part * 2097152 + v * 32 + d
@@ -10,7 +10,7 @@ arm {
   sub_i(d Number, n Number, v Number): 3506438144 + v * 1024 + n * 32 + d
   add(d Number, n Number, m Number): 2332033024 + m * 65536 + n * 32 + d
   sub(d Number, n Number, m Number): 3405774848 + m * 65536 + n * 32 + d
-  -- add and sub that leave their overflow in the flags
+  # add and sub that leave their overflow in the flags
   adds(d Number, n Number, m Number): 2868903936 + m * 65536 + n * 32 + d
   subs(d Number, n Number, m Number): 3942645760 + m * 65536 + n * 32 + d
   subs_i(d Number, n Number, v Number): 4043309056 + v * 1024 + n * 32 + d
@@ -36,9 +36,9 @@ arm {
   ldr_at(t Number, n Number, m Number): 4167071744 + m * 65536 + n * 32 + t
   cmp(n Number, m Number): subs(31, n, m)
   cmp_i(n Number, v Number): subs_i(31, n, v)
-  -- 1 when the condition holds, or 0
+  # 1 when the condition holds, or 0
   cset(d Number, c Number): 2594113504 + flipped(c) * 4096 + d
-  flipped(c Number): core mod(c, 2) = 0 then c + 1 else c - 1
+  flipped(c Number): if core mod(c, 2) = 0 { c + 1 } else { c - 1 }
   csel(d Number, n Number, m Number, c Number): 2592079872 + m * 65536 + c * 4096 + n * 32 + d
   conditions: {eq: 0, ne: 1, vs: 6, vc: 7, hi: 8, ls: 9, ge: 10, lt: 11, gt: 12, le: 13, hs: 2, lo: 3}
 
@@ -46,7 +46,7 @@ arm {
   str(t Number, n Number, at Number): 4177526784 + core div(at, 8) * 1024 + n * 32 + t
   ldur(t Number, n Number, at Number): 4164943872 + nine(at) * 4096 + n * 32 + t
   stur(t Number, n Number, at Number): 4160749568 + nine(at) * 4096 + n * 32 + t
-  nine(at Number): at < 0 then at + 512 else at
+  nine(at Number): if at < 0 { at + 512 } else { at }
   ldr_x(t Number, n Number, m Number): 4167067648 + m * 65536 + n * 32 + t
   str_x(t Number, n Number, m Number): 4162873344 + m * 65536 + n * 32 + t
   ldrb_x(t Number, n Number, m Number): 945842176 + m * 65536 + n * 32 + t
@@ -56,7 +56,7 @@ arm {
   ldrsw_x(t Number, n Number, m Number): 3097520128 + m * 65536 + n * 32 + t
   strw_x(t Number, n Number, m Number): 3089131520 + m * 65536 + n * 32 + t
   strh_x(t Number, n Number, m Number): 2015389696 + m * 65536 + n * 32 + t
-  -- store and move on, or move back and load
+  # store and move on, or move back and load
   push(t Number, n Number): 4160783360 + n * 32 + t
   pop(t Number, n Number): 4167011328 + n * 32 + t
   next(t Number, n Number): 4164977664 + n * 32 + t
@@ -65,7 +65,7 @@ arm {
   stp(a Number, b Number, n Number, at Number): 2835349504 + core div(at, 8) * 32768 + b * 1024 + n * 32 + a
   ldp(a Number, b Number, n Number, at Number): 2839543808 + core div(at, 8) * 32768 + b * 1024 + n * 32 + a
 
-  -- the places to go to are filled in later
+  # the places to go to are filled in later
   b: 335544320
   bl: 2483027968
   b_if(c Number): 1409286144 + c
@@ -78,32 +78,32 @@ arm {
   adc(d Number, n Number, m Number): 2583691264 + m * 65536 + n * 32 + d
   adcs(d Number, n Number, m Number): 3120562176 + m * 65536 + n * 32 + d
   sbcs(d Number, n Number, m Number): 4194304000 + m * 65536 + n * 32 + d
-  -- n when the condition holds, or m + 1
+  # n when the condition holds, or m + 1
   csinc(d Number, n Number, m Number, c Number): 2592080896 + m * 65536 + c * 4096 + n * 32 + d
-  -- 64 bits from the middle of two words, one after the other
+  # 64 bits from the middle of two words, one after the other
   middle(d Number, n Number, m Number): 2478833664 + m * 65536 + 32 * 1024 + n * 32 + d
   up32(d Number, n Number): 3546315776 + n * 32 + d
   add_up32(d Number, n Number, m Number): 2332033024 + m * 65536 + 32 * 1024 + n * 32 + d
   str_at(t Number, n Number, m Number): 4162877440 + m * 65536 + n * 32 + t
-  -- sixteen bytes at once
+  # sixteen bytes at once
   load16(t Number, n Number): 1019282432 + n * 32 + t
   bytes16(d Number, v Number): 1325458432 + core div(v, 32) * 65536 + core mod(v, 32) * 32 + d
   above16(d Number, n Number, m Number): 1310733312 + m * 65536 + n * 32 + d
   minus16(d Number, n Number): 1847638016 + n * 32 + d
   sum16(d Number, n Number): 1311881216 + n * 32 + d
   word_of16(d Number, n Number): 505806848 + n * 32 + d
-  -- for several cores: x1 is added at x0 and the answer is what was there, and two words that are read or written as one
-  -- A table of 256 bytes at x3 goes to 16 registers. After that 16 bytes from x1 go through it at once, and to x0
+  # for several cores: x1 is added at x0 and the answer is what was there, and two words that are read or written as one
+  # A table of 256 bytes at x3 goes to 16 registers. After that 16 bytes from x1 go through it at once, and to x0
   table_in: [1289691232, 1289691236, 1289691253, 1279271033, 1325589524]
   through_table: [1019282480, 1309696017, 1848935952, 1309700241, 1848935952, 1309700785, 1848935952, 1309700913, 1015088145]
-  -- the 8 bytes of a word, the other way round
+  # the 8 bytes of a word, the other way round
   turned(d Number, n Number): 3670019072 + n * 32 + d
   add_at: 4175495168
   store_two: 2835351553
   load_two(a Number, b Number, n Number): 2839543808 + b * 1024 + n * 32 + a
   ticks: 3577471040
   tick_rate: 3577470976
-  -- decimals. d and n are registers of their own
+  # decimals. d and n are registers of their own
   fadd(d Number, n Number, m Number): 509618176 + m * 65536 + n * 32 + d
   fsub(d Number, n Number, m Number): 509622272 + m * 65536 + n * 32 + d
   fmul(d Number, n Number, m Number): 509609984 + m * 65536 + n * 32 + d

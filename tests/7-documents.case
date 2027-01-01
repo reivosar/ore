@@ -1,6 +1,6 @@
 === README: a line, a name, and an API
 --- file index.ore
-big: files where size > 1 KB
+big: files filter size > 1 KB
 api open big
 --- file small.txt
 1
@@ -55,7 +55,7 @@ home: "http://127.0.0.1:" + settings find "PORT"
 user User: (home + "/user") fetch
 orders List[Order]: (home + "/orders") fetch
 user age + orders size
-orders total price
+orders sum price
 orders first | name
 --- serve web
 --- ore client.ore
@@ -71,7 +71,7 @@ select name, sum(price) as total
 from orders
 where created >= /* start */
   and shop in /* shops */
-  /* area given then { */ and area = /* area */ /* } */
+  /* if area given { */ and area = /* area */ /* } */
 group by name
 --- file index.ore
 Order {
@@ -87,9 +87,9 @@ db orders add Order(name: "apple", price: 0.1, shop: "tokyo", area: "east")
 db orders add Order(name: "apple", price: 0.2, shop: "osaka", area: "west")
 db orders add Order(name: "pear", price: 2000, shop: "tokyo", area: "east")
 db orders add Order(name: "plum", price: 5, shop: "nagoya", area: "east")
-db orders where price > 1000 | first | taxed
-db sales {start: 2020-12-01, shops: ["tokyo", "osaka"]} | sort total | each(s) { [s name, s total] }
-db sales {start: 2020-12-01, shops: ["tokyo", "osaka"], area: "west"} | each(s) { [s name, s total] }
+db orders filter price > 1000 | first | taxed
+db sales {start: 2020-12-01, shops: ["tokyo", "osaka"]} | sort total | map(s -> [s name, s total])
+db sales {start: 2020-12-01, shops: ["tokyo", "osaka"], area: "west"} | map(s -> [s name, s total])
 --- ore .
 Order(name: "apple", price: 0.1, shop: "tokyo", area: "east")
 Order(name: "apple", price: 0.2, shop: "osaka", area: "west")
@@ -218,7 +218,7 @@ create table if not exists orders (id text primary key, name text, price real);
 --- file search.sql
 select name, price
 from orders
-where ( /* words each(w) { */ name like /* w */ /* } join match */ )
+where ( /* words | map(w -> { */ name like /* w */ /* }) | join match */ )
 --- file index.ore
 Order {
   name String
@@ -262,7 +262,7 @@ false
 
 === example: a sum opened as an API
 --- file index.ore
--- ore discount.ore, then open http://localhost:8000/prices/discount?amount=1200&rate=0.1
+# ore discount.ore, then open http://localhost:8000/prices/discount?amount=1200&rate=0.1
 Prices {
   discount(amount Number, rate Number) Number
 }
@@ -285,17 +285,17 @@ Ranks {
 
 @share
 ranks {
-  of(amount Number): amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
+  of(amount Number): amount when { >= 1000 -> "gold", >= 300 -> "silver", else -> "bronze" }
 }
 
-[1200, 500, 20] each(n) { ranks of n }
+[1200, 500, 20] map(n -> ranks of n)
 --- ore rank.ore
 ["gold", "silver", "bronze"]
 
 === example: things to do
 --- file index.ore
--- ore todo, then send requests to http://localhost:8000/todos
-@check {
+# ore todo, then send requests to http://localhost:8000/todos
+@policy {
   text: not empty
 }
 Todo {
@@ -314,7 +314,7 @@ Todos {
 todos {
   @use(db)
   every_one: db todos sort created
-  open_ones: db todos where not finished
+  open_ones: db todos filter not finished
   plan(text String): db todos add Todo(text: text, finished: false)
   finish(id ID): db todos update id {finished: true}
 }

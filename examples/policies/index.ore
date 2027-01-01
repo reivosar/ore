@@ -1,0 +1,58 @@
+# Every way to follow a policy. The policies are in policies.ore.
+# bin/ore examples/policies
+
+# 1. Nothing is written. name follows name, amount follows amount, and maker_name follows name too
+Item {
+  name String
+  maker_name String
+  amount Number
+}
+
+# 2. Another policy for one value
+@policy { name: short }
+Label {
+  name String
+}
+
+# 3. Rules that only this place needs
+@policy { amount: 0 to 3 }
+Sample {
+  name String
+  amount Number
+}
+
+# 4. Policies that look at several values. mail and phone follow their own ones as well
+@policy(period, contact)
+Stay {
+  name String
+  start Date
+  finish Date
+  mail Optional[String]
+  phone Optional[String]
+}
+
+# 5. The values of an operation, in the same three ways
+desk {
+  greet(name String): "Hello, $name"
+  @policy { name: short }
+  badge(name String): "[$name]"
+  @policy(period)
+  nights(start Date, finish Date): (finish - start) days
+}
+
+Item(name: "tea", maker_name: "", amount: 200) | else(reason) reason
+Label(name: "green tea") | else(reason) reason
+Sample(name: "tea", amount: 0)
+Sample(name: "tea", amount: 4) | else(reason) reason
+Stay(name: "Taro", start: 2027-01-05, finish: 2027-01-03, phone: "03-1234") | else(reason) reason
+Stay(name: "Taro", start: 2027-01-03, finish: 2027-01-05) | else(reason) reason
+Stay(name: "Taro", start: 2027-01-03, finish: 2027-01-05, mail: "taro") | else(reason) reason
+desk greet "Hanako Yamada"
+desk badge "Hanako Yamada" | else(reason) reason
+desk nights(2027-01-03, 2027-01-05)
+
+# 6. A folder with a policies.ore of its own. The nearer one holds, and the rest comes from here
+desk greet "" | else(reason) reason
+wholesale order_in("tea", 5) | else(reason) reason
+wholesale order_in("", 500) | else(reason) reason
+wholesale order_in("tea", 500)

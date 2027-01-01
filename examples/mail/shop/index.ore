@@ -1,11 +1,11 @@
--- What the outside can ask of this folder
+# What the outside can ask of this folder
 Shop {
   place(order) String
 }
 
 @share
 shop {
-  -- mail comes from the container. shop does not know who answers
+  # mail comes from the container. shop does not know who answers
   @use(mail)
   place(order): mail send(order address, order thanks)
 }

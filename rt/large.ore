@@ -1,61 +1,60 @@
--- Numbers that do not fit in 63 bits, and numbers that are only near the right one.
+# Numbers that do not fit in 63 bits, and numbers that are only near the right one.
 
--- A near number is kept the way the processor counts with decimals: {_, 64 bits}.
--- One that is not a number, or without an end, is never made: it is a failure instead.
+# A near number is kept the way the processor counts with decimals: {_, 64 bits}.
+# One that is not a number, or without an end, is never made: it is a failure instead.
 nears {
-  made(bits): core and(core shr(bits, 52), 2047) = 2047 then fails with("unexpected", "this number is too large") else {
+  made(bits): if core and(core shr(bits, 52), 2047) = 2047 { fails with("unexpected", "this number is too large") } else {
     heap room(16)
     p: heap take(16, 23)
     core store(p, 8, bits)
     p
   }
   is_near(v): is kind(v) = 23
-  -- the bits of any number
+  # the bits of any number
   of(v): {
     k: is kind(v)
-    k when { 23: core load(v, 8), 25: large bits(v), else: ratio(numbers n(v), numbers d(v)) }
+    k when { 23 -> core load(v, 8), 25 -> large bits(v), else -> ratio(numbers n(v), numbers d(v)) }
   }
   limit: core shl(1, 53)
   ratio(n, d): when {
-    d = 1: core near_from(n)
-    numbers plain(n) <= limit && d <= limit: core near_div(core near_from(n), core near_from(d))
-    else: {
+    d = 1 -> core near_from(n)
+    numbers plain(n) <= limit && d <= limit -> core near_div(core near_from(n), core near_from(d))
+    else -> {
       p: numbers plain(n)
       x: closer(core udiv(p, d), core umod(p, d), d, 0)
-      n < 0 then core near_sub(0, x) else x
+      if n < 0 { core near_sub(0, x) } else { x }
     }
   }
-  -- the first 63 bits of the answer one by one, and the last one says whether anything is left
+  # the first 63 bits of the answer one by one, and the last one says whether anything is left
   closer(q, r, d, k): when {
-    core shr(q, 62) != 0: core near_mul(core near_ufrom(core or(q, r != 0)), two(0 - k))
-    core below(r + r, d): closer(q + q, r + r, d, k + 1)
-    else: closer(q + q + 1, r + r - d, d, k + 1)
+    core shr(q, 62) != 0 -> core near_mul(core near_ufrom(core or(q, r != 0)), two(0 - k))
+    core below(r + r, d) -> closer(q + q, r + r, d, k + 1)
+    else -> closer(q + q + 1, r + r - d, d, k + 1)
   }
-  -- 2 as many times
+  # 2 as many times
   two(e): core shl(e + 1023, 52)
 
   arith(w, x, y): {
     a: of(x)
     b: of(y)
     w when {
-      43: made(core near_add(a, b))
-      45: made(core near_sub(a, b))
-      42: made(core near_mul(a, b))
-      else: {
-        core shl(b, 1) = 0 then numbers no_zero
-        else made(core near_div(a, b))
+      43 -> made(core near_add(a, b))
+      45 -> made(core near_sub(a, b))
+      42 -> made(core near_mul(a, b))
+      else -> {
+        if core shl(b, 1) = 0 { numbers no_zero } else { made(core near_div(a, b)) }
       }
     }
   }
   order(x, y): {
     a: of(x)
     b: of(y)
-    core near_below(a, b) then 0 - 1 else core near_below(b, a)
+    if core near_below(a, b) { 0 - 1 } else { core near_below(b, a) }
   }
-  -- the largest whole number that is not above it
+  # the largest whole number that is not above it
   floor(bits): {
     e: core and(core shr(bits, 52), 2047) - 1075
-    e < 10 then make number(core near_floor(bits)) else {
+    if e < 10 { make number(core near_floor(bits)) } else {
       n: e / 64 + 2
       heap room(8 * n + 16)
       t: heap take(16 + 8 * n, 25)
@@ -63,12 +62,12 @@ nears {
       m: core or(core and(bits, core shl(1, 52) - 1), core shl(1, 52))
       s: core umod(e, 64)
       core store(t + 16, 8 * (e / 64), core shl(m, s))
-      core store(t + 24, 8 * (e / 64), s = 0 then 0 else core shr(m, 64 - s))
-      large finish(t, n, bits < 0 then 0 - 1 else 1)
+      core store(t + 24, 8 * (e / 64), if s = 0 { 0 } else { core shr(m, 64 - s) })
+      large finish(t, n, if bits < 0 { 0 - 1 } else { 1 })
     }
   }
-  -- as short as it can be while it is still read back as the same number
-  write(bits): core shl(bits, 1) = 0 then say letter(48) else {
+  # as short as it can be while it is still read back as the same number
+  write(bits): if core shl(bits, 1) = 0 { say letter(48) } else {
     b: core c_calloc(1, 64)
     shortest(b, bits, 15)
     say words(b)
@@ -77,36 +76,36 @@ nears {
   }
   shortest(b, bits, places): {
     core v3_snprintf(b, 64, "%.*g", places, bits)
-    places < 17 && core d_strtod(b, 0) != bits then shortest(b, bits, places + 1) else 0
+    if places < 17 && core d_strtod(b, 0) != bits { shortest(b, bits, places + 1) } else { 0 }
   }
 }
 
--- Large whole numbers: {_, 1 or -1, 64 bits, 64 bits ...}, the lowest first. Only for what does not fit in a plain number.
+# Large whole numbers: {_, 1 or -1, 64 bits, 64 bits ...}, the lowest first. Only for what does not fit in a plain number.
 large {
   is_large(v): is kind(v) = 25
-  whole(v): is small(v) then 1 else is kind(v) when { 25: 1, 1: core load(v, 16) = 1, else: 0 }
-  -- both are whole, and one of them is large
-  both(x, y): is kind(x) = 25 || is kind(y) = 25 then whole(x) && whole(y) else 0
+  whole(v): if is small(v) { 1 } else { is kind(v) when { 25 -> 1, 1 -> core load(v, 16) = 1, else -> 0 } }
+  # both are whole, and one of them is large
+  both(x, y): if is kind(x) = 25 || is kind(y) = 25 { whole(x) && whole(y) } else { 0 }
   sign(v): when {
-    is_large(v): core load(v, 8)
-    numbers n(v) < 0: 0 - 1
-    else: 1
+    is_large(v) -> core load(v, 8)
+    numbers n(v) < 0 -> 0 - 1
+    else -> 1
   }
-  count(v): is_large(v) then core shr(core load(v, 0), 8) else numbers n(v) != 0
-  -- where the bits are. A plain number is put in the given place
-  bits_of(v, at): is_large(v) then v + 16 else {
+  count(v): if is_large(v) { core shr(core load(v, 0), 8) } else { numbers n(v) != 0 }
+  # where the bits are. A plain number is put in the given place
+  bits_of(v, at): if is_large(v) { v + 16 } else {
     core store(at, 0, numbers plain(numbers n(v)))
     at
   }
-  -- gives back the room at the end that was not needed, and makes a plain number when it fits
+  # gives back the room at the end that was not needed, and makes a plain number when it fits
   finish(t, n, sign): when {
-    n > 0 && core load(t + 8, 8 * n) = 0: finish(t, n - 1, sign)
-    n < 2 && (n = 0 || core load(t, 16) >= 0): {
-      x: n = 0 then 0 else core load(t, 16) * sign
+    n > 0 && core load(t + 8, 8 * n) = 0 -> finish(t, n - 1, sign)
+    n < 2 && (n = 0 || core load(t, 16) >= 0) -> {
+      x: if n = 0 { 0 } else { core load(t, 16) * sign }
       core s("free", t)
       make number(x)
     }
-    else: {
+    else -> {
       core store(t, 0, n * 256 + 25)
       core store(t, 8, sign)
       core s("free", t + 16 + 8 * n)
@@ -118,17 +117,17 @@ large {
     heap take(16 + 8 * n, 25)
   }
 
-  -- x and y are at a
+  # x and y are at a
   arith(w, a): w when {
-    43: sum(a, 1)
-    45: sum(a, 0 - 1)
-    42: product(a)
-    else: quotient(a)
+    43 -> sum(a, 1)
+    45 -> sum(a, 0 - 1)
+    42 -> product(a)
+    else -> quotient(a)
   }
   sum(a, turn): {
     n: count(core load(a, 0))
     m: count(core load(a, 8))
-    t: taken((n > m then n else m) + 1)
+    t: taken((if n > m { n } else { m }) + 1)
     x: core load(a, 0)
     y: core load(a, 8)
     p: bits_of(x, core world("limb"))
@@ -136,9 +135,9 @@ large {
     sx: sign(x)
     sy: sign(y) * turn
     when {
-      sx = sy: n >= m then added(t, p, n, q, m, sx) else added(t, q, m, p, n, sx)
-      order(p, n, q, m) < 0: taken_off(t, q, m, p, n, sy)
-      else: taken_off(t, p, n, q, m, sx)
+      sx = sy -> if n >= m { added(t, p, n, q, m, sx) } else { added(t, q, m, p, n, sx) }
+      order(p, n, q, m) < 0 -> taken_off(t, q, m, p, n, sy)
+      else -> taken_off(t, p, n, q, m, sx)
     }
   }
   added(t, p, n, q, m, sign): {
@@ -151,27 +150,27 @@ large {
     rest(t + 16 + 8 * m, p + 8 * m, n - m, b)
     finish(t, n, sign)
   }
-  rest(to, p, n, b): n = 0 then 0 else {
+  rest(to, p, n, b): if n = 0 { 0 } else {
     x: core load(p, 0)
     core store(to, 0, x - b)
     rest(to + 8, p + 8, n - 1, core below(x, b))
   }
   order(p, n, q, m): when {
-    n != m: n < m then 0 - 1 else 1
-    n = 0: 0
-    else: {
+    n != m -> if n < m { 0 - 1 } else { 1 }
+    n = 0 -> 0
+    else -> {
       x: core load(p - 8, 8 * n)
       y: core load(q - 8, 8 * n)
       when {
-        x = y: order(p, n - 1, q, n - 1)
-        core below(x, y): 0 - 1
-        else: 1
+        x = y -> order(p, n - 1, q, n - 1)
+        core below(x, y) -> 0 - 1
+        else -> 1
       }
     }
   }
   compare(x, y): {
     sx: sign(x)
-    sx != sign(y) then sx else sx * order(bits_of(x, core world("limb")), count(x), bits_of(y, core world("other limb")), count(y))
+    if sx != sign(y) { sx } else { sx * order(bits_of(x, core world("limb")), count(x), bits_of(y, core world("other limb")), count(y)) }
   }
   product(a): {
     n: count(core load(a, 0))
@@ -181,26 +180,26 @@ large {
     y: core load(a, 8)
     p: bits_of(x, core world("limb"))
     q: bits_of(y, core world("other limb"))
-    n >= m then rows(t + 16, p, n, q, m) else rows(t + 16, q, m, p, n)
+    if n >= m { rows(t + 16, p, n, q, m) } else { rows(t + 16, q, m, p, n) }
     finish(t, n + m, sign(x) * sign(y))
   }
-  -- the first row is written, and the others are added to it
-  rows(t, p, n, q, m): m = 0 then core c_memset(t, 0, 8 * n) else {
+  # the first row is written, and the others are added to it
+  rows(t, p, n, q, m): if m = 0 { core c_memset(t, 0, 8 * n) } else {
     core store(t, 8 * n, core limb_times(t, p, n, core load(q, 0), 0))
     more(t, p, n, q, m, 1)
   }
-  more(t, p, n, q, m, i): i = m then 0 else {
+  more(t, p, n, q, m, i): if i = m { 0 } else {
     core store(t, 8 * (n + i), core limb_times_add(t + 8 * i, p, n, core load(q, 8 * i)))
     more(t, p, n, q, m, i + 1)
   }
 
-  -- exact when it comes out even, or when the two parts of the fraction fit
-  quotient(a): core load(a, 8) = 1 then numbers no_zero else {
+  # exact when it comes out even, or when the two parts of the fraction fit
+  quotient(a): if core load(a, 8) = 1 { numbers no_zero } else {
     r: divided(a, 2)
     r when {
-      0: 0
-      1: divided(a, 0)
-      else: {
+      0 -> 0
+      1 -> divided(a, 0)
+      else -> {
         p: hold put(core load(a, 8))
         hold put(r)
         g: common(p)
@@ -213,19 +212,19 @@ large {
         d: divided(shared, 0)
         core set_top(shared)
         core store(a, 8, d)
-        plain(core load(a, 0)) && plain(d) then numbers ratio(numbers n(core load(a, 0)), numbers n(d)) else nears made(core near_div(bits(core load(a, 0)), bits(d)))
+        if plain(core load(a, 0)) && plain(d) { numbers ratio(numbers n(core load(a, 0)), numbers n(d)) } else { nears made(core near_div(bits(core load(a, 0)), bits(d))) }
       }
     }
   }
   plain(v): is_large(v) = 0
-  -- the largest number that both can be divided by. They are at p
-  common(p): core load(p, 8) = 1 then core load(p, 0) else {
+  # the largest number that both can be divided by. They are at p
+  common(p): if core load(p, 8) = 1 { core load(p, 0) } else {
     r: divided(p, 2)
     core store(p, 0, core load(p, 8))
     core store(p, 8, r)
     common(p)
   }
-  -- want: 0 the quotient without its rest, 1 rounded down, 2 the rest without its sign, 3 the rest that goes with rounding down
+  # want: 0 the quotient without its rest, 1 rounded down, 2 the rest without its sign, 3 the rest that goes with rounding down
   divided(a, want): {
     n: count(core load(a, 0))
     m: count(core load(a, 8))
@@ -237,7 +236,7 @@ large {
     differ: sign(x) != sign(y)
     w: core c_calloc(n + n + m + 4, 8)
     u: w + 8 * (n + 1)
-    order(p, n, q, m) < 0 then core c_memcpy(u, p, 8 * n) else {
+    if order(p, n, q, m) < 0 { core c_memcpy(u, p, 8 * n) } else {
       s: zeros(core load(q - 8, 8 * m), 0)
       v: u + 8 * (n + 1)
       shifted(v, q, m, s)
@@ -245,60 +244,60 @@ large {
       steps(w, u, v, m, n - m)
       back(u, m, s)
     }
-    left: any(u, m > n then n else m)
+    left: any(u, if m > n { n } else { m })
     r: when {
-      want < 2: {
-        k: n < m then 1 else n - m + 1
+      want < 2 -> {
+        k: if n < m { 1 } else { n - m + 1 }
         up: want = 1 && differ && left
         core c_memcpy(t + 16, w, 8 * k)
-        core store(t + 16, 8 * k, up then core limb_times(t + 16, w, k, 1, 1) else 0)
-        finish(t, k + 1, differ then 0 - 1 else 1)
+        core store(t + 16, 8 * k, if up { core limb_times(t + 16, w, k, 1, 1) } else { 0 })
+        finish(t, k + 1, if differ { 0 - 1 } else { 1 })
       }
-      want = 3 && differ && left: {
+      want = 3 && differ && left -> {
         core c_memset(t + 16, 0, 8 * m)
         b: core limb_subtract(t + 16, q, u, m)
         finish(t, m, sign(y))
       }
-      else: {
-        size: m > n then n else m
+      else -> {
+        size: if m > n { n } else { m }
         core c_memcpy(t + 16, u, 8 * size)
-        finish(t, size, want = 2 then 1 else sign(y))
+        finish(t, size, if want = 2 { 1 } else { sign(y) })
       }
     }
     core c_free(w)
     r
   }
   any(p, n): when {
-    n = 0: 0
-    core load(p, 0) != 0: 1
-    else: any(p + 8, n - 1)
+    n = 0 -> 0
+    core load(p, 0) != 0 -> 1
+    else -> any(p + 8, n - 1)
   }
-  zeros(x, n): x < 0 then n else zeros(x + x, n + 1)
-  -- to the left by s bits. What falls out at the end is the answer
-  shifted(to, p, n, s): s = 0 then {
+  zeros(x, n): if x < 0 { n } else { zeros(x + x, n + 1) }
+  # to the left by s bits. What falls out at the end is the answer
+  shifted(to, p, n, s): if s = 0 {
     core c_memcpy(to, p, 8 * n)
     0
-  } else core limb_left(to, p, n, s)
-  back(p, n, s): s = 0 then 0 else core limb_right(p, n, s)
-  -- one piece of 64 bits of the quotient at a time, from the top, as on paper
-  steps(w, u, v, m, i): i < 0 then 0 else {
+  } else { core limb_left(to, p, n, s) }
+  back(p, n, s): if s = 0 { 0 } else { core limb_right(p, n, s) }
+  # one piece of 64 bits of the quotient at a time, from the top, as on paper
+  steps(w, u, v, m, i): if i < 0 { 0 } else {
     h: core load(u, 8 * (i + m))
     top: core load(v - 8, 8 * m)
-    g: h = top then 0 - 1 else wide(h, core load(u - 8, 8 * (i + m)), top)
+    g: if h = top { 0 - 1 } else { wide(h, core load(u - 8, 8 * (i + m)), top) }
     b: core limb_times_off(u + 8 * i, v, m, g)
     core store(u, 8 * (i + m), h - b)
-    core store(w, 8 * i, core below(h, b) then again(u + 8 * i, v, m, g) else g)
+    core store(w, 8 * i, if core below(h, b) { again(u + 8 * i, v, m, g) } else { g })
     steps(w, u, v, m, i - 1)
   }
-  -- the guess was one or two too high
+  # the guess was one or two too high
   again(u, v, m, g): {
     c: core limb_add(u, u, v, m)
-    c = 0 then again(u, v, m, g - 1) else {
+    if c = 0 { again(u, v, m, g - 1) } else {
       core store(u, 8 * m, 0)
       g - 1
     }
   }
-  -- {h, l} / d, where d has its highest bit, and h is below d
+  # {h, l} / d, where d has its highest bit, and h is below d
   low: core shl(1, 32) - 1
   wide(h, l, d): {
     d1: core shr(d, 32)
@@ -308,46 +307,46 @@ large {
     q0: guess(m, core and(l, low), d1, d0, core udiv(m, d1), core umod(m, d1))
     core shl(q1, 32) + q0
   }
-  guess(h, l, d1, d0, q, r): (core shr(q, 32) != 0 || core below(core shl(r, 32) + l, q * d0)) && core shr(r, 32) = 0 then guess(h, l, d1, d0, q - 1, r + d1) else q
+  guess(h, l, d1, d0, q, r): if (core shr(q, 32) != 0 || core below(core shl(r, 32) + l, q * d0)) && core shr(r, 32) = 0 { guess(h, l, d1, d0, q - 1, r + d1) } else { q }
 
-  -- the nearest near number
-  bits(v): not is_large(v) then core near_from(numbers n(v)) else {
+  # the nearest near number
+  bits(v): if not is_large(v) { core near_from(numbers n(v)) } else {
     n: count(v)
     s: zeros(core load(v + 8, 8 * n), 0)
     h: core load(v + 8, 8 * n)
     l: core load(v, 8 * n)
-    top: core or(core shl(h, s), s = 0 then 0 else core shr(l, 64 - s))
+    top: core or(core shl(h, s), if s = 0 { 0 } else { core shr(l, 64 - s) })
     rest: core shl(l, s) != 0 || any(v + 16, n - 2)
     e: 64 * (n - 1) - s
-    x: e > 1023 - 63 then core shl(2047, 52) else core near_mul(core near_ufrom(core or(top, rest)), nears two(e))
-    core load(v, 8) < 0 then core or(x, core shl(1, 63)) else x
+    x: if e > 1023 - 63 { core shl(2047, 52) } else { core near_mul(core near_ufrom(core or(top, rest)), nears two(e)) }
+    if core load(v, 8) < 0 { core or(x, core shl(1, 63)) } else { x }
   }
 
-  -- nine digits at a time, the lowest first, and then written from the other end
+  # nine digits at a time, the lowest first, and then written from the other end
   write(v): {
     n: count(v)
     w: core c_malloc(8 * n)
     core c_memcpy(w, v + 16, 8 * n)
     b: core c_malloc(20 * n + 32)
-    core load(v, 8) < 0 then say letter(45) else 0
+    if core load(v, 8) < 0 { say letter(45) } else { 0 }
     e: pieces(w, n, b, b + 20 * n + 31)
     say add(e, b + 20 * n + 31 - e)
     core c_free(w)
     core c_free(b)
     0
   }
-  pieces(w, n, b, e): n = 0 then skip(e) else {
+  pieces(w, n, b, e): if n = 0 { skip(e) } else {
     r: core limb_shorten(w, w, n, 1000000000)
     nine(e, r, 9)
-    pieces(w, core load(w - 8, 8 * n) = 0 then n - 1 else n, b, e - 9)
+    pieces(w, if core load(w - 8, 8 * n) = 0 { n - 1 } else { n }, b, e - 9)
   }
-  nine(e, r, k): k = 0 then 0 else {
+  nine(e, r, k): if k = 0 { 0 } else {
     core set_byte(e, 0 - 1, 48 + core umod(r, 10))
     nine(e - 1, core udiv(r, 10), k - 1)
   }
-  skip(e): core byte(e, 0) = 48 then skip(e + 1) else e
+  skip(e): if core byte(e, 0) = 48 { skip(e + 1) } else { e }
 
-  -- n digits at p
+  # n digits at p
   read(p, n, sign): {
     size: n / 19 + 2
     t: taken(size)
@@ -355,29 +354,29 @@ large {
     digits(t + 16, p, n, 0)
     finish(t, size, sign)
   }
-  digits(t, p, n, used): n = 0 then 0 else {
-    k: n > 18 then 18 else n
+  digits(t, p, n, used): if n = 0 { 0 } else {
+    k: if n > 18 { 18 } else { n }
     c: core limb_times(t, t, used, ten(k, 1), few(p, k, 0))
     core store(t, 8 * used, c)
     digits(t, p + k, n - k, used + (c != 0))
   }
-  ten(k, x): k = 0 then x else ten(k - 1, x * 10)
-  few(p, k, x): k = 0 then x else few(p + 1, k - 1, x * 10 + core byte(p, 0) - 48)
+  ten(k, x): if k = 0 { x } else { ten(k - 1, x * 10) }
+  few(p, k, x): if k = 0 { x } else { few(p + 1, k - 1, x * 10 + core byte(p, 0) - 48) }
 }
 
--- What can be done with every number.
+# What can be done with every number.
 count {
   whole_floor(v): {
     k: is kind(v)
     k when {
-      23: nears floor(core load(v, 8))
-      1: make number(down(numbers n(v), numbers d(v)))
-      else: v
+      23 -> nears floor(core load(v, 8))
+      1 -> make number(down(numbers n(v), numbers d(v)))
+      else -> v
     }
   }
   down(n, d): {
     q: n / d
-    core mod(n, d) != 0 && core xor(n, d) < 0 then q - 1 else q
+    if core mod(n, d) != 0 && core xor(n, d) < 0 { q - 1 } else { q }
   }
   arith(w, a): {
     x: core load(a, 0)
@@ -385,37 +384,37 @@ count {
     k: is kind(x)
     j: is kind(y)
     when {
-      k = 23 || j = 23: nears arith(w, x, y)
-      k = 25 || j = 25: large whole(x) && large whole(y) then large arith(w, a) else mixed(w, a)
-      else: {
+      k = 23 || j = 23 -> nears arith(w, x, y)
+      k = 25 || j = 25 -> if large whole(x) && large whole(y) { large arith(w, a) } else { mixed(w, a) }
+      else -> {
         r: numbers arith(w, x, y)
         when {
-          r != 4: r
-          large whole(x) && large whole(y): large arith(w, a)
-          else: nears arith(w, x, y)
+          r != 4 -> r
+          large whole(x) && large whole(y) -> large arith(w, a)
+          else -> nears arith(w, x, y)
         }
       }
     }
   }
-  -- a large number and a fraction
-  mixed(w, a): w = 43 || w = 45 then nears arith(w, core load(a, 0), core load(a, 8)) else {
+  # a large number and a fraction
+  mixed(w, a): if w = 43 || w = 45 { nears arith(w, core load(a, 0), core load(a, 8)) } else {
     first: large whole(core load(a, 0))
-    f: core load(a, first then 8 else 0)
+    f: core load(a, if first { 8 } else { 0 })
     n: numbers n(f)
     d: numbers d(f)
     over: first && w = 47
-    p: hold put(core load(a, first then 0 else 8))
-    not first && w = 47 then {
-      -- (n / d) / large is n / (d * large)
+    p: hold put(core load(a, if first { 0 } else { 8 }))
+    if not first && w = 47 {
+      # (n / d) / large is n / (d * large)
       hold put(make number(d))
       t: large product(p)
       core store(p, 8, t)
       core store(p, 0, make number(n))
     } else {
-      hold put(make number(over then d else n))
+      hold put(make number(if over { d } else { n }))
       t: large product(p)
       core store(p, 0, t)
-      core store(p, 8, make number(over then n else d))
+      core store(p, 8, make number(if over { n } else { d }))
     }
     r: large quotient(p)
     core set_top(p)
@@ -425,23 +424,31 @@ count {
     k: is kind(x)
     j: is kind(y)
     when {
-      k = 23 || j = 23: nears order(x, y)
-      k = 25 || j = 25: large whole(x) && large whole(y) then large compare(x, y) else nears order(x, y)
-      else: numbers order(x, y)
+      k = 23 || j = 23 -> nears order(x, y)
+      k = 25 || j = 25 -> if large whole(x) && large whole(y) { large compare(x, y) } else { nears order(x, y) }
+      else -> numbers order(x, y)
     }
   }
-  -- x / y, rounded down
+  near_floor(a): whole_floor(arith(47, a)) # no test: every sign but + - and * divides
+  # x / y, rounded down
   over(a): {
     x: core load(a, 0)
     y: core load(a, 8)
     when {
-      y = 1: numbers no_zero
-      large both(x, y): large divided(a, 1)
-      else: {
-        p: hold put(arith(47, a))
-        r: core load(p, 0) = 0 then 0 else whole_floor(core load(p, 0))
-        core set_top(p)
-        r
+      y = 1 -> numbers no_zero
+      large both(x, y) -> large divided(a, 1)
+      else -> {
+        r: if is kind(x) = 1 && is kind(y) = 1 { numbers arith(47, x, y) } else { 4 } # no test: without it, evened gives the same more slowly
+        when {
+          is kind(x) = 23 || is kind(y) = 23 -> near_floor(a)
+          r != 4 -> whole_floor(r)
+          else -> {
+            p: evened(a)
+            q: large divided(p, 1)
+            core set_top(p)
+            q
+          }
+        }
       }
     }
   }
@@ -451,59 +458,70 @@ count {
     k: is kind(x)
     j: is kind(y)
     when {
-      y = 1: numbers no_zero
-      k = 23 || j = 23: {
+      y = 1 -> numbers no_zero
+      k = 23 || j = 23 -> {
         b: nears of(y)
-        core shl(b, 1) = 0 then numbers no_zero else {
+        if core shl(b, 1) = 0 { numbers no_zero } else {
           r: core m_fmod(nears of(x), b)
-          core shl(r, 1) != 0 && core xor(r, b) < 0 then nears made(core near_add(r, b)) else nears made(r)
+          if core shl(r, 1) != 0 && core xor(r, b) < 0 { nears made(core near_add(r, b)) } else { nears made(r) }
         }
       }
-      large both(x, y): large divided(a, 3)
-      k = 25 || j = 25: again(a)
-      numbers d(x) = 1 && numbers d(y) = 1: {
+      large both(x, y) -> large divided(a, 3)
+      k = 25 || j = 25 -> again(a)
+      numbers d(x) = 1 && numbers d(y) = 1 -> {
         m: numbers n(y)
         r: core mod(numbers n(x), m)
-        make number(r != 0 && core xor(r, m) < 0 then r + m else r)
+        make number(if r != 0 && core xor(r, m) < 0 { r + m } else { r })
       }
-      else: again(a)
+      else -> again(a)
     }
   }
-  -- x - y * floor(x / y)
+  # two fractions as two whole numbers that are to each other as they are: x * the lower part of y, and y * the lower part of x
+  evened(a): {
+    p: hold put(upper(core load(a, 0)))
+    hold put(lower(core load(a, 8)))
+    core store(p, 0, large product(p))
+    m: hold put(upper(core load(a, 8)))
+    hold put(lower(core load(a, 0)))
+    core store(p, 8, large product(m))
+    core set_top(m)
+    p
+  }
+  upper(v): if large whole(v) { v } else { make number(numbers n(v)) }
+  lower(v): make number(if large whole(v) { 1 } else { numbers d(v) })
+  # the rest of the two whole numbers, divided by both lower parts
   again(a): {
-    p: hold put(core load(a, 0))
-    hold put(core load(a, 8))
-    q: whole_floor(arith(47, p))
-    core store(p, 0, core load(a, 8))
-    core store(p, 8, q)
-    t: arith(42, p)
-    core store(p, 0, core load(a, 0))
-    core store(p, 8, t)
-    r: arith(45, p)
+    p: evened(a)
+    core store(p, 0, large divided(p, 3))
+    m: hold put(lower(core load(a, 0)))
+    hold put(lower(core load(a, 8)))
+    core store(p, 8, large product(m))
+    core set_top(m)
+    r: large quotient(p)
     core set_top(p)
     r
   }
-  -- 12, -0.5 and 1.5e+20. Blanks around it do not matter. An answer of 0 says that it is not a number
+  # 12, -0.5 and 1.5e+20. Blanks around it do not matter. An answer of 0 says that it is not a number
   read(p, n): when {
-    n > 0 && blank(core byte(p, 0)): read(p + 1, n - 1)
-    n > 0 && blank(core byte(p, n - 1)): read(p, n - 1)
-    else: {
+    n > 0 && blank(core byte(p, 0)) -> read(p + 1, n - 1)
+    n > 0 && blank(core byte(p, n - 1)) -> read(p, n - 1)
+    else -> {
       minus: n > 0 && core byte(p, 0) = 45
       s: p + minus
       left: n - minus
       whole: run(s, left, 0)
       point: whole < left && core byte(s, whole) = 46
-      places: point then run(s + whole + 1, left - whole - 1, 0) else 0
+      places: if point { run(s + whole + 1, left - whole - 1, 0) } else { 0 }
       used: whole + point + places
-      e: used < left && core or(core byte(s, used), 32) = 101 then power(s + used + 1, left - used - 1) else 0
+      e: if used < left && core or(core byte(s, used), 32) = 101 { power(s + used + 1, left - used - 1) } else { 0 }
       when {
-        whole = 0 || used + e != left: 0
-        point && places = 0: 0
-        not point && e = 0: {
-          whole < 19 then make number((large few(s, whole, 0)) * (1 - 2 * minus)) else large read(s, whole, 1 - 2 * minus)
+        whole = 0 || used + e != left -> 0
+        point && places = 0 -> 0
+        not point && e = 0 -> {
+          if whole < 19 { make number((large few(s, whole, 0)) * (1 - 2 * minus)) } else { large read(s, whole, 1 - 2 * minus) }
         }
-        e = 0 && whole + places < 19: numbers ratio((large few(s, whole, 0) * large ten(places, 1) + large few(s + whole + 1, places, 0)) * (1 - 2 * minus), large ten(places, 1))
-        else: {
+        e = 0 && whole + places < 19 -> numbers ratio((large few(s, whole, 0) * large ten(places, 1) + large few(s + whole + 1, places, 0)) * (1 - 2 * minus), large ten(places, 1))
+        else -> {
           b: core c_calloc(1, n + 1)
           core c_memcpy(b, p, n)
           x: core d_strtod(b, 0)
@@ -514,11 +532,11 @@ count {
     }
   }
   blank(c): c = 32 || c > 8 && c < 14
-  run(p, n, i): i < n && core byte(p, i) > 47 && core byte(p, i) < 58 then run(p, n, i + 1) else i
-  -- how long e+20 is after its e, with the e, or 0
+  run(p, n, i): if i < n && core byte(p, i) > 47 && core byte(p, i) < 58 { run(p, n, i + 1) } else { i }
+  # how long e+20 is after its e, with the e, or 0
   power(p, n): {
     s: n > 0 && (core byte(p, 0) = 43 || core byte(p, 0) = 45)
     k: run(p + s, n - s, 0)
-    k = 0 then 0 else 1 + s + k
+    if k = 0 { 0 } else { 1 + s + k }
   }
 }

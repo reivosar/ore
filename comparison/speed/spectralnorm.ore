@@ -1,18 +1,18 @@
 matrix {
   @use(screen)
-  -- one number of a table without an end
+  # one number of a table without an end
   at_place(i Number, j Number): 1 near / ((i + j - 2) * (i + j - 1) / 2 + i)
   times(numbers): {
     places: 1 to (numbers size)
-    places each(i) { places total(j) { at_place(i, j) * (numbers at j) } }
+    places | map(i -> places | sum(j -> at_place(i, j) * (numbers at j)))
   }
   turned(numbers): {
     places: 1 to (numbers size)
-    places each(i) { places total(j) { at_place(j, i) * (numbers at j) } }
+    places | map(i -> places | sum(j -> at_place(j, i) * (numbers at j)))
   }
   run(n Number): {
-    v: 1 to 19 | fold(u: 1 to n | each(i) { 1 }, i) { turned(times u) }
+    v: 1 to 19 | reduce(1 to n | map(i -> 1), (u, i) -> turned(times u))
     both: turned(times v) pair_with v
-    screen show (both total(first * last) / (both total(last * last)) | root | decimals 9)
+    screen show (both sum(first * last) / (both sum(last * last)) | root | decimals 9)
   }
 }

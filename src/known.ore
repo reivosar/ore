@@ -1,15 +1,15 @@
--- What ore's own types and objects can be asked, for checking a program before it runs.
--- T is one thing of a list, L the same list, B the answer of the block.
--- After the kind: ~ waits, ! changes something outside, $ changes the database, ^ sends what cannot be taken back.
+# What ore's own types and objects can be asked, for checking a program before it runs.
+# T is one thing of a list, L the same list, B the answer of the block.
+# After the kind: ~ waits, ! changes something outside, $ changes the database, ^ sends what cannot be taken back.
 
 known {
-  -- word: how many values, whether the last can be left out, whether it is a block
+  # word: how many values, whether the last can be left out, whether it is a block
   words: {
     at: [1, false, false], first: [1, true, false], last: [1, true, false], add: [1, false, false]
-    fold: [2, false, true], each: [1, false, true], where: [1, false, true], any: [1, false, true], all: [1, false, true]
-    sort: [1, true, true], total: [1, true, true], largest: [1, true, true], smallest: [1, true, true], group: [1, false, true]
+    reduce: [2, false, true], map: [1, false, true], filter: [1, false, true], any: [1, false, true], all: [1, false, true]
+    sort: [1, true, true], sum: [1, true, true], largest: [1, true, true], smallest: [1, true, true], group: [1, false, true]
     has: [1, false, false], find: [1, false, false], join: [1, true, false], delete: [1, true, false]
-    with: [1, false, false], without: [1, false, false], put: [2, false, false]
+    with: [1, false, false], without: [1, false, false], put: [2, false, false], add_to: [2, false, false]
     skip: [1, false, false], cut: [2, false, false], pieces: [1, false, false], slices: [1, false, false], repeat: [1, false, false]
     captures: [1, false, false], count_of: [1, false, false], place_of: [1, false, false], swap: [2, false, false]
     pad_left: [1, false, false], pad_right: [1, false, false], pair_with: [1, false, false], shuffle: [1, false, false], ask: [1, false, false]
@@ -42,19 +42,19 @@ known {
     Duration: {days: "Number", hours: "Number", minutes: "Number", seconds: "Number", text: "String"}
     Period: {start: "Date", end: "Date", has: "Bool", overlaps: "Bool", length: "Duration", text: "String"}
     List: {
-      skip: "L", cut: "L", pieces: "List[L]", slices: "List[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Map[String, Number]", numbered: "List[Map]", pair_with: "List[List[unknown]]", flat: "List[unknown]", average: "T"
-      bytes: "String", to_json: "String", to_csv: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", where: "L", any: "Bool", all: "Bool", each: "List[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "List[Map]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
+      skip: "L", cut: "L", pieces: "List[L]", slices: "List[L]", put: "L", place_of: "Number", count_of: "Number", counts: "Dict[String, Number]", numbered: "List[Dict]", pair_with: "List[List[unknown]]", flat: "List[unknown]", average: "T"
+      bytes: "String", to_json: "String", to_csv: "String", size: "Number", empty: "Bool", at: "T", first: "T", last: "T", add: "L", filter: "L", any: "Bool", all: "Bool", map: "List[B]", reduce: "B", sort: "L", reverse: "L", sum: "T", largest: "T", smallest: "T", group: "List[Dict]", unique: "L", has: "Bool", find: "T", join: "String", delete: "Done!", text: "String"
     }
-    Map: {where: "M", to_json: "String", size: "Number", empty: "Bool", keys: "List[String]", values: "List[T]", pairs: "List[List[unknown]]", has: "Bool", find: "T", put: "Map", with: "Map", without: "M", each: "List[B]", text: "String"}
+    Dict: {filter: "M", to_json: "String", size: "Number", empty: "Bool", keys: "List[String]", values: "List[T]", pairs: "List[List[unknown]]", has: "Bool", find: "T", put: "Dict", add_to: "Dict", with: "Dict", without: "M", map: "List[B]", text: "String"}
     ID: {created: "Date", text: "String"}
     URL: {scheme: "String", host: "String", port: "Number", path: "String", query: "String", with: "URL", fetch: "unknown~", post: "unknown~!^", text: "String"}
     Money: {amount: "Number", currency: "String", shares: "List[Money]", text: "String"}
     Secret: {matches: "Bool", text: "String"}
     File: {name: "String", path: "String", size: "Number", changed: "Date", folder: "Bool", age: "Duration", read: "String", delete: "Done!", text: "String"}
     Record: {to_json: "String", with: "T", id: "ID", created: "Date", updated: "Date", text: "String"}
-    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", where: "L", find: "T", any: "Bool", all: "Bool", each: "List[B]", fold: "B", sort: "L", reverse: "L", total: "T", largest: "T", smallest: "T", group: "List[Map]", unique: "List[T]", has: "Bool", join: "String", to_csv: "String", sql: "String"}
+    Table: {size: "Number", at: "T", first: "T", last: "T", add: "T!$", update: "T!$", delete: "Done!$", filter: "L", find: "T", any: "Bool", all: "Bool", map: "List[B]", reduce: "B", sort: "L", reverse: "L", sum: "T", largest: "T", smallest: "T", group: "List[Dict]", unique: "List[T]", has: "Bool", join: "String", to_csv: "String", sql: "String"}
     ids: {new: "ID"}
-    files: {in: "List[File]", find: "File", write: "File!", append: "File!", size: "Number", at: "File", first: "File", last: "File", where: "List[File]", any: "Bool", all: "Bool", each: "List[B]", fold: "B", sort: "List[File]", reverse: "List[File]", total: "unknown", largest: "File", smallest: "File", group: "List[Map]", join: "String"}
+    files: {in: "List[File]", find: "File", write: "File!", append: "File!", size: "Number", at: "File", first: "File", last: "File", filter: "List[File]", any: "Bool", all: "Bool", map: "List[B]", reduce: "B", sort: "List[File]", reverse: "List[File]", sum: "unknown", largest: "File", smallest: "File", group: "List[Dict]", join: "String"}
     clock: {now: "Date", today: "Date", wait: "Done~"}
     chance: {roll: "Number", pick: "unknown", shuffle: "List[unknown]"}
     settings: {find: "String", secret: "Secret"}
@@ -65,38 +65,43 @@ known {
     network: {}
   }
 
+  # what other languages call it
+  elsewhere: {each: "map", where: "filter", fold: "reduce", total: "sum", Map: "Dict"}
+  # "each is written map here. ", or "" when the word is no other name of something
+  instead(w String): if core dict_has(elsewhere, w) { w + " is written " + core dict_get(elsewhere, w) + " here" } else { "" }
+
   objects: ["files", "clock", "chance", "settings", "screen", "log", "api", "db"]
-  -- what messages { } can say in another way
+  # what messages { } can say in another way
   messages: ["missing", "type", "unknown", "empty", "min", "max", "between", "min_size", "max_size", "between_size", "like", "email"]
   signs: ["+", "-", "*", "/", "**", "<", ">", "<=", ">=", "=", "!="]
 
-  shapes: core map_keys(words) fold(out: {}, w) {
-    s: core map_get(words, w)
-    core map_put(out, w, Shape(takes: s _at 0, least: s _at 1 then s _at 0 - 1 else s _at 0, block: s _at 2, public: true, others: []))
-  }
+  shapes: core dict_keys(words) reduce({}, (out, w) -> {
+    s: core dict_get(words, w)
+    core dict_put(out, w, Shape(takes: s _at 0, least: if s _at 1 { s _at 0 - 1 } else { s _at 0 }, block: s _at 2, public: true, others: []))
+  })
 
-  -- the answer of a sign between two kinds, or "" when they do not go together
+  # the answer of a sign between two kinds, or "" when they do not go together
   sign(a String, w String, b String): when {
-    w = "=" || w = "!=": "Bool"
-    a = "unknown" || b = "unknown": w has "<" || w has ">" then "Bool" else "unknown"
-    ["<", ">", "<=", ">="] has w: a = b && ["Number", "String", "Date", "Duration", "Money", "ID"] has a then "Bool" else ""
-    a = "Number" && b = "Number": "Number"
-    a starts "List[": w = "+" then joined(a, b) else ""
-    else: "$a $w $b" when {
-      "String + String": "String"
-      "Date + Duration", "Date - Duration", "Duration + Date": "Date"
-      "Date - Date", "Duration + Duration", "Duration - Duration": "Duration"
-      "Duration * Number", "Duration / Number": "Duration"
-      "Duration / Duration": "Number"
-      "Money + Money", "Money - Money", "Money * Number": "Money"
-      else: ""
+    w = "=" || w = "!=" -> "Bool"
+    a = "unknown" || b = "unknown" -> if w has "<" || w has ">" { "Bool" } else { "unknown" }
+    ["<", ">", "<=", ">="] has w -> if a = b && ["Number", "String", "Date", "Duration", "Money", "ID"] has a { "Bool" } else { "" }
+    a = "Number" && b = "Number" -> "Number"
+    a starts "List[" -> if w = "+" { joined(a, b) } else { "" }
+    else -> "$a $w $b" when {
+      "String + String" -> "String"
+      "Date + Duration", "Date - Duration", "Duration + Date" -> "Date"
+      "Date - Date", "Duration + Duration", "Duration - Duration" -> "Duration"
+      "Duration * Number", "Duration / Number" -> "Duration"
+      "Duration / Duration" -> "Number"
+      "Money + Money", "Money - Money", "Money * Number" -> "Money"
+      else -> ""
     }
   }
-  -- two lists after each other
+  # two lists after each other
   joined(a String, b String): when {
-    a = b || b = "List[never]": a
-    b starts "Table[": "List[unknown]"
-    b starts "List[": a = "List[never]" then b else "List[unknown]"
-    else: ""
+    a = b || b = "List[never]" -> a
+    b starts "Table[" -> "List[unknown]"
+    b starts "List[" -> if a = "List[never]" { b } else { "List[unknown]" }
+    else -> ""
   }
 }

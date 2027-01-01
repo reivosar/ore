@@ -1,16 +1,16 @@
--- A batch: a line with a time in front of it. This one looks every ten seconds until it is stopped with Ctrl-C.
--- cd to the folder that should be kept clean, and run bin/ore with the path of this one
---
--- For a set time of day, let cron send the message instead:
--- 0 2 * * * cd /path/to/logs && /path/to/ore /path/to/examples/cleaner cleaner clean "30 days"
+# A batch: a line with a time in front of it. This one looks every ten seconds until it is stopped with Ctrl-C.
+# cd to the folder that should be kept clean, and run bin/ore with the path of this one
+#
+# For a set time of day, let cron send the message instead:
+# 0 2 * * * cd /path/to/logs && /path/to/ore /path/to/examples/cleaner cleaner clean "30 days"
 
 cleaner {
   @use(files)
-  -- only files that end with .log are taken away
-  old(age Duration): files where(f) { f name ends ".log" && f age > age }
+  # only files that end with .log are taken away
+  old(age Duration): files | filter(f -> f name ends ".log" && f age > age)
   clean(age Duration): {
     found: self old age
-    found each(f) { f delete }
+    for f in found { f delete }
     "$(found size) taken away"
   }
 }

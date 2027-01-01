@@ -1,14 +1,18 @@
--- The first steps: values, names, and text.
--- bin/ore examples/hello.ore
+# The first steps: values, names, and text.
+# bin/ore examples/hello.ore
 
 "Hello"
 3 + 4 * 2
 0.1 + 0.2
 
--- a name is given with : and never changes
+# a name is given with : and never changes
 price: 1200
 price * 1.1
 "One apple is $price yen, and three are $(price * 3) yen"
 
--- | hands the answer on to the next message
-"  banana, apple ,cherry " split "," | each(w) { w trim } | sort
+# an operation of your own: a name, what it takes, and what it does
+double(n Number): n * 2
+double(21)
+
+# | hands the answer on to the next message
+"  banana, apple ,cherry " split "," | map(w -> w trim) | sort

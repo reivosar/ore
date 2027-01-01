@@ -1,0 +1,95 @@
+# Other programs, and the other side of a connection. ore uses this to test itself. An app cannot reach it.
+others {
+  # the values: the program and its words, its folder, settings such as "PORT=80", and the file that gets what it says.
+  # The answer: its number, and where to write what it reads
+  start(a): {
+    words: gathered(prims v(a, 0), 0, 0)
+    known: core load(core c__NSGetEnviron(), 0)
+    # of two settings with one name the first counts
+    settings: gathered(prims v(a, 2), known, counted(known, 0))
+    pipe: core c_calloc(1, 8)
+    core c_pipe(pipe)
+    core c_posix_spawn_file_actions_init(core world("files of it"))
+    core c_posix_spawn_file_actions_addchdir_np(core world("files of it"), prims v(a, 1) + 8)
+    core c_posix_spawn_file_actions_adddup2(core world("files of it"), core word(pipe, 0), 0)
+    core c_posix_spawn_file_actions_addopen(core world("files of it"), 1, prims v(a, 3) + 8, 1537, 420)
+    core c_posix_spawn_file_actions_adddup2(core world("files of it"), 1, 2)
+    core c_posix_spawnattr_init(core world("ways of it"))
+    # it gets nothing that is open here but these
+    core c_posix_spawnattr_setflags(core world("ways of it"), 16384)
+    e: core int(core c_posix_spawn(core world("number of it"), core load(words, 0), core world("files of it"), core world("ways of it"), words, settings))
+    core c_posix_spawn_file_actions_destroy(core world("files of it"))
+    core c_posix_spawnattr_destroy(core world("ways of it"))
+    core c_close(core word(pipe, 0))
+    to: core word(pipe, 4)
+    core c_free(pipe)
+    core c_free(words)
+    core c_free(settings)
+    if e != 0 {
+      core c_close(to)
+      fails about("unexpected", "", core load(core load(prims v(a, 0), 16), 16), " cannot be started")
+    } else {
+      p: hold put(core word(core world("number of it"), 0) * 2 + 1)
+      hold put(to * 2 + 1)
+      l: make list(p, 2)
+      core set_top(p)
+      l
+    }
+  }
+  # the texts of a list, and n more from p, as C wants them
+  gathered(l, p, n): {
+    k: core load(l, 8)
+    to: core c_calloc(k + n + 1, 8)
+    places(core load(l, 16) + 16, to, k)
+    if n = 0 { 0 } else { core c_memcpy(to + 8 * k, p, 8 * n) }
+    to
+  }
+  places(from, to, k): if k = 0 { 0 } else {
+    core store(to, 0, core load(from, 0) + 8)
+    places(from + 8, to + 8, k - 1)
+  }
+  counted(p, n): if core load(p, 8 * n) = 0 { n } else { counted(p, n + 1) }
+
+  # nothing while it runs, and then what it ended with. Below 0 is the signal that stopped it
+  ended(a): if core int(core c_waitpid(prims whole(prims v(a, 0)), core world("end of it"), 1)) = 0 { 10 } else {
+    s: core word(core world("end of it"), 0)
+    make number(if core and(s, 127) = 0 { core and(core shr(s, 8), 255) } else { 0 - core and(s, 127) })
+  }
+  stop(a): {
+    core c_kill(prims whole(prims v(a, 0)), 9)
+    10
+  }
+
+  # a folder that is there already is as good
+  folder(a): if core int(core c_mkdir(prims v(a, 0) + 8, 493)) = 0 || prims errno = 17 { 10 } else { prims trouble(prims v(a, 0)) }
+
+  # an address on this machine: its size and kind, the port, and 127.0.0.1
+  address_of(port): {
+    p: core c_calloc(1, 16)
+    core set_byte(p, 0, 16)
+    core set_byte(p, 1, 2)
+    core set_byte(p, 2, core shr(port, 8))
+    core set_byte(p, 3, core and(port, 255))
+    core set_byte(p, 4, 127)
+    core set_byte(p, 7, 1)
+    p
+  }
+  connect(a): {
+    f: core int(core c_socket(2, 1, 0))
+    p: address_of(prims whole(prims v(a, 0)))
+    r: core int(core c_connect(f, p, 16))
+    core c_free(p)
+    if r = 0 { nets quiet(f) * 2 + 1 } else {
+      core c_close(f)
+      fails with("unexpected", "nobody listens there")
+    }
+  }
+  port_of(a): {
+    p: core c_calloc(1, 128)
+    core set_word(core world("size of it"), 0, 128)
+    core c_getsockname(prims whole(prims v(a, 0)), p, core world("size of it"))
+    n: core byte(p, 2) * 256 + core byte(p, 3)
+    core c_free(p)
+    make number(n)
+  }
+}

@@ -1,93 +1,91 @@
--- JSON, for the outside. Reading checks everything. Writing knows every value.
+# JSON, for the outside. Reading checks everything. Writing knows every value.
 
 json {
   write(thing): {
     kind: core type_of(thing)
     kind when {
-      "String": quoted(thing)
-      "Number": thing text
-      "Bool": thing text
-      "Done": "null"
-      "List": "[" + (thing each(y) { write y } | join ",") + "]"
-      "Map": "{" + (thing each(k, v) { quoted(k) + ":" + write(v) } | join ",") + "}"
-      else: {
-        core has_operation(thing, "_value") then write(thing _value)
-        else kind when {
-          "Money": write({amount: thing amount, currency: thing currency})
-          "Date": quoted(dates universal(thing))
-          "File": write({name: thing name, size: thing size, changed: thing changed})
-          else: {
-            core text_find(kind, "/", 0) < 0 then quoted(thing text)
-            else {
+      "String" -> quoted(thing)
+      "Number" -> thing text
+      "Bool" -> thing text
+      "Done" -> "null"
+      "List" -> "[" + (thing map(y -> write y) | join ",") + "]"
+      "Dict" -> "{" + (thing map((k, v) -> quoted(k) + ":" + write(v)) | join ",") + "}"
+      else -> {
+        if core has_operation(thing, "_value") { write(thing _value) } else { kind when {
+          "Money" -> write({amount: thing amount, currency: thing currency})
+          "Date" -> quoted(dates universal(thing))
+          "File" -> write({name: thing name, size: thing size, changed: thing changed})
+          else -> {
+            if core text_find(kind, "/", 0) < 0 { quoted(thing text) } else {
               names: core attributes(kind)
               values: core fields(thing)
-              seen: (lists numbers(0, names size, [])) where(i) { not (names _at i _at 0 starts "_") && not (values _at i = done && names _at i _at 1 starts "Optional[") }
-              own: seen each(i) { quoted(names _at i _at 0) + ":" + write(values _at i) }
-              known_id: records kept(thing) && not (names any(a) { a _at 0 = "id" }) && core map_has(records notes(thing), "id")
-              "{" + ((known_id then ["\"id\":" + write(records saved(thing, "id"))] else []) + own | join ",") + "}"
+              seen: (lists numbers(0, names size, [])) filter(i -> not (names _at i _at 0 starts "_") && not (values _at i = done && names _at i _at 1 starts "Optional["))
+              own: seen map(i -> quoted(names _at i _at 0) + ":" + write(values _at i))
+              known_id: records kept(thing) && not (names any(a -> a _at 0 = "id")) && core dict_has(records notes(thing), "id")
+              "{" + ((if known_id { ["\"id\":" + write(records saved(thing, "id"))] } else { [] }) + own | join ",") + "}"
             }
           }
-        }
+        } }
       }
     }
   }
   quoted(s String): "\"" + core text_join(escaped(s, 0, 0, [])) + "\""
   escaped(s String, from Number, i Number, out List): {
-    i = s _size then out add s _cut(from, i) else {
+    if i = s _size { out add s _cut(from, i) } else {
       c: s _byte i
       sign: c when {
-        34: "\\\""
-        92: "\\\\"
-        10: "\\n"
-        9: "\\t"
-        13: "\\r"
-        else: c < 32 then "\\u00" + ids hex(core div(c, 16)) + ids hex(core mod(c, 16)) else ""
+        34 -> "\\\""
+        92 -> "\\\\"
+        10 -> "\\n"
+        9 -> "\\t"
+        13 -> "\\r"
+        else -> if c < 32 { "\\u00" + ids hex(core div(c, 16)) + ids hex(core mod(c, 16)) } else { "" }
       }
-      sign = "" then escaped(s, from, i + 1, out) else escaped(s, i + 1, i + 1, (out add s _cut(from, i)) add sign)
+      if sign = "" { escaped(s, from, i + 1, out) } else { escaped(s, i + 1, i + 1, (out add s _cut(from, i)) add sign) }
     }
   }
 
   read(s String): {
     r: value(s, skip(s, 0))
-    skip(s, r to_place) = s _size then r found else wrong(s, r to_place)
+    if skip(s, r to_place) = s _size { r found } else { wrong(s, r to_place) }
   }
   wrong(s String, i Number): core failure("input", "this is not JSON: something is wrong at character " + (i + 1) text)
-  peek(s String, i Number): i < s _size then s _byte i else 0
-  skip(s String, i Number): i < s _size && texts blank(s _byte i) then skip(s, i + 1) else i
+  peek(s String, i Number): if i < s _size { s _byte i } else { 0 }
+  skip(s String, i Number): if i < s _size && texts blank(s _byte i) { skip(s, i + 1) } else { i }
   value(s String, i Number): {
     c: peek(s, i)
     c when {
-      34: text(s, i + 1, i + 1, [])
-      123: {
+      34 -> text(s, i + 1, i + 1, [])
+      123 -> {
         j: skip(s, i + 1)
-        peek(s, j) = 125 then { {found: {}, to_place: j + 1} } else members(s, j, {})
+        if peek(s, j) = 125 { {found: {}, to_place: j + 1} } else { members(s, j, {}) }
       }
-      91: {
+      91 -> {
         j: skip(s, i + 1)
-        peek(s, j) = 93 then { {found: [], to_place: j + 1} } else elements(s, j, [])
+        if peek(s, j) = 93 { {found: [], to_place: j + 1} } else { elements(s, j, []) }
       }
-      else: when {
-        c = 45 || numbers digit(c): number(s, i, i + 1)
-        named(s, i, "true"): {found: true, to_place: i + 4}
-        named(s, i, "false"): {found: false, to_place: i + 5}
-        named(s, i, "null"): {found: done, to_place: i + 4}
-        else: wrong(s, i)
+      else -> when {
+        c = 45 || numbers digit(c) -> number(s, i, i + 1)
+        named(s, i, "true") -> {found: true, to_place: i + 4}
+        named(s, i, "false") -> {found: false, to_place: i + 5}
+        named(s, i, "null") -> {found: done, to_place: i + 4}
+        else -> wrong(s, i)
       }
     }
   }
   named(s String, i Number, w String): i + w _size <= s _size && s _cut(i, i + w _size) = w
-  members(s String, i Number, out Map): {
-    peek(s, i) != 34 then wrong(s, i) else {
+  members(s String, i Number, out Dict): {
+    if peek(s, i) != 34 { wrong(s, i) } else {
       k: text(s, i + 1, i + 1, [])
       colon: skip(s, k to_place)
-      peek(s, colon) != 58 then wrong(s, colon) else {
+      if peek(s, colon) != 58 { wrong(s, colon) } else {
         v: value(s, skip(s, colon + 1))
         all: out put(k found, v found)
         next: skip(s, v to_place)
         when {
-          peek(s, next) = 44: members(s, skip(s, next + 1), all)
-          peek(s, next) = 125: {found: all, to_place: next + 1}
-          else: wrong(s, next)
+          peek(s, next) = 44 -> members(s, skip(s, next + 1), all)
+          peek(s, next) = 125 -> {found: all, to_place: next + 1}
+          else -> wrong(s, next)
         }
       }
     }
@@ -96,76 +94,76 @@ json {
     v: value(s, i)
     next: skip(s, v to_place)
     when {
-      peek(s, next) = 44: elements(s, skip(s, next + 1), out add v found)
-      peek(s, next) = 93: {found: out add v found, to_place: next + 1}
-      else: wrong(s, next)
+      peek(s, next) = 44 -> elements(s, skip(s, next + 1), out add v found)
+      peek(s, next) = 93 -> {found: out add v found, to_place: next + 1}
+      else -> wrong(s, next)
     }
   }
   text(s String, from Number, i Number, out List): {
     c: peek(s, i)
     c when {
-      34: {found: core text_join(out add s _cut(from, i)), to_place: i + 1}
-      < 32: wrong(s, i)
-      92: {
+      34 -> {found: core text_join(out add s _cut(from, i)), to_place: i + 1}
+      < 32 -> wrong(s, i)
+      92 -> {
         e: peek(s, i + 1)
         start: out add s _cut(from, i)
-        e = 117 then {
+        if e = 117 {
           a: hex4(s, i + 2)
           pair: a >= 55296 && a < 56320 && named(s, i + 6, "\\u")
-          b: pair then hex4(s, i + 8) else 0
+          b: if pair { hex4(s, i + 8) } else { 0 }
           when {
-            pair && b >= 56320 && b < 57344: text(s, i + 12, i + 12, start add encoded(65536 + (a - 55296) * 1024 + b - 56320))
-            a >= 55296 && a < 57344: wrong(s, i)
-            else: text(s, i + 6, i + 6, start add encoded(a))
+            pair && b >= 56320 && b < 57344 -> text(s, i + 12, i + 12, start add encoded(65536 + (a - 55296) * 1024 + b - 56320))
+            a >= 55296 && a < 57344 -> wrong(s, i)
+            else -> text(s, i + 6, i + 6, start add encoded(a))
           }
         } else {
           sign: e when {
-            110: "\n"
-            116: "\t"
-            114: "\r"
-            98: core text_of([8])
-            102: core text_of([12])
-            34, 92, 47: core text_of([e])
-            else: wrong(s, i)
+            110 -> "\n"
+            116 -> "\t"
+            114 -> "\r"
+            98 -> core text_of([8])
+            102 -> core text_of([12])
+            34, 92, 47 -> core text_of([e])
+            else -> wrong(s, i)
           }
           text(s, i + 2, i + 2, start add sign)
         }
       }
-      else: text(s, from, i + 1, out)
+      else -> text(s, from, i + 1, out)
     }
   }
   hex4(s String, i Number): {
-    i + 4 > s _size then wrong(s, i) else {
-      lists numbers(i, i + 4, []) fold(n: 0, j) {
+    if i + 4 > s _size { wrong(s, i) } else {
+      lists numbers(i, i + 4, []) reduce(0, (n, j) -> {
         c: s _byte j
         when {
-          numbers digit(c) || ascii hex(c): n * 16 + ids value(c)
-          c >= 65 && c <= 70: n * 16 + c - 55
-          else: wrong(s, j)
+          numbers digit(c) || ascii hex(c) -> n * 16 + ids value(c)
+          c >= 65 && c <= 70 -> n * 16 + c - 55
+          else -> wrong(s, j)
         }
-      }
+      })
     }
   }
   encoded(n Number): {
-    low: (x) { 128 + core mod(x, 64) }
+    low: x -> 128 + core mod(x, 64)
     core text_of(n when {
-      < 128: [n]
-      < 2048: [192 + core div(n, 64), core run(low, n)]
-      < 65536: [224 + core div(n, 4096), core run(low, core div(n, 64)), core run(low, n)]
-      else: [240 + core div(n, 262144), core run(low, core div(n, 4096)), core run(low, core div(n, 64)), core run(low, n)]
+      < 128 -> [n]
+      < 2048 -> [192 + core div(n, 64), core run(low, n)]
+      < 65536 -> [224 + core div(n, 4096), core run(low, core div(n, 64)), core run(low, n)]
+      else -> [240 + core div(n, 262144), core run(low, core div(n, 4096)), core run(low, core div(n, 64)), core run(low, n)]
     })
   }
-  -- a digit, or one of + - . E e
-  in_number(c Number): c when { 43, 45, 46, 69, 101: true, else: numbers digit(c) }
+  # a digit, or one of + - . E e
+  in_number(c Number): c when { 43, 45, 46, 69, 101 -> true, else -> numbers digit(c) }
   number(s String, from Number, i Number): {
     c: peek(s, i)
-    in_number(c) then number(s, from, i + 1) else {
+    if in_number(c) { number(s, from, i + 1) } else {
       t: s _cut(from, i) lower
       e: core text_find(t, "e", 0)
-      e < 0 then { {found: numbers read(t), to_place: i} } else {
-        power: numbers read(t _cut(t _byte(e + 1) = 43 then e + 2 else e + 1, t _size))
+      if e < 0 { {found: numbers read(t), to_place: i} } else {
+        power: numbers read(t _cut(if t _byte(e + 1) = 43 { e + 2 } else { e + 1 }, t _size))
         base: numbers read(t _cut(0, e))
-        {found: power < 0 then base / numbers power(10, 0 - power) else base * numbers power(10, power), to_place: i}
+        {found: if power < 0 { base / numbers power(10, 0 - power) } else { base * numbers power(10, power) }, to_place: i}
       }
     }
   }

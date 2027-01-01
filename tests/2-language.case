@@ -27,8 +27,8 @@ apple price
 apple
 apple = Order(name: "apple", price: 1200)
 [apple, Order(name: "pear", price: 300)]
-[apple, Order(name: "pear", price: 300)] where price > 500 | each name
-[apple, Order(name: "pear", price: 300)] where taxed < 500 | each name
+[apple, Order(name: "pear", price: 300)] filter price > 500 | map name
+[apple, Order(name: "pear", price: 300)] filter taxed < 500 | map name
 --- ore .
 1320
 1080
@@ -79,13 +79,15 @@ shop with_tax "melon"
 1650
 1650
 melon is not found
+  index.ore line 4: with_tax(item String): (prices find item) * 1.1
+  index.ore line 16: shop with_tax "melon"
 (exit 1)
 
 === operations that call themselves
 --- file index.ore
 math {
-  factorial(n Number): n < 2 then { 1 } else { n * factorial(n - 1) }
-  down(n Number): n = 0 then { "done" } else { down(n - 1) }
+  factorial(n Number): if n < 2 { 1 } else { n * factorial(n - 1) }
+  down(n Number): if n = 0 { "done" } else { down(n - 1) }
 }
 math factorial 10
 math down 100000
@@ -109,7 +111,7 @@ Member {
 }
 shop {
   first_of(order): order items first | name
-  names_of(items): items each name
+  names_of(items): items map name
 }
 taro: Member(name: "Taro")
 order: Order(items: [Item(name: "pen")], buyer: taro, winners: [taro], created: 2026-01-01)
@@ -132,9 +134,7 @@ total: 1
   + 2
   + 3
 total
-total > 5
-  then { "big" }
-  else { "small" }
+if total > 5 { "big" } else { "small" }
 --- ore .
 [3, 2, 1]
 6
@@ -184,8 +184,8 @@ x: 1
 --- file a/two.txt
 1
 --- file index.ore
-files in "a" | each name
-files in "a" | where size > 3 | each name
+files in "a" | map name
+files in "a" | filter size > 3 | map name
 files write("a/three.txt", "hello") | size
 files find "a/three.txt" | read
 files find "a/three.txt" | delete
@@ -196,6 +196,7 @@ files find "a/three.txt"
 5
 "hello"
 a/three.txt is not found
+  index.ore line 6: files find "a/three.txt"
 (exit 1)
 
 === one thing compared with several values
@@ -207,46 +208,46 @@ Order {
 shop {
   @use(screen)
   told(order): order status when {
-    "paid": "on its way"
-    "new", "open": "waiting for the money"
-    "returned": {
+    "paid" -> "on its way"
+    "new", "open" -> "waiting for the money"
+    "returned" -> {
       n: order place + 1
       "sent back, $n"
     }
-    else: order place > 5 then { "late" } else { "ask the shop" }
+    else -> if order place > 5 { "late" } else { "ask the shop" }
   }
   asked(n Number): {
     screen show "asked"
     n
   }
   how_many(n Number): asked(n) + 1 when {
-    1: "one"
-    -- a note between two lines
+    1 -> "one"
+    # a note between two lines
 
     2, 3,
-    4: "a few"
-    -1: "below"
-    else: "many"
+    4 -> "a few"
+    -1 -> "below"
+    else -> "many"
   }
-  same(n Number, limit Number): n when { limit: "the limit", 0: "nothing" }
-  yes(b Bool): b when { true: 1, false: 0 }
+  same(n Number, limit Number): n when { limit -> "the limit", 0 -> "nothing" }
+  yes(b Bool): b when { true -> 1, false -> 0 }
   inner(a String, b String): a when {
-    "x": b when { "y": "xy", else: "x" }
-    else: b = "y" then { "y" } else b when {
-      "z": "z"
-      else: {way: "none"}
-    }
+    "x" -> b when { "y" -> "xy", else -> "x" }
+    else -> if b = "y" { "y" } else { b when {
+      "z" -> "z"
+      else -> {way: "none"}
+    } }
   }
 }
-["paid", "new", "open", "returned", "lost"] each(s) { shop told(Order(status: s, place: 1)) }
+["paid", "new", "open", "returned", "lost"] map(s -> shop told(Order(status: s, place: 1)))
 shop told(Order(status: "lost", place: 9))
-[0, 1, 3, -2, 7] each(n) { shop how_many n }
+[0, 1, 3, -2, 7] map(n -> shop how_many n)
 [shop same(3, 3), shop same(0, 3), shop same(1, 3)]
-[true, false] each(b) { shop yes b }
+[true, false] map(b -> shop yes b)
 [shop inner("x", "y"), shop inner("x", "q"), shop inner("a", "y"), shop inner("a", "z")]
 shop inner("a", "b")
-"a b" words | size when { 2: "two", else: "other" }
-0.5 when { 1 / 2: "half" }
+"a b" words | size when { 2 -> "two", else -> "other" }
+0.5 when { 1 / 2 -> "half" }
 --- ore .
 ["on its way", "waiting for the money", "waiting for the money", "sent back, 2", "ask the shop"]
 "late"
@@ -267,23 +268,23 @@ asked
 --- file index.ore
 shop {
   tell(price Number, stock Number, sold Bool): when {
-    sold: "gone"
-    price = 0 || stock > 1000: "free"
-    not (price > 100) && stock > 10: {
+    sold -> "gone"
+    price = 0 || stock > 1000 -> "free"
+    not (price > 100) && stock > 10 -> {
       half: price / 2
       "on sale for $half"
     }
-    price > 5000: stock > 0 then "ask us" else "not now"
-    -- what is under else is for everything else
-    else: "$price yen"
+    price > 5000 -> if stock > 0 { "ask us" } else { "not now" }
+    # what is under else is for everything else
+    else -> "$price yen"
   }
   opens_at(day String, hour Number): when {
-    day = "sun": false
-    hour < 9: false
-    else: hour when { < 17: true, 17: day = "sat", else: false }
+    day = "sun" -> false
+    hour < 9 -> false
+    else -> hour when { < 17 -> true, 17 -> day = "sat", else -> false }
   }
-  only(n Number): when { n > 1: "yes" }
-  first_true(n Number): when { n > 0: "first", n / 0 > 1: "never asked", else: "never" }
+  only(n Number): when { n > 1 -> "yes" }
+  first_true(n Number): when { n > 0 -> "first", n / 0 > 1 -> "never asked", else -> "never" }
 }
 shop tell(10, 5, true)
 shop tell(0, 5, false)
@@ -294,11 +295,11 @@ shop tell(200, 3, false)
 [shop opens_at("sun", 12), shop opens_at("mon", 8), shop opens_at("mon", 12), shop opens_at("sat", 17), shop opens_at("mon", 17)]
 [shop only 1, shop only 2]
 shop first_true 1
-when { 1 > 2: "a", 2 > 1: "bc" } | size
-[1, 5] each(n) { when { n > 3: "big", else: "small" } }
+when { 1 > 2 -> "a", 2 > 1 -> "bc" } | size
+[1, 5] map(n -> when { n > 3 -> "big", else -> "small" })
 found: when {
-  false: 1
-  else: { {name: "a", size: 2} }
+  false -> 1
+  else -> { {name: "a", size: 2} }
 }
 found size
 --- ore .
@@ -318,15 +319,15 @@ found size
 === mistakes in when that asks questions
 --- type
 when { }
-when { else: 1 }
+when { else -> 1 }
 when { 1 > 0 1 }
-when { 1 > 0: 1, else: 2, 3 > 1: 4 }
-when { 1: 2 }
-when { b: 1 }
+when { 1 > 0 -> 1, else -> 2, 3 > 1 -> 4 }
+when { 1 -> 2 }
+when { b -> 1 }
 --- ore
-a question and its answer are expected here, such as price > 100: "high"
-a question and its answer are expected here, such as price > 100: "high"
-: is expected here, not a number
+a question and its answer are expected here, such as price > 100 -> "high"
+a question and its answer are expected here, such as price > 100 -> "high"
+-> is expected here, not a number
 else is the last one, so } is expected here, not a number
 true or false is needed here, not a Number
 b is not known here
@@ -334,20 +335,20 @@ b is not known here
 === mistakes in when
 --- type
 k: "a"
-k when { "a": 1, "b": 2, "a": 3 }
-k when { else: 3 }
+k when { "a" -> 1, "b" -> 2, "a" -> 3 }
+k when { else -> 3 }
 k when { }
-k when { "a": 1, else: 3, "b": 2 }
+k when { "a" -> 1, else -> 3, "b" -> 2 }
 k when { "a" 1 }
-k when { b: 1 }
-k when { "b": 1 }
-when { "a": 1 }
+k when { b -> 1 }
+k when { "b" -> 1 }
+when { "a" -> 1 }
 --- ore
 "a" is written twice
-a value and its answer are expected here, such as 1: "one"
-a value and its answer are expected here, such as 1: "one"
+a value and its answer are expected here, such as 1 -> "one"
+a value and its answer are expected here, such as 1 -> "one"
 else is the last one, so } is expected here, not "b"
-: is expected here, not a number
+-> is expected here, not a number
 b is not known here
 true or false is needed here, not a String
 
@@ -363,8 +364,8 @@ t {
   most(numbers): numbers largest
   next(date): date + 1 day
   long(text): text size
-  firsts(all List): all each first
-  lasts(all List): all total last
+  firsts(all List): all map first
+  lasts(all List): all sum last
   up(point): point with {x: point x + 1}
 }
 t both(1, 2)
@@ -375,8 +376,8 @@ t firsts [[5, 2], [3, 4]]
 t firsts ["ab", "cd"]
 t firsts [{first: 1}, {first: 2}]
 t lasts [[5, 2], [3, 4]]
-[[1, 2], [3, 4]] each last
-[[1, 2], [3, 4]] total(first * last)
+[[1, 2], [3, 4]] map last
+[[1, 2], [3, 4]] sum(first * last)
 [[1, 9], [3, 4]] sort last
 {b: 2, a: 1} pairs
 {b: 2, a: 1} pairs | sort last | first
@@ -424,26 +425,24 @@ index.ore line 11: a Point has no colour
 index.ore line 12: n should be a Number, not a String
 (exit 2)
 
-=== one value after then and else needs no braces
+=== one value after if and else
 --- file index.ore
 Point {
   x Number
 }
 t {
-  few(n Number): n when { > 5: "many", > 0: "few", else: "none" }
-  half(n Number): n remainder 2 = 0 then n / 2 else n * 3 + 1
-  only(n Number): n > 1 then "yes"
-  long(n Number): n > 1
-    then "a"
-    else "b"
-  piped(n Number): n > 1 then [1, 2] else [3] | size
-  both(n Number): n > 1 && n < 9 then n = 3 || n = 4 else false
-  sent(all List): all size = 0 then 0 else all total(x) { x > 1 then x else 0 }
-  mixed(n Number): n > 1 then { 1 } else 2
-  other(n Number): n > 1 then 1 else { 2 }
-  list(n Number): n = 0 then [] else [n, n - 1]
-  point(n Number): n = 0 then Point(x: 1) else Point(x: 2)
-  broken(n Number): n = 0 then fail "no" else n
+  few(n Number): n when { > 5 -> "many", > 0 -> "few", else -> "none" }
+  half(n Number): if n remainder 2 = 0 { n / 2 } else { n * 3 + 1 }
+  only(n Number): if n > 1 { "yes" }
+  long(n Number): if n > 1 { "a" } else { "b" }
+  piped(n Number): if n > 1 { [1, 2] } else { [3] } | size
+  both(n Number): if n > 1 && n < 9 { n = 3 || n = 4 } else { false }
+  sent(all List): if all size = 0 { 0 } else { all sum(x -> if x > 1 { x } else { 0 }) }
+  mixed(n Number): if n > 1 { 1 } else { 2 }
+  other(n Number): if n > 1 { 1 } else { 2 }
+  list(n Number): if n = 0 { [] } else { [n, n - 1] }
+  point(n Number): if n = 0 { Point(x: 1) } else { Point(x: 2) }
+  broken(n Number): if n = 0 { fail "no" } else { n }
 }
 t few 9
 t few 1
@@ -514,7 +513,7 @@ fail "a" | else(e) { e text }
 1
 "a"
 
-=== mistakes after then and else
+=== mistakes after if and else
 --- type
 1 = 1 then
 1 = 1 then else 2
@@ -523,46 +522,46 @@ fail "a" | else(e) { e text }
 1 = 1 | else
 1 = 1 | else 2 3
 --- ore
-something is missing before the end of the line
-something is missing before else
-the line should end before then
-the line should end before a number
+two ways are written with if, as in if x > 3 { "big" } else { "small" }
+two ways are written with if, as in if x > 3 { "big" } else { "small" }
+two ways are written with if, as in if x > 3 { "big" } else { "small" }
+two ways are written with if, as in if x > 3 { "big" } else { "small" }
 something is missing before the end of the line
 the line should end before a number
 
 === when with limits
 --- file index.ore
 t {
-  rank(amount Number): amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
+  rank(amount Number): amount when { >= 1000 -> "gold", >= 300 -> "silver", else -> "bronze" }
   long(amount Number): amount when {
-    >= 1000: "gold"
-    >= 300: "silver"
-    0: "nothing"
-    < 0, > 5000: "strange"
-    else: "bronze"
+    >= 1000 -> "gold"
+    >= 300 -> "silver"
+    0 -> "nothing"
+    < 0, > 5000 -> "strange"
+    else -> "bronze"
   }
   first(n Number): n when {
-    < 0, > 100: "out"
-    != 5: { n * 2 }
-    else: "five"
+    < 0, > 100 -> "out"
+    != 5 -> { n * 2 }
+    else -> "five"
   }
   steps(n Number): n when {
-    > n / 2 + 1: "a"
-    else: "b"
+    > n / 2 + 1 -> "a"
+    else -> "b"
   }
   old(n Number, b Number): {a: n
     > 3, b: b}
-  gone(n Number): n + 1 when { > 10: "big" }
+  gone(n Number): n + 1 when { > 10 -> "big" }
 }
-[1200, 1000, 999, 300, 20] each(n) { t rank n }
-[1200, 300, 20, 0, 0 - 3] each(n) { t long n }
-[0 - 1, 101, 5, 7] each(n) { t first n }
-[1, 9] each(n) { t steps n }
+[1200, 1000, 999, 300, 20] map(n -> t rank n)
+[1200, 300, 20, 0, 0 - 3] map(n -> t long n)
+[0 - 1, 101, 5, 7] map(n -> t first n)
+[1, 9] map(n -> t steps n)
 t old(4, 2)
 t gone 12
 t gone 1
-"b" when { > "a": 1, else: 2 }
-2026-12-31 when { >= 2027-01-01: "new", else: "old" }
+"b" when { > "a" -> 1, else -> 2 }
+2026-12-31 when { >= 2027-01-01 -> "new", else -> "old" }
 --- ore .
 ["gold", "gold", "silver", "silver", "bronze"]
 ["gold", "silver", "bronze", "nothing", "strange"]
@@ -575,15 +574,15 @@ t gone 1
 
 === mistakes in when with limits
 --- type
-5 when { > 1: 1, > 1: 2 }
-5 when { >: 1 }
-5 when { > "a": 1 }
+5 when { > 1 -> 1, > 1 -> 2 }
+5 when { > -> 1 }
+5 when { > "a" -> 1 }
 5 when { >= 1 "a" }
 --- ore
 > is written twice
-something is missing before :
+something is missing before ->
 a Number does not take > with a String
-: is expected here, not "a"
+-> is expected here, not "a"
 
 === there is no type for just anything
 --- file index.ore
@@ -629,8 +628,8 @@ true || false
 true || false && false
 (true || false) && false
 not false && true
-[1, 2, 3] | where(n) { n = 1 || n = 3 }
-[1, 2, 3] | where(n) { n > 1 && n < 3 } | total
+[1, 2, 3] | filter(n -> n = 1 || n = 3)
+[1, 2, 3] | filter(n -> n > 1 && n < 3) | sum
 --- ore
 false
 true

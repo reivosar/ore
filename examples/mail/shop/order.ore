@@ -1,4 +1,4 @@
-@check {
+@policy {
   name: not empty
   address: email
 }

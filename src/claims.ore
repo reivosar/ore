@@ -1,0 +1,92 @@
+# What always holds. A case can say it instead of an answer, so that there is no answer to copy from what ore said:
+#
+#   --- always
+#   (a Number, b Number) -> b = 0 || (a quotient b) * b + (a remainder b) = a
+#
+# ore makes up the values, other ones every time, and likes the ones that are hard: nothing at all, the edges of what fits
+# into 64 bits, parts of a second, and letters that take several bytes. Place is a small whole number, and may be below 0.
+
+claims {
+  tries: 60
+  # the first value that does not fit, or ""
+  broken(s Dict, body String): {
+    laws: body split "\n" | filter(l -> l trim != "" && not (l starts "#"))
+    if laws size = 0 { "there is nothing that always holds" } else { look(s, laws, 0) }
+  }
+  look(s Dict, laws List, i Number): if i = laws size { "" } else {
+    wrong: asked(s, laws _at i)
+    if wrong = "" { look(s, laws, i + 1) } else { laws _at i + "\n" + wrong }
+  }
+  asked(s Dict, law String): {
+    cut: core text_find(law, ") -> ", 0)
+    if cut < 1 { core failure("input", "what always holds is written (a Number) -> and then what is true") } else { done }
+    names: law _cut(1, cut) split ", " | map(p -> p split " ")
+    head: "law(" + (names map(p -> p _at 0 + " " + (p _at 1 replace("Place", "Number") replace("Whole", "Number"))) join ", ") + "): " + law _cut(cut + 5, law _size)
+    given: lists numbers(0, tries, []) map(i -> names map(p -> made(p _at 1)) join ", ")
+    lines: given map(g -> "{ if law(" + g + ") { done } else { \"this is not true\" } } | else(e) { e }")
+    core file_write(s app + "/index.ore", head + "\n" + (lines join "\n") + "\n")
+    x: programs start([s ore, "index.ore"], s app, s settings, s place + "/answer")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 10000)
+    if end = done { programs stop(x) } else { done }
+    said: core file_read(s place + "/answer")
+    when {
+      end = done -> "it did not end"
+      end = 0 && said = "" -> ""
+      end != 0 -> said + "(exit $end)"
+      else -> told(given, said, lines, s)
+    }
+  }
+  # which values they were: the first line that says anything is asked again, alone
+  told(given List, said String, lines List, s Dict): {
+    head: core file_read(s app + "/index.ore") split "\n" | first
+    i: first_wrong(s, head, lines, 0)
+    "with " + (if i < 0 { "some values" } else { given _at i }) + ": " + (said split "\n" | first)
+  }
+  first_wrong(s Dict, head String, lines List, i Number): if i = lines size { 0 - 1 } else {
+    core file_write(s app + "/index.ore", head + "\n" + lines _at i + "\n")
+    x: programs start([s ore, "index.ore"], s app, s settings, s place + "/answer")
+    programs type(x, "")
+    programs wait_for(x, core now() + 10000)
+    if core file_read(s place + "/answer") = "" { first_wrong(s, head, lines, i + 1) } else { i }
+  }
+
+  one_of(l List): l _at (any_of(l size) - 1)
+  any_of(n Number): chance roll(n)
+  # a value of a type, as it is written in ore
+  made(kind String): when {
+    kind starts "List[" -> "[" + (lists numbers(0, any_of(7) - 1, []) map(i -> made(kind _cut(5, kind _size - 1))) join ", ") + "]"
+    else -> kind when {
+      "Place" -> (any_of(16) - 4) text
+      "Number" -> number
+      "Whole" -> one_of([(any_of(25) - 13) text, whole])
+      "Near" -> "(" + number + " near)"
+      "String" -> written(letters)
+      "Date" -> "(\"" + date + "\" date)"
+      "Duration" -> one_of(["0 seconds", "1 day", "(0 days - 1 day)", "90 minutes", "(0 days - 36 hours)", "365 days", "0.5 hours", "1 second"])
+      "Bool" -> one_of(["true", "false"])
+      else -> core failure("input", "there are no values for " + kind)
+    }
+  }
+  number: {
+    sign: one_of(["", "", "-"])
+    any_of(5) when {
+      1 -> sign + (any_of(13) - 1) text
+      2 -> sign + (any_of(1000000) / numbers power(10, any_of(5) - 1)) text
+      3, 4 -> whole
+      else -> one_of(["0", "1", "-1", "0.5", "-0.5", "0.1", "0.000000001", "10", "100"])
+    }
+  }
+  whole: {
+    edge: numbers power(2, one_of([15, 31, 32, 52, 53, 61, 62, 63, 64, 65, 127])) + any_of(5) - 3
+    long: any_of(1000000000) * numbers power(10, any_of(25)) + any_of(1000000000)
+    one_of(["", "-"]) + one_of([edge, long]) text
+  }
+  letters: lists numbers(0, any_of(9) - 1, []) map(i -> one_of(["a", "b", "ab", "A", "Z", "0", "9", ".", ",", " ", "\n", "\t", "\"", "\\", "$", "%", "-", "{", texts encoded(233), texts encoded(26085), texts encoded(26412), texts encoded(128512)])) | join
+  written(s String): texts quoted(s) replace("$", "\\$")
+  date: {
+    day: dates civil(one_of([0 - 719162, 0 - 25567, 0 - 1, 0, 11016, 20000, 47540, 2932896]) + one_of([0, 0, 1, 58, 59, 364]) - one_of([0, 0, 0]))
+    safe: if day _at 0 > 9999 { [9999, 12, 31] } else { day }
+    dates day_text(safe) + one_of(["", "", " 00:00:01", " 23:59:59", " 12:30:00"])
+  }
+}

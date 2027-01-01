@@ -1,14 +1,14 @@
-=== what is written in check and fail when is asked of every new value, every argument, and every name in rules
+=== what is written in policies, in @policy, and in fail when is asked of every new value and every argument
 --- file index.ore
-@check {
+@policy {
   people: 1 to 10
   name: not empty, max 5
   card: like "[0-9]+"
   tags: max 2
   fail when {
-    end <= start: "the end must be after $start"
-    pay = "card" && card empty: "a card number is needed"
-    people: "from 1 to 10 people, not $people"
+    end <= start -> "the end must be after $start"
+    pay = "card" && card empty -> "a card number is needed"
+    people -> "from 1 to 10 people, not $people"
   }
 }
 Booking {
@@ -23,22 +23,19 @@ Booking {
 
   remark: memo | else "none"
 }
-@check {
+policies {
   amount: 1 to 100
   mail_to: email
 }
-rules {
-  amount Number
-  mail_to String
-}
 shop {
-  @check {
+  @policy {
     item: not empty
   }
-  place(item String, amount): "$amount of $item"
-  change(amount): amount * 2
+  place(item String, amount Number): "$amount of $item"
+  change(amount Number): amount * 2
+  @policy { amount: min 0 }
   free(amount Number): amount
-  tell(mail_to, memo Optional[String]): "$mail_to: $(memo | else "nothing")"
+  tell(mail_to String, memo Optional[String]): "$mail_to: $(memo | else "nothing")"
   book(booking): booking remark
 }
 b: Booking(start: 2027-01-10, end: 2027-01-12, people: 2, name: "ann", pay: "cash", tags: [])
@@ -103,15 +100,15 @@ the end must be after 2027-01-01
 
 === mistakes in check and fail when are told before running
 --- file index.ore
-@check {
+@policy {
   foo: max 3
   amount: not empty
   item: max "a"
   open_now: min 1
   fail when {
-    memo: "no"
-    1 > 2: "no"
-    amount > 2: 3
+    memo -> "no"
+    1 > 2 -> "no"
+    amount > 2 -> 3
   }
 }
 Order {
@@ -128,7 +125,7 @@ Order {
 --- ore .
 index.ore line 2: Order has no foo
 index.ore line 8: this case speaks of nothing that Order has
-index.ore line 7: memo has no rule in @check { }
+index.ore line 7: memo has no rule in @policy { }
 (exit 2)
 
 === mistakes in Optional are told before running
@@ -182,109 +179,109 @@ index.ore line 1: Optional needs the type in [ ], as in Optional[String]
 === an unknown rule
 --- file index.ore
 a {
-  @check { x: big }
+  @policy { x: big }
   b(x String): x
 }
 --- ore .
-index.ore line 2: a rule is expected here, not big. The rules are: not empty, min 1, max 50, 1 to 100, like "[A-Z]+", email
+index.ore line 2: there is no rule and no policy named big
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
 a {
-  check { x: max 3 }
+  policy { x: max 3 }
   b(x Number): x
 }
 --- ore .
-index.ore line 2: a check is written above what it is about, as @check { }
+index.ore line 2: a policy is chosen above what it is about, as @policy { }
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
-@check { x: max 3 }
+@policy { x: max 3 }
 a {
   b(x Number): x
 }
 --- ore .
-index.ore line 1: @check is written above a type, an operation with a body, rules { }, or settings { }
+index.ore line 1: @policy is written above a type, an operation with a body, or settings { }
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
-@check { x: max 3 }
+@policy { x: max 3 }
 A {
   b(x Number) Number
 }
 --- ore .
-index.ore line 1: @check is written above a type, an operation with a body, rules { }, or settings { }
+index.ore line 1: @policy is written above a type, an operation with a body, or settings { }
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
 A {
-  @check { x: max 3 }
+  @policy { x: max 3 }
   b(x Number) Number
 }
 --- ore .
-index.ore line 2: @check is written above a type, an operation with a body, rules { }, or settings { }
+index.ore line 2: @policy is written above a type, an operation with a body, or settings { }
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
 a {
   b(x Number): x
-  @check { x: max 3 }
+  @policy { x: max 3 }
 }
 --- ore .
-index.ore line 3: @check is written above a type, an operation with a body, rules { }, or settings { }
+index.ore line 3: @policy is written above a type, an operation with a body, or settings { }
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
 a {
-  @check(x)
+  @policy(x)
   b(x Number): x
 }
 --- ore .
-index.ore line 2: @check holds its rules in { }, as in @check { name: not empty }
+index.ore line 2: there is no policy named x
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
 a {
   b(x Number): {
-    @check { x: max 3 }
+    @policy { x: max 3 }
     x + 1
   }
 }
 --- ore .
-index.ore line 3: @check is written above the operation, not in it
+index.ore line 3: @policy is written above the operation, not in it
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
-@check { x: max 3 }
+@policy { x: max 3 }
 big: 3
 big
 --- ore .
-index.ore line 1: @check is written above a type, an operation with a body, rules { }, or settings { }
+index.ore line 1: @policy is written above a type, an operation with a body, or settings { }
 (exit 2)
 
-=== @check is written above what it is about
+=== @policy is written above what it is about
 --- file index.ore
 Order {
-  @check { x: max 3 }
+  @policy { x: max 3 }
   x Number
 }
 --- ore .
-index.ore line 2: @check is written above a type, an operation with a body, rules { }, or settings { }
+index.ore line 2: @policy is written above a type, an operation with a body, or settings { }
 (exit 2)
 
-=== rules hold no operations
+=== policies hold no operations
 --- file index.ore
-rules { x(): 3 }
+policies { x(): 3 }
 --- ore .
-index.ore line 1: rules { } holds only names with their types
+index.ore line 1: : is expected here, not (
 (exit 2)
 
 === ore knows which messages there are
@@ -334,7 +331,7 @@ b takes 1 to 2 values (x, memo), not 0
 === an app says what is wrong in its own way
 --- file index.ore
 a {
-  @check {
+  @policy {
     name: not empty, 2 to 3
     n: min 5
   }
@@ -365,11 +362,11 @@ create table orders (id text primary key, item text, amount integer, memo text, 
 Member {
   name String
 }
-@check {
+@policy {
   item: not empty
   amount: 1 to 100
   fail when {
-    amount > 50 && memo empty: "a large order needs a memo"
+    amount > 50 && memo empty -> "a large order needs a memo"
   }
 }
 Order {
@@ -388,7 +385,7 @@ shop {
   @use(db)
   place(order): db orders add order
   find_all: db orders sort amount
-  @check {
+  @policy {
     item: max 5
     amount: min 1
   }
@@ -401,20 +398,20 @@ first_one
 second: db orders add Order(item: "pear", amount: 60, memo: "x", arrival: 2027-01-01, member: ann)
 second memo
 second arrival | else 2000-01-01
-db orders where memo empty | each item
-db orders where memo = "x" | each item
-db orders where memo != "x" | each item
-db orders where not (memo = "x") | each item
-db orders where (memo | else "x") = "x" | each item
-db orders where amount > 5 | sql
-db orders where memo != "y" | sql
-db orders each(o) { o memo | else "-" }
+db orders filter memo empty | map item
+db orders filter memo = "x" | map item
+db orders filter memo != "x" | map item
+db orders filter not (memo = "x") | map item
+db orders filter (memo | else "x") = "x" | map item
+db orders filter amount > 5 | sql
+db orders filter memo != "y" | sql
+db orders map(o -> o memo | else "-")
 db orders update (first_one id) {memo: "new"} | memo
 db orders update (first_one id) {amount: 0} | else(e) e
 db orders update (first_one id) {amount: 70, memo: ""} | else(e) e
 db orders find (first_one id) | amount
 db orders add {item: "", amount: 0} | else(e) e
-db orders each(o) { o member | else Member(name: "none") | name }
+db orders map(o -> o member | else Member(name: "none") | name)
 --- ore .
 Order(item: "apple", amount: 1)
 "x"
@@ -434,12 +431,12 @@ Order(item: "apple", amount: 1)
 "item must not be empty\namount must be from 1 to 100"
 ["none", "ann"]
 
-=== rules on dates, lengths of time, money and lists, and rules that belong to a folder
+=== rules on dates, lengths of time, money and lists, and policies that belong to a folder
 --- file tables.sql
 create table orders (id text primary key, item text, amount integer);
 --- file index.ore
 db tables
-@check {
+@policy {
   start: min 2026-01-01
   length: 1 day to 30 days
   seats: not empty,
@@ -448,7 +445,7 @@ db tables
   price: min Money(amount: 1, currency: "USD")
   fail when {
     start weekday = "Sunday"
-      && length > 2 days: "too long for a Sunday, $(seats size) seats"
+      && length > 2 days -> "too long for a Sunday, $(seats size) seats"
   }
 }
 Trip {
@@ -473,17 +470,14 @@ Shop {
   many(orders) String
   remark(text String, more Optional[String]) String
 }
-@check {
+policies {
   item: not empty
 }
-rules {
-  item String
-}
-@check {
+@policy {
   amount: min 1
 }
 Order {
-  item
+  item String
   amount Number
 }
 @share
@@ -494,12 +488,12 @@ shop {
     "$(order amount) $(order item)"
   }
   many(orders): {
-    db transaction { orders each(o) { db orders add o } }
+    db transaction { orders map(o -> db orders add o) }
     "$(orders size)"
   }
-  @check {
+  @policy {
     text: max 3
-    fail when { more = text: "say something else" }
+    fail when { more = text -> "say something else" }
   }
   remark(text String, more Optional[String]): text + (more | else "")
 }
@@ -508,7 +502,7 @@ Trip(start: 2026-05-01, length: 2 days, price: 12.00 USD, seats: [1])
 "start must be 2026-01-01 or more\nlength must be from 1 day to 30 days\nseats must not be empty\ncode does not have the right form"
 "too long for a Sunday, 2 seats"
 "2 a"
-"amount must be 1 or more\nitem must not be empty"
+"item must not be empty\namount must be 1 or more"
 "abc"
 "price must be 1.00 USD or more"
 "USD cannot be compared with JPY"
@@ -516,7 +510,7 @@ Trip(start: 2026-05-01, length: 2 days, price: 12.00 USD, seats: [1])
 === rules on the form of a text
 --- file index.ore
 a {
-  @check {
+  @policy {
     x: like "a|bc"
     y: email
   }
@@ -532,13 +526,13 @@ a b("a", "a b@c.jp") | else(e) e
 
 === a rule that does not suit the type is told before running
 --- file index.ore
-@check {
+@policy {
   amount: not empty
   item: max "a"
   memo: like "[a"
   open_now: min 1
   fail when {
-    amount > 2: 3
+    amount > 2 -> 3
   }
 }
 Order {
@@ -548,8 +542,8 @@ Order {
   open_now Bool
 }
 --- ore .
-index.ore line 2: not empty cannot be asked of amount, which is a Number
 index.ore line 3: max needs a Number for item, not a String
+index.ore line 2: not empty cannot be asked of amount, which is a Number
 index.ore line 4: this is not a pattern: a [ is never closed
 index.ore line 5: min cannot be asked of open_now, which is a Bool
 index.ore line 7: what to say is a String, not a Number
@@ -567,17 +561,14 @@ Shop {
   many(orders) String
   remark(text String, more Optional[String]) String
 }
-@check {
+policies {
   item: not empty
 }
-rules {
-  item String
-}
-@check {
+@policy {
   amount: min 1
 }
 Order {
-  item
+  item String
   amount Number
 }
 @share
@@ -588,22 +579,22 @@ shop {
     "$(order amount) $(order item)"
   }
   many(orders): {
-    db transaction { orders each(o) { db orders add o } }
+    db transaction { orders map(o -> db orders add o) }
     "$(orders size)"
   }
-  @check {
+  @policy {
     text: max 3
-    fail when { more = text: "say something else" }
+    fail when { more = text -> "say something else" }
   }
   remark(text String, more Optional[String]): text + (more | else "")
 }
 --- serve .
 --- ask POST /shop/place {"order":{"item":"","amount":0}}
-400 {"error":"amount must be 1 or more, item must not be empty","errors":[{"fields":["order.amount"],"message":"amount must be 1 or more"},{"fields":["order.item"],"message":"item must not be empty"}]}
+400 {"error":"item must not be empty, amount must be 1 or more","errors":[{"fields":["order.item"],"message":"item must not be empty"},{"fields":["order.amount"],"message":"amount must be 1 or more"}]}
 --- ask POST /shop/place {"order":{"item":"","amount":"x"}}
 400 {"error":"amount should be a Number, not \"x\", item must not be empty","errors":[{"fields":["order.amount"],"message":"amount should be a Number, not \"x\""},{"fields":["order.item"],"message":"item must not be empty"}]}
 --- ask POST /shop/many {"orders":[{"item":"a","amount":1},{"item":"","amount":0}]}
-400 {"error":"amount must be 1 or more, item must not be empty","errors":[{"fields":["orders.2.amount"],"message":"amount must be 1 or more"},{"fields":["orders.2.item"],"message":"item must not be empty"}]}
+400 {"error":"item must not be empty, amount must be 1 or more","errors":[{"fields":["orders.2.item"],"message":"item must not be empty"},{"fields":["orders.2.amount"],"message":"amount must be 1 or more"}]}
 --- ask POST /shop/place {"order":null}
 400 {"error":"order is required","errors":[{"fields":["order"],"message":"order is required"}]}
 --- ask GET /shop/remark?text=abcd
@@ -617,7 +608,7 @@ shop {
 
 === a mark at the prompt waits for what it is about
 --- type
-@check {
+@policy {
   amount: 1 to 5
 }
 Order {

@@ -2,32 +2,32 @@
 --- file messy.ore
 
 
--- the shop
+# the shop
 api   open shop
 
 
 myThing {
         b(myValue Number,other Number):    myValue+1*2-other
- c(x Number, sold Bool): when { sold: "a", x = 3 || x>4 : {"c"}, x > 2 && not sold && x < 1000 && x remainder 2 = 0: "even", else: "d" } -- short
-  d(items List[Number], limit Number): items where(i) { i > limit } | each(i) { i * 2 + limit } | where(i) { i > 10 } | total
-  told(status String): status when { "paid": "on its way to you", "new", "open": "waiting for the money to come", else: "ask the shop about it" }
+ c(x Number, sold Bool): when { sold -> "a", x = 3 || x>4  -> {"c"}, x > 2 && not sold && x < 1000 && x remainder 2 = 0 -> "even", else -> "d" } # short
+  d(items List[Number], limit Number): items filter(i -> i > limit) | map(i -> i * 2 + limit) | filter(i -> i > 10) | sum
+  told(status String): status when { "paid" -> "on its way to you", "new", "open" -> "waiting for the money to come", else -> "ask the shop about it" }
 
-  @check { x: 1 to 5 }
+  @policy { x: 1 to 5 }
   @log
   f(x Number): {
 
     y: x*2
-    -- a note
+    # a note
     y -1
 
   }
 }
 big: 3
-@check {
+@policy {
 amount: 1 to 100, item: not empty,
 max 5 }
 Order {
-amount Number   -- how many
+amount Number   # how many
    item String
 
    whole: {name:item , "n":amount,list:[1,2 , 3]}
@@ -37,45 +37,45 @@ screen show ((files find "messy.ore") read)
 --- ore tidy messy.ore
 messy.ore is laid out
 --- ore see.ore
--- the shop
+# the shop
 api open shop
 
 myThing {
   b(myValue Number, other Number): myValue + 1 * 2 - other
-  -- short
+  # short
   c(x Number, sold Bool): when {
-    sold: "a"
-    x = 3 || x > 4: { "c" }
-    x > 2 && not sold && x < 1000 && x remainder 2 = 0: "even"
-    else: "d"
+    sold -> "a"
+    x = 3 || x > 4 -> { "c" }
+    x > 2 && not sold && x < 1000 && x remainder 2 = 0 -> "even"
+    else -> "d"
   }
-  d(items List[Number], limit Number): items where(i) { i > limit }
-    | each(i) { i * 2 + limit }
-    | where(i) { i > 10 }
-    | total
+  d(items List[Number], limit Number): items filter(i -> i > limit)
+    | map(i -> i * 2 + limit)
+    | filter(i -> i > 10)
+    | sum
   told(status String): status when {
-    "paid": "on its way to you"
-    "new", "open": "waiting for the money to come"
-    else: "ask the shop about it"
+    "paid" -> "on its way to you"
+    "new", "open" -> "waiting for the money to come"
+    else -> "ask the shop about it"
   }
 
   @log
-  @check { x: 1 to 5 }
+  @policy { x: 1 to 5 }
   f(x Number): {
     y: x * 2
-    -- a note
+    # a note
     y -1
   }
 }
 
 big: 3
 
-@check {
+@policy {
   amount: 1 to 100, item: not empty,
     max 5
 }
 Order {
-  amount Number  -- how many
+  amount Number  # how many
   item String
 
   whole: {name: item, "n": amount, list: [1, 2, 3]}
@@ -90,7 +90,7 @@ far {
   list: [1000001, 1000002, 1000003, 1000004, 1000005, 1000006, 1000007, 1000008, 1000009, 1000010, 1000011, 1000012]
   row: ["the first of the texts" upper, "the second of the texts" upper, "the third of the texts" upper, "the last" upper]
   ask(x Number): x > 1000 && x < 2000 || x > 3000 && x < 4000 || x > 5000 && x < 6000 || x > 7000 && x < 8000 || x = 9000
-  many(items List[Number]): { items each(i) { {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i} } | else(e) { [] } }
+  many(items List[Number]): { items map(i -> {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i}) | else(e) { [] } }
   told: "a text that is much longer than a line may be, which cannot be cut in two, because then it would be another text"
 }
 far list size
@@ -122,9 +122,12 @@ far {
     || x > 7000 && x < 8000
     || x = 9000
   many(items List[Number]): {
-    items each(i) {
-      {name: "a name that takes a lot of room", value: i * 2, other: "another one of them", last: i}
-    } | else(e) {
+    items map(i -> {
+      name: "a name that takes a lot of room",
+      value: i * 2,
+      other: "another one of them",
+      last: i
+    }) | else(e) {
       []
     }
   }
@@ -183,11 +186,11 @@ My_Order {
 }
 Shop { placeOrder(orderText String) String }
 shopThing {
-  kind(x Number): x > 1 then "a" else x > 0 then "b" else x = 0 then "c" else "d"
-  two(x Number): x > 1 then "a" else x > 0 then "b" else "c"
-  mixed(x Number, y Number): x > 1 then "a" else y > 0 then "b" else x = 0 then "c" else "d"
-  third(items List[String]): items size = 1 then "a" else items size = 2 then "b" else items size = 3 then "c" else items size = 4 then "d"
-  fine(x Number): x when { 1: "a", 2: "b", 3: "c", else: "d" }
+  kind(x Number): if x > 1 { "a" } else if x > 0 { "b" } else if x = 0 { "c" } else { "d" }
+  two(x Number): if x > 1 { "a" } else if x > 0 { "b" } else { "c" }
+  mixed(x Number, y Number): if x > 1 { "a" } else if y > 0 { "b" } else if x = 0 { "c" } else { "d" }
+  third(items List[String]): if items size = 1 { "a" } else if items size = 2 { "b" } else if items size = 3 { "c" } else if items size = 4 { "d" }
+  fine(x Number): x when { 1 -> "a", 2 -> "b", 3 -> "c", else -> "d" }
   long(x Number): {
     a0: x + 1
     a1: a0 + 1
@@ -252,7 +255,7 @@ shopThing {
   }
 }
 myName: 3
-[1] each(oneThing) { oneThing }
+[1] map(oneThing -> oneThing)
 { fail "x" } | else(theError) { theError }
 --- file index.test.ore
 1 + 1
@@ -263,10 +266,10 @@ note: index.ore line 2: write item_name, not itemName
 note: index.ore line 5: write place_order, not placeOrder
 note: index.ore line 5: write order_text, not orderText
 note: index.ore line 6: write shop_thing, not shopThing
-note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
-note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1: "one", else: "many" }
-note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0: "free", sold: "gone", else: "for sale" }
-note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
+note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1 -> "one", else -> "many" }
+note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1 -> "one", else -> "many" }
+note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0 -> "free", sold -> "gone", else -> "for sale" }
+note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1 -> "one", else -> "many" }
 note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
 note: index.ore line 75: write my_name, not myName
 note: index.ore line 76: write one_thing, not oneThing
@@ -279,10 +282,10 @@ note: index.ore line 2: write item_name, not itemName
 note: index.ore line 5: write place_order, not placeOrder
 note: index.ore line 5: write order_text, not orderText
 note: index.ore line 6: write shop_thing, not shopThing
-note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
-note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1: "one", else: "many" }
-note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0: "free", sold: "gone", else: "for sale" }
-note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
+note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1 -> "one", else -> "many" }
+note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1 -> "one", else -> "many" }
+note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0 -> "free", sold -> "gone", else -> "for sale" }
+note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1 -> "one", else -> "many" }
 note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
 note: index.ore line 75: write my_name, not myName
 note: index.ore line 76: write one_thing, not oneThing
@@ -295,10 +298,10 @@ note: index.ore line 2: write item_name, not itemName
 note: index.ore line 5: write place_order, not placeOrder
 note: index.ore line 5: write order_text, not orderText
 note: index.ore line 6: write shop_thing, not shopThing
-note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1: "one", else: "many" }
-note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1: "one", else: "many" }
-note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0: "free", sold: "gone", else: "for sale" }
-note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1: "one", else: "many" }
+note: index.ore line 7: x is compared 3 times in a row. Write it once, as in x when { 1 -> "one", else -> "many" }
+note: index.ore line 8: x is compared 2 times in a row. Write it once, as in x when { 1 -> "one", else -> "many" }
+note: index.ore line 9: 3 questions are asked in a row. Write one on each line, as in when { price = 0 -> "free", sold -> "gone", else -> "for sale" }
+note: index.ore line 10: items size is compared 4 times in a row. Write it once, as in items size when { 1 -> "one", else -> "many" }
 note: index.ore line 12: long has 32 lines. Up to 30 is easy to read: give a part of it a name of its own
 note: index.ore line 75: write my_name, not myName
 note: index.ore line 76: write one_thing, not oneThing
@@ -307,13 +310,13 @@ note: index.ore line 77: write the_error, not theError
 
 === notes at the beginning of a file have one empty line after them
 --- file index.ore
--- what this is for
--- and how to run it
+# what this is for
+# and how to run it
 
 Order {
   name String
 }
--- a note of its own
+# a note of its own
 
 
 shop {
@@ -325,21 +328,21 @@ index.ore is laid out
 --- ore tidy
 everything is tidy
 --- file show.ore
-files find "index.ore" | read | lines | each(l) { l } | join "/"
+files find "index.ore" | read | lines | map(l -> l) | join "/"
 --- ore show.ore
-"-- what this is for/-- and how to run it//Order {/  name String/}//-- a note of its own//shop {/  @use(db)/  size: db orders size/}"
+"# what this is for/# and how to run it//Order {/  name String/}//# a note of its own//shop {/  @use(db)/  size: db orders size/}"
 
-=== a Map after a value in ( ) is not taken for steps
+=== a Dict after a value in ( ) is not taken for steps
 --- file index.ore
 shop {
   @use(db)
   one(id Number): db stocks update (id + 1) { count: 1 }
-  two(all List): all each(x) {count: x} | where(x) {x has "count"}
-  three(a Map): (a) with {b: 1}
+  two(all List): all map(x -> {count: x}) | filter(x -> x has "count")
+  three(a Dict): (a) with {b: 1}
 }
 --- file show.ore
-files find "index.ore" | read | lines | each(l) { l } | join "/"
+files find "index.ore" | read | lines | map(l -> l) | join "/"
 --- ore tidy index.ore
 index.ore is laid out
 --- ore show.ore
-"shop {/  @use(db)/  one(id Number): db stocks update (id + 1) {count: 1}/  two(all List): all each(x) { count: x } | where(x) { x has \"count\" }/  three(a Map): (a) with {b: 1}/}"
+"shop {/  @use(db)/  one(id Number): db stocks update (id + 1) {count: 1}/  two(all List): all map(x -> {count: x}) | filter(x -> x has \"count\")/  three(a Dict): (a) with {b: 1}/}"

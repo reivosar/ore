@@ -1,0 +1,158 @@
+=== if, else, and a question behind else
+--- file index.ore
+# a note
+t {
+  size_of(n Number): if n > 10 { "big" } else { "small" }
+  three(n Number): if n > 10 { "big" } else if n > 5 { "middle" } else { "small" }
+  alone(n Number): if n > 10 { "big" }
+  some_lines(n Number): if n > 10 {
+    m: n * 2
+    m + 1
+  }
+  else {
+    0
+  }
+  inside(n Number): 1 + (if n > 10 { 1 } else { 2 }) * 10
+  named(ok Bool): if (ok) { "yes" } else { "no" }
+  block_in(ns List[Number]): if ns any(n -> n > 1) { "some" } else { "none" }
+  behind(ns List[Number]): if ns filter(n -> n > 1) | empty { "none" } else { "some" }
+  piped(n Number): if n > 10 { [1, 2] } else { [3] } | size
+  a_map(n Number): if n > 10 { {n: n} } else { {n: 0} }
+}
+[1, 7, 20] map(n -> t size_of n)
+[1, 7, 20] map(n -> t three n)
+t alone 20
+t alone 1
+t some_lines 20
+t some_lines 1
+t inside 20
+t named true
+t block_in [1, 2]
+t block_in [1]
+t behind [1, 2]
+t behind [1]
+t piped 20
+t piped 1
+t a_map 20
+--- ore .
+note: index.ore line 4: n is compared 2 times in a row. Write it once, as in n when { 1 -> "one", else -> "many" }
+["small", "small", "big"]
+["small", "middle", "big"]
+"big"
+41
+0
+11
+"yes"
+"some"
+"none"
+"some"
+"none"
+2
+1
+{n: 20}
+
+=== for does something for each one, in order, and answers nothing
+--- file index.ore
+Order {
+  name String
+}
+t {
+  @use(screen)
+  tell(orders): {
+    for order in orders { screen show (order name) }
+    "told"
+  }
+  both(ns List[Number]): for n in ns filter(x -> x > 1) {
+    for m in [1, 2] {
+      screen show "$n $m"
+    }
+  }
+}
+t tell [Order(name: "tea"), Order(name: "rice")]
+t both [1, 2, 3]
+for n in [1, 2] { n * 2 }
+--- ore .
+tea
+rice
+"told"
+2 1
+2 2
+3 1
+3 2
+
+=== a name keeps its value, also inside for and map
+--- type
+sum: 0
+for n in [1, 2] { sum: sum + n }
+[1, 2] map(n -> {sum: sum + n})
+[1, 2] map(n -> {double: n * 2})
+[1, 2] reduce(0, (sum, n) -> sum + n)
+--- ore
+a name keeps its value, so nothing can be added to it here. Write numbers | sum, or numbers | reduce(0, (all, n) -> all + n)
+a name keeps its value, so nothing can be added to it here. Write numbers | sum, or numbers | reduce(0, (all, n) -> all + n)
+double
+     2
+     4
+3
+
+=== the signs and words of other languages are told what ore writes
+--- type
+x = 5
+1 == 1
+1 > 0 => "a"
+-- a note
+// a note
+'text'
+"text".size
+print "hello"
+echo("hello")
+while true { 1 }
+if 1 > 0 "a" else "b"
+if 1 > 0 { "a" } else "b"
+1 > 0 then "a" else "b"
+when { 1 > 0: "a", else: "b" }
+1 when { 1: "a", else -> "b" }
+when { 1 > 2 -> "a", else: "b" }
+for (n in [1]) { n }
+for n of [1] { n }
+for n in [1] n
+today
+--- ore
+x is not known here. A name is given with : as in x: 5
+what is the same is asked with one =, as in x = 5
+a question and its answer are parted with ->
+a note begins with #, not --
+a note begins with #, not //
+a text stands in " ", not in ' '
+what belongs to a thing is asked with a space, as in order name, not with .
+to show something, write screen show
+to show something, write screen show
+there is no while. Write for order in orders { }, or an operation that asks itself
+what to do stands in { }, as in if x > 3 { "big" } else { "small" }
+what to do stands in { }, as in else { "small" }
+two ways are written with if, as in if x > 3 { "big" } else { "small" }
+a question and its answer are parted with ->, as in price > 100 -> "high"
+a question and its answer are parted with ->, as in price > 100 -> "high"
+a question and its answer are parted with ->, as in price > 100 -> "high"
+for is written for order in orders { }
+for is written for order in orders { }
+what to do stands in { }, as in for order in orders { screen show order }
+the clock knows today: write clock today
+
+=== a name that means two things on both sides of a question is stopped
+--- file index.ore
+Booking {
+  name String
+  start Number
+  finish Number
+}
+box {
+  ok(bs List[Booking], name String, limit Number): bs filter name = "a" && start < limit | size
+  same(bs List[Booking], start Number): bs filter start = start | size
+  over(bs List[Booking], start Number, finish Number): bs filter start < finish && finish > start | size
+  clear(bs List[Booking], start Number): bs filter(b -> b start = start) | size
+}
+--- ore .
+index.ore line 8: start means two things here: what a Booking has, and the name that was given before. Give the name another one
+index.ore line 9: finish means two things here: what a Booking has, and the name that was given before. Give the name another one
+(exit 2)

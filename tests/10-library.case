@@ -24,8 +24,8 @@ math pi
 1e3
 9223372036854775807 + 1
 (2 ** 64) = (2 ** 64)
-1 to 10 | total(i) { 1 / i }
-1 to 60 | total(i) { 1 / i }
+1 to 10 | sum(i -> 1 / i)
+1 to 60 | sum(i -> 1 / i)
 --- ore
 1024
 -4
@@ -68,7 +68,7 @@ age: 41
 --- type
 "a1b22c333" matches ("\d+" pattern)
 "a1b22c333" replace("\d+" pattern, "#")
-"a1b22c333" replace("\d" pattern, (x) { x number + 1 })
+"a1b22c333" replace("\d" pattern, x -> x number + 1)
 "2026-12-31 and 2025-01-02" captures ("(\d+)-(\d+)-(\d+)" pattern)
 "one, two;three" split ("[,;] ?" pattern)
 "foobar" has ("^bar" pattern)
@@ -150,7 +150,7 @@ this is not a pattern: a ( is never closed
 {a: [1, 2.5, done]}
 "{\"a\":[1,\"x\"]}"
 
-=== what a list and a Map can do
+=== what a list and a Dict can do
 --- type
 [1, 2.5, "a", true] join ", "
 [1, 2, 3, 4] pieces 2 | join " / "
@@ -170,7 +170,7 @@ this is not a pattern: a ( is never closed
 [3, 1, 3] count_of 3
 [3, 1, 3] place_of 1
 [1, 2] + [3] + [4, 5] | reverse
-{a: 1, b: 2} where(k, v) { v > 1 }
+{a: 1, b: 2} filter((k, v) -> v > 1)
 "ABC def" lower + ("ABC def" upper)
 2.5 decimals 3
 --- ore
@@ -206,40 +206,40 @@ Point {
 }
 heavy {
   @use(screen)
-  spin(n Number, s Number): n = 0 then { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
-  table: 1 to 50 | fold(m: {}, i) { m put("k$i", spin(20000, i)) }
-  -- records, lists, texts, maps, near numbers, large numbers, blocks
+  spin(n Number, s Number): if n = 0 { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
+  table: 1 to 50 | reduce({}, (m, i) -> m put("k$i", spin(20000, i)))
+  # records, lists, texts, maps, near numbers, large numbers, blocks
   all_kinds: {
-    r: 1 to 400 | each(i) { {n: spin(20000, i), p: Point(x: i near / 3, name: "p$i"), l: [i, [i ** 30, "x" repeat i]], b: (y) { y + i }} }
-    screen show (r total(q) { q n })
+    r: 1 to 400 | map(i -> {n: spin(20000, i), p: Point(x: i near / 3, name: "p$i"), l: [i, [i ** 30, "x" repeat i]], b: y -> y + i})
+    screen show (r sum(q -> q n))
     screen show (r at 400 | p)
     screen show (r at 300 | l | first)
-    screen show (r each(q) { q l | last | last | size } | total)
+    screen show (r map(q -> q l | last | last | size) | sum)
   }
-  -- what is shown keeps its order
-  shown: { 1 to 40 | each(i) { screen show "$i $(spin(20000, i))" }
+  # what is shown keeps its order
+  shown: { 1 to 40 | map(i -> screen show "$i $(spin(20000, i))")
     done }
-  -- the first one that fails is told
-  failing: 1 to 200 | each(i) { spin(20000, i) > 0 && i remainder 70 = 0 then { [i] at (i * 2) } else { i } }
+  # the first one that fails is told
+  failing: 1 to 200 | map(i -> if spin(20000, i) > 0 && i remainder 70 = 0 { [i] at (i * 2) } else { i })
   caught: { screen show (failing | else(e) { "caught $e" })
-    screen show (1 to 100 | each(i) { spin(30000, i) = 0 then { 0 } else { ([i] at 5 | else(e) { e }) } } | last) }
-  nested: screen show (1 to 100 | each(i) { 1 to 100 | total(j) { spin(300, i * j) } } | total)
-  lazy: screen show (1 to 100 | each(i) { spin(30000, i) + (table find "k$((i remainder 50) + 1)") } | total)
-  patterns: screen show (1 to 100 | each(i) { spin(30000, i)
-    "a$(i)b$(i * 7)" replace("[0-9]+" pattern, (d) { "<$d>" }) } | last)
+    screen show (1 to 100 | map(i -> if spin(30000, i) = 0 { 0 } else { ([i] at 5 | else(e) { e }) }) | last) }
+  nested: screen show (1 to 100 | map(i -> 1 to 100 | sum(j -> spin(300, i * j))) | sum)
+  lazy: screen show (1 to 100 | map(i -> spin(30000, i) + (table find "k$((i remainder 50) + 1)")) | sum)
+  patterns: screen show (1 to 100 | map(i -> { spin(30000, i)
+    "a$(i)b$(i * 7)" replace("[0-9]+" pattern, d -> "<$d>") }) | last)
   same_list: {
     base: 1 to 10
-    screen show (1 to 300 | each(i) { spin(20000, i)
-      (base add i) + [i, i] } | total(l) { l total })
+    screen show (1 to 300 | map(i -> { spin(20000, i)
+      (base add i) + [i, i] }) | sum(l -> l sum))
     m: {a: 1}
-    screen show (1 to 300 | each(i) { spin(20000, i)
-      m put("k$i", i) } | total(q) { q size })
+    screen show (1 to 300 | map(i -> { spin(20000, i)
+      m put("k$i", i) }) | sum(q -> q size))
     screen show base
     screen show m
   }
-  deep(n Number): n = 0 then { 0 } else { 1 + deep(n - 1) }
-  too_deep: screen show (1 to 50 | each(i) { spin(30000, i)
-    deep(i = 40 then { 100000000 } else { 5 }) } | else(e) { e })
+  deep(n Number): if n = 0 { 0 } else { 1 + deep(n - 1) }
+  too_deep: screen show (1 to 50 | map(i -> { spin(30000, i)
+    deep(if i = 40 { 100000000 } else { 5 }) }) | else(e) { e })
   begin: { all_kinds
     shown
     caught
@@ -306,6 +306,8 @@ a<100>b<700>
 {a: 1}
 this goes too deep: an operation asks itself again and again
 there is no place 140 in a list of 1
+  index.ore line 21: failing: 1 to 200 | map(i -> if spin(20000, i) > 0 && i remainder 70 = 0 { [i] at (i * 2) } else { i })
+  index.ore line 49: failing }
 (exit 1)
 
 === lines shown, asked and read
@@ -315,7 +317,7 @@ talk {
   begin: {
     screen add "a"
     screen add "b\n"
-    screen show "$(screen read | lines | each(l) { l upper } | join "-")"
+    screen show "$(screen read | lines | map(l -> l upper) | join "-")"
   }
 }
 --- ore . talk begin
@@ -325,24 +327,24 @@ ab
 --- file index.ore
 work {
   @use(screen)
-  spin(n Number, s Number): n = 0 then { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
-  -- the same added up one after the other, and at the same time
+  spin(n Number, s Number): if n = 0 { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
+  # the same added up one after the other, and at the same time
   same: {
-    a: 1 to 300 | fold(sum: 0, i) { sum + spin(3000, i) }
-    b: 1 to 300 | total(i) { spin(3000, i) }
+    a: 1 to 300 | reduce(0, (sum, i) -> sum + spin(3000, i))
+    b: 1 to 300 | sum(i -> spin(3000, i))
     a = b
   }
-  failing: 1 to 300 | total(i) { spin(3000, i) > 0 && i = 250 then { fail "no 250" } else { 1 } }
-  told: 1 to 60 | total(i) {
-    spin(20000, i) >= 0 && i > 57 then { screen show "at $i" } else { done }
+  failing: 1 to 300 | sum(i -> if spin(3000, i) > 0 && i = 250 { fail "no 250" } else { 1 })
+  told: 1 to 60 | sum(i -> {
+    if spin(20000, i) >= 0 && i > 57 { screen show "at $i" } else { done }
     i
-  }
+  })
   long: {
     texts: ["ab" repeat 200000, "cd" repeat 300000, "ef" repeat 150000]
-    texts each(t) { t reverse } | each(t) { "$(t size) $(t first 3)" }
+    texts map(t -> t reverse) | map(t -> "$(t size) $(t first 3)")
   }
   shown: {
-    ["ab" repeat 200000, "cd" repeat 150000] each(t) { screen show t }
+    ["ab" repeat 200000, "cd" repeat 150000] map(t -> screen show t)
     screen show "x" repeat 65536
     screen show "x" repeat 65535
     screen show "end"
@@ -352,9 +354,9 @@ work same
 work failing | else(e) { e }
 work told
 work long
-[] total(x) { x * 2 }
-[4] total(x) { x * 2 }
-[Money(amount: 1.5, currency: "USD"), Money(amount: 2, currency: "USD")] total(x) { x * 2 }
+[] sum(x -> x * 2)
+[4] sum(x -> x * 2)
+[Money(amount: 1.5, currency: "USD"), Money(amount: 2, currency: "USD")] sum(x -> x * 2)
 --- ore .
 true
 "no 250"

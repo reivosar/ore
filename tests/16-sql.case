@@ -57,31 +57,31 @@ select id from orders where price > /* p */ 1 and price < /* p */ 1 * 2
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_plain {p: 200} | each id
-db q_sample_int {p: 200} | each id
-db q_tight {p: 200} | each id
-db q_neg {p: 200} | each id
-db q_plus {p: 200} | each id
-db q_dec {p: 200} | each id
-db q_dot {p: 200} | each id
-db q_expo {p: 200} | each id
-db q_expo_neg {p: 200} | each id
-db q_hexa {p: 200} | each id
-db q_text {w: "apple"} | each id
-db q_text_quote {w: "apple"} | each id
-db q_text_marks {w: "apple"} | each id
-db q_text_comment {w: "apple"} | each id
-db q_text_empty {w: "apple"} | each id
-db q_text_newline {w: "apple"} | each id
-db q_s_null {w: "apple"} | each id
-db q_s_true {w: false} | each id
-db q_s_date {d: 2026-03-15} | each id
-db q_s_blob {w: "apple"} | each id
-db q_no_eat_op {p: 200} | each id
-db q_no_eat_minus {p: 300} | each id
-db q_no_eat_is {p: 300} | each id
-db q_no_eat_word {p: 1, w: "apple"} | each id
-db q_twice {p: 150} | each id
+db q_plain {p: 200} | map id
+db q_sample_int {p: 200} | map id
+db q_tight {p: 200} | map id
+db q_neg {p: 200} | map id
+db q_plus {p: 200} | map id
+db q_dec {p: 200} | map id
+db q_dot {p: 200} | map id
+db q_expo {p: 200} | map id
+db q_expo_neg {p: 200} | map id
+db q_hexa {p: 200} | map id
+db q_text {w: "apple"} | map id
+db q_text_quote {w: "apple"} | map id
+db q_text_marks {w: "apple"} | map id
+db q_text_comment {w: "apple"} | map id
+db q_text_empty {w: "apple"} | map id
+db q_text_newline {w: "apple"} | map id
+db q_s_null {w: "apple"} | map id
+db q_s_true {w: false} | map id
+db q_s_date {d: 2026-03-15} | map id
+db q_s_blob {w: "apple"} | map id
+db q_no_eat_op {p: 200} | map id
+db q_no_eat_minus {p: 300} | map id
+db q_no_eat_is {p: 300} | map id
+db q_no_eat_word {p: 1, w: "apple"} | map id
+db q_twice {p: 150} | map id
 db orders size
 --- ore .
 [3, 4]
@@ -148,20 +148,20 @@ select id from orders where id in /* s */
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_in_ {s: ["tokyo", "kyoto"]} | each id
-db q_in_sample {s: ["tokyo", "kyoto"]} | each id
-db q_in_tight {s: ["tokyo", "kyoto"]} | each id
-db q_in_upper {s: ["tokyo", "kyoto"]} | each id
-db q_in_not {s: ["tokyo", "kyoto"]} | each id
-db q_in_newline {s: ["tokyo", "kyoto"]} | each id
-db q_in_paren {s: ["tokyo", "kyoto"]} | each id
-db q_in_nested {s: ["tokyo", "kyoto"]} | each id
-db q_in_one {s: "tokyo"} | each id
-db q_in_numbers {s: [3, 4]} | each id
-db q_in_own {s: ["tokyo", "kyoto"]} | each id
-db q_in_own_two {s: "tokyo", t: "kyoto"} | each id
-db q_in_words {s: ["tokyo"]} | each id
-db q_in_long {s: 1 to 40000} | each id
+db q_in_ {s: ["tokyo", "kyoto"]} | map id
+db q_in_sample {s: ["tokyo", "kyoto"]} | map id
+db q_in_tight {s: ["tokyo", "kyoto"]} | map id
+db q_in_upper {s: ["tokyo", "kyoto"]} | map id
+db q_in_not {s: ["tokyo", "kyoto"]} | map id
+db q_in_newline {s: ["tokyo", "kyoto"]} | map id
+db q_in_paren {s: ["tokyo", "kyoto"]} | map id
+db q_in_nested {s: ["tokyo", "kyoto"]} | map id
+db q_in_one {s: "tokyo"} | map id
+db q_in_numbers {s: [3, 4]} | map id
+db q_in_own {s: ["tokyo", "kyoto"]} | map id
+db q_in_own_two {s: "tokyo", t: "kyoto"} | map id
+db q_in_words {s: ["tokyo"]} | map id
+db q_in_long {s: 1 to 40000} | map id
 db orders size
 --- ore .
 [1, 4]
@@ -203,23 +203,23 @@ select id from orders where id = /* s first */ 1
 --- file q_literal.sql
 select id from orders where id = /* 2 */ 1
 --- file q_choose.sql
-select id from orders where price > /* big then 250 else 150 */ 1
+select id from orders where price > /* if big { 250 } else { 150 } */ 1
 --- file q_orelse.sql
 select id from orders where price > /* p + 1 */ 1 + /* q */ 1
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_like_add {w: "an"} | each id
-db q_like_in {w: "an"} | each id
-db q_like_in2 {w: "AN"} | each id
-db q_times {p: 100} | each id
-db q_sent {w: "APPLE"} | each id
-db q_piped {w: "APPLE"} | each id
-db q_attr {o: {name: "apple"}} | each id
-db q_first {s: [2, 3]} | each id
-db q_literal | each id
-db q_choose {big: true} | each id
-db q_orelse {p: 100, q: 50} | each id
+db q_like_add {w: "an"} | map id
+db q_like_in {w: "an"} | map id
+db q_like_in2 {w: "AN"} | map id
+db q_times {p: 100} | map id
+db q_sent {w: "APPLE"} | map id
+db q_piped {w: "APPLE"} | map id
+db q_attr {o: {name: "apple"}} | map id
+db q_first {s: [2, 3]} | map id
+db q_literal | map id
+db q_choose {big: true} | map id
+db q_orelse {p: 100, q: 50} | map id
 db orders size
 --- ore .
 [2]
@@ -240,15 +240,15 @@ db orders size
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
 --- file q_then_yes.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* } */
 --- file q_then_no.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* } */
 --- file q_then_tight.sql
-select id from orders where 1 = 1 /*a given then {*/and area = /*a*/'x'/*}*/ and id > 1
+select id from orders where 1 = 1 /*if a given {*/and area = /*a*/'x'/*}*/ and id > 1
 --- file q_then_lines.sql
 select id from orders where 1 = 1
 /*
-  a given then {
+  if a given {
 */
 and area = /* a */ 'x'
 /*
@@ -256,95 +256,95 @@ and area = /* a */ 'x'
 */
 and id > 1
 --- file q_then_value.sql
-select id from orders where 1 = 1 /* p > 100 then { */ and price > /* p */ 1 /* } */
+select id from orders where 1 = 1 /* if p > 100 { */ and price > /* p */ 1 /* } */
 --- file q_then_value_no.sql
-select id from orders where 1 = 1 /* p > 100 then { */ and price > /* p */ 1 /* } */
+select id from orders where 1 = 1 /* if p > 100 { */ and price > /* p */ 1 /* } */
 --- file q_then_and.sql
-select id from orders where 1 = 1 /* a given && b given then { */ and area = /* a */ and shop = /* b */ /* } */
+select id from orders where 1 = 1 /* if a given && b given { */ and area = /* a */ and shop = /* b */ /* } */
 --- file q_then_and_no.sql
-select id from orders where 1 = 1 /* a given && b given then { */ and area = /* a */ and shop = /* b */ /* } */
+select id from orders where 1 = 1 /* if a given && b given { */ and area = /* a */ and shop = /* b */ /* } */
 --- file q_then_or.sql
-select id from orders where 1 = 1 /* a given || b given then { */ and id = 1 /* } */
+select id from orders where 1 = 1 /* if a given || b given { */ and id = 1 /* } */
 --- file q_then_not.sql
-select id from orders where 1 = 1 /* not a given then { */ and area is null /* } */
+select id from orders where 1 = 1 /* if not a given { */ and area is null /* } */
 --- file q_then_not_no.sql
-select id from orders where 1 = 1 /* not a given then { */ and area is null /* } */
+select id from orders where 1 = 1 /* if not a given { */ and area is null /* } */
 --- file q_then_bool.sql
-select id from orders where 1 = 1 /* cheap then { */ and price < 150 /* } */
+select id from orders where 1 = 1 /* if cheap { */ and price < 150 /* } */
 --- file q_then_bool_no.sql
-select id from orders where 1 = 1 /* cheap then { */ and price < 150 /* } */
+select id from orders where 1 = 1 /* if cheap { */ and price < 150 /* } */
 --- file q_then_text.sql
-select id from orders where 1 = 1 /* w = "{" then { */ and id = 2 /* } */
+select id from orders where 1 = 1 /* if w = "{" { */ and id = 2 /* } */
 --- file q_then_size.sql
-select id from orders where 1 = 1 /* not s empty then { */ and shop in /* s */ /* } */
+select id from orders where 1 = 1 /* if not s empty { */ and shop in /* s */ /* } */
 --- file q_then_size2.sql
-select id from orders where 1 = 1 /* not s empty then { */ and shop in /* s */ /* } */
+select id from orders where 1 = 1 /* if not s empty { */ and shop in /* s */ /* } */
 --- file q_nest_both.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* p given then { */ and price > /* p */ 1 /* } */ /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* if p given { */ and price > /* p */ 1 /* } */ /* } */
 --- file q_nest_outer.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* p given then { */ and price > /* p */ 1 /* } */ /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* if p given { */ and price > /* p */ 1 /* } */ /* } */
 --- file q_nest_inner.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* p given then { */ and price > /* p */ 1 /* } */ /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* if p given { */ and price > /* p */ 1 /* } */ /* } */
 --- file q_seq_1.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* } */ /* if p given { */ and price > /* p */ 1 /* } */
 --- file q_seq_2.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* } */ /* if p given { */ and price > /* p */ 1 /* } */
 --- file q_seq_12.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* } */ /* if p given { */ and price > /* p */ 1 /* } */
 --- file q_seq_0.sql
-select id from orders where 1 = 1 /* a given then { */ and area = /* a */ 'x' /* } */ /* p given then { */ and price > /* p */ 1 /* } */
+select id from orders where 1 = 1 /* if a given { */ and area = /* a */ 'x' /* } */ /* if p given { */ and price > /* p */ 1 /* } */
 --- file q_then_order.sql
-select id from orders where 1 = 1 order by /* down then { */ price desc, /* } */ id
+select id from orders where 1 = 1 order by /* if down { */ price desc, /* } */ id
 --- file q_then_order_no.sql
-select id from orders where 1 = 1 order by /* down then { */ price desc, /* } */ id
+select id from orders where 1 = 1 order by /* if down { */ price desc, /* } */ id
 --- file q_then_join.sql
-select o.id from orders o /* j then { */ join parts p on p.id = o.id /* } */
+select o.id from orders o /* if j { */ join parts p on p.id = o.id /* } */
 --- file q_then_cols.sql
-select id /* j then { */ , name /* } */ from orders where id = 1
+select id /* if j { */ , name /* } */ from orders where id = 1
 --- file q_then_empty_body.sql
-select id from orders where id = 1 /* a given then { *//* } */
+select id from orders where id = 1 /* if a given { *//* } */
 --- file q_then_note.sql
 select id from orders where 1 = 1 -- it's a note /* q */ {
- /* a given then { */ and id = 1 -- } here
+ /* if a given { */ and id = 1 -- } here
  /* } */
 --- file q_then_each.sql
-select id from orders where 1 = 1 /* ws given then { */ and ( /* ws each(w) { */ name like /* w */ /* } join "or" */ ) /* } */
+select id from orders where 1 = 1 /* if ws given { */ and ( /* ws | map(w -> { */ name like /* w */ /* }) | join "or" */ ) /* } */
 --- file q_then_each_no.sql
-select id from orders where 1 = 1 /* ws given then { */ and ( /* ws each(w) { */ name like /* w */ /* } join "or" */ ) /* } */
+select id from orders where 1 = 1 /* if ws given { */ and ( /* ws | map(w -> { */ name like /* w */ /* }) | join "or" */ ) /* } */
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_then_yes {a: "east"} | each id
-db q_then_no | each id
-db q_then_tight {a: "east"} | each id
-db q_then_lines {a: "east"} | each id
-db q_then_value {p: 250} | each id
-db q_then_value_no {p: 50} | each id
-db q_then_and {a: "east", b: "osaka"} | each id
-db q_then_and_no {a: "east"} | each id
-db q_then_or {b: 1} | each id
-db q_then_not | each id
-db q_then_not_no {a: 1} | each id
-db q_then_bool {cheap: true} | each id
-db q_then_bool_no {cheap: false} | each id
-db q_then_text {w: "{"} | each id
-db q_then_size {s: []} | each id
-db q_then_size2 {s: ["tokyo"]} | each id
-db q_nest_both {a: "east", p: 200} | each id
-db q_nest_outer {a: "east"} | each id
-db q_nest_inner {p: 200} | each id
-db q_seq_1 {a: "east"} | each id
-db q_seq_2 {p: 200} | each id
-db q_seq_12 {a: "east", p: 200} | each id
-db q_seq_0 | each id
-db q_then_order {down: true} | each id
-db q_then_order_no {down: false} | each id
-db q_then_join {j: true} | each id
-db q_then_cols {j: true} | each id
-db q_then_empty_body {a: 1} | each id
-db q_then_note {a: 1} | each id
-db q_then_each {ws: ["%b%"]} | each id
-db q_then_each_no | each id
+db q_then_yes {a: "east"} | map id
+db q_then_no | map id
+db q_then_tight {a: "east"} | map id
+db q_then_lines {a: "east"} | map id
+db q_then_value {p: 250} | map id
+db q_then_value_no {p: 50} | map id
+db q_then_and {a: "east", b: "osaka"} | map id
+db q_then_and_no {a: "east"} | map id
+db q_then_or {b: 1} | map id
+db q_then_not | map id
+db q_then_not_no {a: 1} | map id
+db q_then_bool {cheap: true} | map id
+db q_then_bool_no {cheap: false} | map id
+db q_then_text {w: "{"} | map id
+db q_then_size {s: []} | map id
+db q_then_size2 {s: ["tokyo"]} | map id
+db q_nest_both {a: "east", p: 200} | map id
+db q_nest_outer {a: "east"} | map id
+db q_nest_inner {p: 200} | map id
+db q_seq_1 {a: "east"} | map id
+db q_seq_2 {p: 200} | map id
+db q_seq_12 {a: "east", p: 200} | map id
+db q_seq_0 | map id
+db q_then_order {down: true} | map id
+db q_then_order_no {down: false} | map id
+db q_then_join {j: true} | map id
+db q_then_cols {j: true} | map id
+db q_then_empty_body {a: 1} | map id
+db q_then_note {a: 1} | map id
+db q_then_each {ws: ["%b%"]} | map id
+db q_then_each_no | map id
 db orders size
 --- ore .
 [1, 3]
@@ -380,55 +380,55 @@ db orders size
 [1, 2, 3, 4]
 4
 
-=== each writes a condition for everything in a list
+=== map writes a condition for everything in a list
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
 --- file q_each_or.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
 --- file q_each_and.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
 --- file q_each_one.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
 --- file q_each_fixed.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join "or" */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join "or" */ )
 --- file q_each_nojoin.sql
-select id from orders where 1 = 1 /* ws each(w) { */ and name like /* w */ '%x%' /* } */
+select id from orders where 1 = 1 /* ws | map(w -> { */ and name like /* w */ '%x%' /* }) */
 --- file q_each_attr.sql
-select id from orders where ( /* cs each(c) { */ (area = /* c area */ 'x' and shop = /* c shop */ 'y') /* } join "or" */ )
+select id from orders where ( /* cs | map(c -> { */ (area = /* c area */ 'x' and shop = /* c shop */ 'y') /* }) | join "or" */ )
 --- file q_each_nested.sql
-select id from orders where ( /* gs each(g) { */ ( /* g each(w) { */ name like /* w */ /* } join "and" */ ) /* } join "or" */ )
+select id from orders where ( /* gs | map(g -> { */ ( /* g | map(w -> { */ name like /* w */ /* }) | join "and" */ ) /* }) | join "or" */ )
 --- file q_each_outer.sql
-select id from orders where ( /* ws each(w) { */ (name like /* w */ and price < /* p */ 1) /* } join "or" */ )
+select id from orders where ( /* ws | map(w -> { */ (name like /* w */ and price < /* p */ 1) /* }) | join "or" */ )
 --- file q_each_then.sql
-select id from orders where ( /* cs each(c) { */ (shop = /* c shop */ 'x' /* c least > 0 then { */ and price > /* c least */ 1 /* } */) /* } join "or" */ )
+select id from orders where ( /* cs | map(c -> { */ (shop = /* c shop */ 'x' /* if c least > 0 { */ and price > /* c least */ 1 /* } */) /* }) | join "or" */ )
 --- file q_each_expr.sql
-select id from orders where ( /* ws each(w) { */ name like /* "%" + w + "%" */ /* } join "or" */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* "%" + w + "%" */ /* }) | join "or" */ )
 --- file q_each_expr2.sql
-select id from orders where ( /* ws each(w) { */ name like /* "%$w%" */ /* } join "or" */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* "%$w%" */ /* }) | join "or" */ )
 --- file q_each_where.sql
-select id from orders where ( /* ws where(x) { x != "" } each(w) { */ name like /* w */ /* } join "or" */ )
+select id from orders where ( /* ws | filter(x -> x != "") | map(w -> { */ name like /* w */ /* }) | join "or" */ )
 --- file q_each_in.sql
-select id from orders where ( /* gs each(s) { */ shop in /* s */ ('x') /* } join "or" */ )
+select id from orders where ( /* gs | map(s -> { */ shop in /* s */ ('x') /* }) | join "or" */ )
 --- file q_each_same.sql
-select id from orders where ( /* name each(name) { */ name like /* name */ 'x' /* } join "or" */ )
+select id from orders where ( /* name | map(name -> { */ name like /* name */ 'x' /* }) | join "or" */ )
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_each_or {ws: ["%an%", "%app%"], m: "or"} | each id
-db q_each_and {ws: ["%a%", "%p%"], m: "and"} | each id
-db q_each_one {ws: ["%an%"], m: "and"} | each id
-db q_each_fixed {ws: ["%an%", "%app%"]} | each id
-db q_each_nojoin {ws: ["%a%", "%p%"]} | each id
-db q_each_attr {cs: [{area: "east", shop: "tokyo"}, {area: "west", shop: "osaka"}]} | each id
-db q_each_nested {gs: [["%a%", "%p%"], ["%b%"]]} | each id
-db q_each_outer {ws: ["%a%", "%c%"], p: 250} | each id
-db q_each_then {cs: [{shop: "osaka", least: 250}, {shop: "tokyo", least: 0}]} | each id
-db q_each_expr {ws: ["an", "app"]} | each id
-db q_each_expr2 {ws: ["an", "app"]} | each id
-db q_each_where {ws: ["", "%b%"]} | each id
-db q_each_in {gs: [["tokyo"], ["kyoto"]]} | each id
-db q_each_same {name: ["%b%"]} | each id
+db q_each_or {ws: ["%an%", "%app%"], m: "or"} | map id
+db q_each_and {ws: ["%a%", "%p%"], m: "and"} | map id
+db q_each_one {ws: ["%an%"], m: "and"} | map id
+db q_each_fixed {ws: ["%an%", "%app%"]} | map id
+db q_each_nojoin {ws: ["%a%", "%p%"]} | map id
+db q_each_attr {cs: [{area: "east", shop: "tokyo"}, {area: "west", shop: "osaka"}]} | map id
+db q_each_nested {gs: [["%a%", "%p%"], ["%b%"]]} | map id
+db q_each_outer {ws: ["%a%", "%c%"], p: 250} | map id
+db q_each_then {cs: [{shop: "osaka", least: 250}, {shop: "tokyo", least: 0}]} | map id
+db q_each_expr {ws: ["an", "app"]} | map id
+db q_each_expr2 {ws: ["an", "app"]} | map id
+db q_each_where {ws: ["", "%b%"]} | map id
+db q_each_in {gs: [["tokyo"], ["kyoto"]]} | map id
+db q_each_same {name: ["%b%"]} | map id
 db orders size
 --- ore .
 [1, 2]
@@ -474,16 +474,16 @@ select id from orders where name like '%' || /* w */ 'x' || '%'
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_p_select {w: "m"} | each id
-db q_p_between {a: 2026-01-15, b: 2026-03-15} | each id
-db q_p_limit {n: 2, m: 1} | each id
-db q_p_func {w: "APPLE"} | each id
-db q_p_case {p: 300} | each id
-db q_p_sub {p: 300} | each id
-db q_p_having {n: 1} | each id
-db q_p_with {p: 100, q: 4} | each id
-db q_p_union {a: 3, b: 4} | each id
-db q_p_concat {w: "an"} | each id
+db q_p_select {w: "m"} | map id
+db q_p_between {a: 2026-01-15, b: 2026-03-15} | map id
+db q_p_limit {n: 2, m: 1} | map id
+db q_p_func {w: "APPLE"} | map id
+db q_p_case {p: 300} | map id
+db q_p_sub {p: 300} | map id
+db q_p_having {n: 1} | map id
+db q_p_with {p: 100, q: 4} | map id
+db q_p_union {a: 3, b: 4} | map id
+db q_p_concat {w: "an"} | map id
 db orders size
 --- ore .
 [1]
@@ -528,17 +528,17 @@ select id from orders where name != /* w */ 'りんご' and id = /* p */ 1
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_c_text {p: 1} | each id
-db q_c_quote {p: 1} | each id
-db q_c_ident {p: 1} | each id
-db q_c_note {p: 1} | each id
-db q_c_note_first {p: 1} | each id
-db q_c_semi {p: 1} | each id
-db q_c_semi_note {p: 1} | each id
-db q_c_tab {p: [1]} | each id
-db q_c_quest {p: 1} | each id
-db q_c_brace {p: 1} | each id
-db q_c_ja {w: "みかん", p: 1} | each id
+db q_c_text {p: 1} | map id
+db q_c_quote {p: 1} | map id
+db q_c_ident {p: 1} | map id
+db q_c_note {p: 1} | map id
+db q_c_note_first {p: 1} | map id
+db q_c_semi {p: 1} | map id
+db q_c_semi_note {p: 1} | map id
+db q_c_tab {p: [1]} | map id
+db q_c_quest {p: 1} | map id
+db q_c_brace {p: 1} | map id
+db q_c_ja {w: "みかん", p: 1} | map id
 db orders size
 --- ore .
 [1]
@@ -581,16 +581,16 @@ select id from orders where name = /* w */ 'x'
 --- file index.ore
 db tables
 db run "insert into orders values (1,'apple',100,'east','tokyo','2026-01-01'),(2,'banana',200,'west','osaka','2026-02-01'),(3,'cherry',300,'east','osaka','2026-03-01'),(4,'it''s',400,null,'kyoto','2026-04-01')"
-db q_out0 {w: "x' or 1=1 --"} | each id
-db q_out1 {w: "'; drop table orders; --"} | each id
-db q_out2 {w: "/* } */"} | each id
-db q_out3 {w: "*/ or 1=1"} | each id
-db q_out4 {w: "?"} | each id
-db q_out5 {w: "x\" or \"\"=\""} | each id
-db q_out6 {w: ""} | each id
-db q_out7 {w: "りんご"} | each id
-db q_out8 {w: "a\nb"} | each id
-db q_out_quote {w: "it's"} | each id
+db q_out0 {w: "x' or 1=1 --"} | map id
+db q_out1 {w: "'; drop table orders; --"} | map id
+db q_out2 {w: "/* } */"} | map id
+db q_out3 {w: "*/ or 1=1"} | map id
+db q_out4 {w: "?"} | map id
+db q_out5 {w: "x\" or \"\"=\""} | map id
+db q_out6 {w: ""} | map id
+db q_out7 {w: "りんご"} | map id
+db q_out8 {w: "a\nb"} | map id
+db q_out_quote {w: "it's"} | map id
 db orders size
 --- ore .
 []
@@ -613,15 +613,16 @@ create table if not exists parts (id integer primary key, name text);
 select id from orders where price > /* p */ (100)
 --- file index.ore
 db tables
-db ask {p: 200} | each id
+db ask {p: 200} | map id
 --- ore .
 the database says: near "(": syntax error
+  index.ore line 2: db ask {p: 200} | map id
 (exit 1)
 --- file ask.sql
 select id from orders where shop in (/* s */ 'a', 'osaka')
 --- file index.ore
 db tables
-db ask {s: ["tokyo", "kyoto"]} | each id
+db ask {s: ["tokyo", "kyoto"]} | map id
 --- ore .
 ask.sql line 1: the samples of a list go together after in: in /* s */ ('a', 'b')
 (exit 2)
@@ -629,79 +630,92 @@ ask.sql line 1: the samples of a list go together after in: in /* s */ ('a', 'b'
 select id from orders where shop in /* s */
 --- file index.ore
 db tables
-db ask {s: []} | each id
+db ask {s: []} | map id
 --- ore .
 an empty list cannot be asked for in SQL
+  ask.sql line 1: select id from orders where shop in /* s */
+  index.ore line 2: db ask {s: []} | map id
 (exit 1)
 --- file ask.sql
 select id from orders where shop = /* s */
 --- file index.ore
 db tables
-db ask {s: ["tokyo", "kyoto"]} | each id
+db ask {s: ["tokyo", "kyoto"]} | map id
 --- ore .
 the database says: near ",": syntax error
+  index.ore line 2: db ask {s: ["tokyo", "kyoto"]} | map id
 (exit 1)
 --- file ask.sql
-select id from orders where 1 = 1 /* a given then { */ and id = 1 /* } else { */ and id = 2 /* } */
+select id from orders where 1 = 1 /* if a given { */ and id = 1 /* } else { */ and id = 2 /* } */
 --- file index.ore
 db tables
-db ask {a: 1} | each id
+db ask {a: 1} | map id
 --- ore .
 ask.sql line 1: only } can be written here
 (exit 2)
 --- file ask.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
 --- file index.ore
 db tables
-db ask {ws: ["%an%"], m: "or 1=1"} | each id
+db ask {ws: ["%an%"], m: "or 1=1"} | map id
 --- ore .
 conditions can be joined only by "and" or "or"
+  ask.sql line 1: select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
+  index.ore line 2: db ask {ws: ["%an%"], m: "or 1=1"} | map id
 (exit 1)
 --- file ask.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
 --- file index.ore
 db tables
-db ask {ws: ["%an%", "%app%"], m: "OR"} | each id
+db ask {ws: ["%an%", "%app%"], m: "OR"} | map id
 --- ore .
 conditions can be joined only by "and" or "or"
+  ask.sql line 1: select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
+  index.ore line 2: db ask {ws: ["%an%", "%app%"], m: "OR"} | map id
 (exit 1)
 --- file ask.sql
-select id from orders where ( /* ws each(w) { */ name like /* w */ '%x%' /* } join m */ )
+select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
 --- file index.ore
 db tables
-db ask {ws: [], m: "or"} | each id
+db ask {ws: [], m: "or"} | map id
 --- ore .
 an empty list cannot be asked for in SQL
+  ask.sql line 1: select id from orders where ( /* ws | map(w -> { */ name like /* w */ '%x%' /* }) | join m */ )
+  index.ore line 2: db ask {ws: [], m: "or"} | map id
 (exit 1)
 --- file ask.sql
-select id from orders where 1 = 1 /* ws each(w) { */ and name like /* w */ '%x%' /* } */
+select id from orders where 1 = 1 /* ws | map(w -> { */ and name like /* w */ '%x%' /* }) */
 --- file index.ore
 db tables
-db ask {ws: []} | each id
+db ask {ws: []} | map id
 --- ore .
 an empty list cannot be asked for in SQL
+  ask.sql line 1: select id from orders where 1 = 1 /* ws | map(w -> { */ and name like /* w */ '%x%' /* }) */
+  index.ore line 2: db ask {ws: []} | map id
 (exit 1)
 --- file ask.sql
-select id from orders where id in ( /* ns each(q) { */ /* q */ 1 /* } join "," */ )
+select id from orders where id in ( /* ns | map(q -> { */ /* q */ 1 /* }) | join "," */ )
 --- file index.ore
 db tables
-db ask {ns: [1, 2]} | each id
+db ask {ns: [1, 2]} | map id
 --- ore .
 conditions can be joined only by "and" or "or"
+  ask.sql line 1: select id from orders where id in ( /* ns | map(q -> { */ /* q */ 1 /* }) | join "," */ )
+  index.ore line 2: db ask {ns: [1, 2]} | map id
 (exit 1)
 --- file ask.sql
 select id from orders where 1 = 1 /* a when { */ and 1 = 1 /* } */
 --- file index.ore
 db tables
-db ask {a: 1} | each id
+db ask {a: 1} | map id
 --- ore .
-ask.sql line 1: : is expected here, not }
+ask.sql line 1: -> is expected here, not }
 (exit 2)
 --- file ask.sql
 select id from orders where id = 1 /* */
 --- file index.ore
 db tables
-db ask | each id
+db ask | map id
 --- ore .
 ask.sql line 1: something is missing before the end of the line
 (exit 2)
@@ -709,7 +723,7 @@ ask.sql line 1: something is missing before the end of the line
 select id from orders where id = 1 /* only a note */
 --- file index.ore
 db tables
-db ask | each id
+db ask | map id
 --- ore .
 ask.sql line 1: note takes one value, and something is missing
 (exit 2)
@@ -717,7 +731,7 @@ ask.sql line 1: note takes one value, and something is missing
 select id from orders where id = /* p */ 1; delete from orders
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: a .sql file holds one statement, and this is another. Give it a file of its own, and ask both in db transaction { }
 (exit 2)
@@ -725,7 +739,7 @@ ask.sql line 1: a .sql file holds one statement, and this is another. Give it a 
 select id from orders where id = ? and id = /* p */ 1
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: the SQL asks for a value with ?, :name, @name, or $name, and nothing is given there. In a .sql file, write /* name */
 (exit 2)
@@ -733,7 +747,7 @@ ask.sql line 1: the SQL asks for a value with ?, :name, @name, or $name, and not
 select id from orders where id = /* p
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: this comment is never closed
 (exit 2)
@@ -741,15 +755,15 @@ ask.sql line 1: this comment is never closed
 select id from orders where name = 'x and id = /* p */ 1
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: this text is never closed
 (exit 2)
 --- file ask.sql
-select id from orders where 1 = 1 /* p given then { */ and id = 1
+select id from orders where 1 = 1 /* if p given { */ and id = 1
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: this { is never closed
 (exit 2)
@@ -757,7 +771,7 @@ ask.sql line 1: this { is never closed
 select id from orders where id = /* p */ 1 /* } */
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql: there is a } too many
 (exit 2)
@@ -765,7 +779,7 @@ ask.sql: there is a } too many
 select id from orders where id = /* p + */ 1
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: something is missing before the end of the line
 (exit 2)
@@ -773,31 +787,31 @@ ask.sql line 1: something is missing before the end of the line
 select id from orders where id = /* p ) */ 1
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: this ) closes nothing
 (exit 2)
 --- file ask.sql
-select id from orders where 1 = 1 /* p given then { */ and id = 1 /* } join "or" */
+select id from orders where 1 = 1 /* if p given { */ and id = 1 /* } join "or" */
 --- file index.ore
 db tables
-db ask {p: 1} | each id
+db ask {p: 1} | map id
 --- ore .
 ask.sql line 1: only } can be written here
 (exit 2)
 --- file ask.sql
-select id from orders where ( /* ws each(w) { */ name = /* w */ /* } x */ )
+select id from orders where ( /* ws | map(w -> { */ name = /* w */ /* }) x */ )
 --- file index.ore
 db tables
-db ask {ws: ["a"]} | each id
+db ask {ws: ["a"]} | map id
 --- ore .
-ask.sql line 1: only join can be written after }
+ask.sql line 1: }) is expected here, or }) | join and what stands between, as in }) | join " or "
 (exit 2)
 --- file ask.sql
 select id from orders where id = /* p */ 1
 --- file index.ore
 db tables
-db ask {q: 1} | each id
+db ask {q: 1} | map id
 --- ore .
 index.ore line 2: ask.sql does not use q
 (exit 2)
@@ -805,7 +819,7 @@ index.ore line 2: ask.sql does not use q
 select id from orders where id = /* p */ 1
 --- file index.ore
 db tables
-db ask {p: 1, q: 1} | each id
+db ask {p: 1, q: 1} | map id
 --- ore .
 index.ore line 2: ask.sql does not use q
 (exit 2)
@@ -813,17 +827,19 @@ index.ore line 2: ask.sql does not use q
 select id from orders where 1 = 1 /* { */ and 1 = 1 /* } */
 --- file index.ore
 db tables
-db ask | each id
+db ask | map id
 --- ore .
-ask.sql line 1: only then and each can open { in SQL
+ask.sql line 1: only if and map can open { in SQL, as in words | map(w -> {
 (exit 2)
 --- file ask.sql
 select id from orders where id = /* p + 1 */ 1
 --- file index.ore
 db tables
-db ask {p: "a"} | each id
+db ask {p: "a"} | map id
 --- ore .
 String does not take Number with +
+  ask.sql line 1: select id from orders where id = /* p + 1 */ 1
+  index.ore line 2: db ask {p: "a"} | map id
 (exit 1)
 
 === what is Optional is handed on to a query, which asks whether it is given
@@ -831,8 +847,8 @@ String does not take Number with +
 create table if not exists orders (id integer primary key, name text, price real, area text);
 --- file find_orders.sql
 select name from orders where 1 = 1
-  /* area given then { */ and area = /* area */ 'x' /* } */
-  /* least given then { */ and price >= /* least */ 1 /* } */
+  /* if area given { */ and area = /* area */ 'x' /* } */
+  /* if least given { */ and price >= /* least */ 1 /* } */
 order by id
 --- file put_order.sql
 insert into orders (name, price, area) values (/* name */ 'x', /* price */ 1, /* area */ null)
@@ -843,8 +859,8 @@ Look {
 }
 shop {
   @use(db)
-  look(area Optional[String], least Optional[Number]): db find_orders {area: area, least: least} | each name
-  by(look): db find_orders {area: look area, least: look least} | each name
+  look(area Optional[String], least Optional[Number]): db find_orders {area: area, least: least} | map name
+  by(look): db find_orders {area: look area, least: look least} | map name
   keep(name String, price Number, area Optional[String]): db put_order {name: name, price: price, area: area}
 }
 db tables
@@ -857,7 +873,7 @@ shop look("west", 5)
 shop by Look(area: "east")
 shop by Look(least: 2)
 shop by Look()
-db orders each(o) { o area | else "none" }
+db orders map(o -> o area | else "none")
 --- ore .
 []
 []
@@ -913,20 +929,20 @@ Stock {
 db tables
 key: ID new
 db put_thing {id: key, name: "a", price: 0.1, paid: true, day: 2026-05-01, link: "http://example.com/a", memo: done}
-db one_thing {id: key, price: 0.1, paid: true, day: 2026-05-01, link: "http://example.com/a"} | each name
-db one_thing {id: key, price: 0.1, paid: false, day: 2026-05-01, link: "http://example.com/a"} | each name
+db one_thing {id: key, price: 0.1, paid: true, day: 2026-05-01, link: "http://example.com/a"} | map name
+db one_thing {id: key, price: 0.1, paid: false, day: 2026-05-01, link: "http://example.com/a"} | map name
 db stocks add {name: "pen", count: 3} | name
 db stocks add {name: "cup", count: 1} | name
 db take_stock {id: 1, by: 2}
 db take_stock {id: 1, by: 2}
-db stocks each count
-db new_stock {name: "bag", count: 9} | each name
+db stocks map count
+db new_stock {name: "bag", count: 9} | map name
 db copy_stocks {tail: "?", least: 5}
 db fill_stocks {limit: 2, to_be: 7}
 db upsert_stock {id: 1, name: "pen", count: 10}
-db stocks each(s) { "$(s name) $(s count)" }
+db stocks map(s -> "$(s name) $(s count)")
 db drop_stocks {ids: [1, 2, 4]}
-db stocks each name
+db stocks map name
 db drop_stocks {ids: []} | else(e) e
 db stocks size
 --- ore .

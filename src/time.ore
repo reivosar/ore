@@ -1,10 +1,10 @@
--- Dates and lengths of time. A Date holds milliseconds since 1970 in UTC, and is shown in local time.
+# Dates and lengths of time. A Date holds milliseconds since 1970 in UTC, and is shown in local time.
 
 Date {
   _moment Number
 
-  +(length Duration): Date(_moment: _moment + length _ms)
-  -(other Duration): core type_of(other) = "Date" then Duration(_ms: _moment - other _moment) else Date(_moment: _moment - other _ms)
+  +(length Duration): dates moved(_moment + length _ms)
+  -(other): if core type_of(other) = "Date" { Duration(_ms: _moment - other _moment) } else { if core type_of(other) = "Duration" { dates moved(_moment - other _ms) } else { texts unfit(other, "Duration") } }
   <(other Date): _moment < other _moment
   >(other Date): _moment > other _moment
   <=(other Date): _moment <= other _moment
@@ -21,7 +21,7 @@ Date {
 }
 
 dates {
-  -- from the number of days since 1970 to a year, a month and a day
+  # from the number of days since 1970 to a year, a month and a day
   civil(days Number): {
     z: days + 719468
     era: numbers floor(z / 146097)
@@ -29,14 +29,14 @@ dates {
     yoe: core div(doe - core div(doe, 1460) + core div(doe, 36524) - core div(doe, 146096), 365)
     doy: doe - (365 * yoe + core div(yoe, 4) - core div(yoe, 100))
     mp: core div(5 * doy + 2, 153)
-    month: mp < 10 then mp + 3 else mp - 9
-    [yoe + era * 400 + (month <= 2 then 1 else 0), month, doy - core div(153 * mp + 2, 5) + 1]
+    month: if mp < 10 { mp + 3 } else { mp - 9 }
+    [yoe + era * 400 + (if month <= 2 { 1 } else { 0 }), month, doy - core div(153 * mp + 2, 5) + 1]
   }
   days(year Number, month Number, day Number): {
-    y: month <= 2 then year - 1 else year
+    y: if month <= 2 { year - 1 } else { year }
     era: numbers floor(y / 400)
     yoe: y - era * 400
-    doy: core div(153 * (month > 2 then month - 3 else month + 9) + 2, 5) + day - 1
+    doy: core div(153 * (if month > 2 { month - 3 } else { month + 9 }) + 2, 5) + day - 1
     era * 146097 + yoe * 365 + core div(yoe, 4) - core div(yoe, 100) + doy - 719468
   }
   parts(ms Number): {
@@ -44,50 +44,70 @@ dates {
     rest: ms - day * 86400000
     civil(day) + [core div(rest, 3600000), core mod(core div(rest, 60000), 60), core mod(core div(rest, 1000), 60)]
   }
-  local(ms Number): Date(_moment: ms - core zone(ms))
+  # what a clock shows, as a moment. Where the clock is moved, what was true the day before and the day after is tried
+  local(ms Number): {
+    before: core zone(ms - 86400000) # no test: about a day is enough
+    after: core zone(ms + 86400000) # no test: about a day is enough
+    Date(_moment: ms - (if core zone(ms - before) != before && core zone(ms - after) = after { after } else { before }))
+  }
+  # a date is written with four digits for the year, so there is a first and a last one
+  moved(ms Number): {
+    shown: ms + core zone(ms)
+    if shown < 0 - 62135596800000 || shown >= 253402300800000 { core failure("unexpected", "there is no date before 0001-01-01 and none after 9999-12-31") } else { Date(_moment: ms) }
+  }
   of_day(day Number): local(day * 86400000)
-  two(n Number): n < 10 then "0" + n text else n text
-  day_text(p List): p _at 0 text + "-" + two(p _at 1) + "-" + two(p _at 2)
+  two(n Number): if n < 10 { "0" + n text } else { n text }
+  day_text(p List): texts repeat("0", 4 - p _at 0 text _size) + p _at 0 text + "-" + two(p _at 1) + "-" + two(p _at 2)
   time_text(p List): two(p _at 3) + ":" + two(p _at 4) + ":" + two(p _at 5)
   written(d Date): {
     p: d _parts
-    p _at 3 = 0 && p _at 4 = 0 && p _at 5 = 0 then day_text(p) else day_text(p) + " " + time_text(p)
+    if p _at 3 = 0 && p _at 4 = 0 && p _at 5 = 0 { day_text(p) } else { day_text(p) + " " + time_text(p) }
   }
-  -- the same moment for everyone, for the database and for other programs
+  # the same moment for everyone, for the database and for other programs
   universal(d Date): {
     p: parts(d _moment)
     ms: core mod(d _moment - numbers floor(d _moment / 1000) * 1000, 1000)
-    day_text(p) + "T" + time_text(p) + "." + (ms when { < 10: "00", < 100: "0", else: "" }) + ms text + "Z"
+    day_text(p) + "T" + time_text(p) + "." + (ms when { < 10 -> "00", < 100 -> "0", else -> "" }) + ms text + "Z"
   }
-  -- 2026-12-31, 2026-12-31 10:15:02 and 2026-12-31T10:15:02Z
+  # 2026-12-31, 2026-12-31 10:15:02 and 2026-12-31T10:15:02Z
   read(s String): {
     n: s _size
     when {
-      not ([10, 19, 20, 24] has n): fail_date(s)
-      s _byte 4 != 45 || s _byte 7 != 45: fail_date(s)
-      else: {
-        piece: (a, b) { s _cut(a, b) number }
+      not ([10, 19, 20, 24] has n) -> fail_date(s)
+      not shaped(s, if n = 20 { "0000-00-00 00:00:00Z" } else { "0000-00-00 00:00:00.000Z" }, 0) -> fail_date(s)
+      else -> {
+        piece: (a, b) -> s _cut(a, b) number
         y: core run(piece, 0, 4)
         m: core run(piece, 5, 7)
         d: core run(piece, 8, 10)
         day: days(y, m, d)
         when {
-          civil(day) != [y, m, d]: fail_date(s)
-          n = 10: of_day(day)
-          else: {
+          y = 0 || civil(day) != [y, m, d] -> fail_date(s)
+          n = 10 -> of_day(day)
+          else -> {
             h: core run(piece, 11, 13)
             minute: core run(piece, 14, 16)
             second: core run(piece, 17, 19)
             ms: day * 86400000 + h * 3600000 + minute * 60000 + second * 1000
-            h > 23 || minute > 59 || second > 59 then fail_date(s) else n when {
-              20: Date(_moment: ms)
-              24: Date(_moment: ms + core run(piece, 20, 23))
-              else: local(ms)
-            }
+            if h > 23 || minute > 59 || second > 59 { fail_date(s) } else { n when {
+              20 -> Date(_moment: ms)
+              24 -> Date(_moment: ms + core run(piece, 20, 23))
+              else -> local(ms)
+            } }
           }
         }
       }
     }
+  }
+  # 0 stands for a digit, and a T can stand where the blank is
+  shaped(s String, as String, i Number): if i = s _size { true } else {
+    c: s _byte i
+    fits: as _byte i when {
+      48 -> numbers digit(c)
+      32 -> c = 32 || c = 84
+      else -> c = as _byte i
+    }
+    if fits { shaped(s, as, i + 1) } else { false }
   }
   fail_date(s String): core failure("input", texts quoted(s) + " is not a date")
 }
@@ -95,10 +115,18 @@ dates {
 Duration {
   _ms Number
 
-  +(other Duration): core type_of(other) = "Date" then other + self else Duration(_ms: _ms + other _ms)
+  +(other): when {
+    core type_of(other) = "Date" -> other + self
+    core type_of(other) = "Duration" -> Duration(_ms: _ms + other _ms)
+    else -> texts unfit(other, "Duration")
+  }
   -(other Duration): Duration(_ms: _ms - other _ms)
   *(times Number): Duration(_ms: _ms * times)
-  /(by Number): core type_of(by) = "Duration" then _ms / by _ms else Duration(_ms: _ms / by)
+  /(by): when {
+    core type_of(by) = "Duration" -> _ms / by _ms
+    core type_of(by) = "Number" -> Duration(_ms: _ms / by)
+    else -> texts unfit(by, "Number")
+  }
   <(other Duration): _ms < other _ms
   >(other Duration): _ms > other _ms
   <=(other Duration): _ms <= other _ms
@@ -113,10 +141,10 @@ Duration {
 durations {
   written(ms Number): {
     units: [[86400000, "day"], [3600000, "hour"], [60000, "minute"], [1000, "second"]]
-    fits: units where(u) { ms != 0 && (ms / (u _at 0)) floor * u _at(0) = ms }
-    fits size = 0 then ms text + " ms" else {
+    fits: units filter(u -> ms != 0 && (ms / (u _at 0)) floor * u _at(0) = ms)
+    if fits size = 0 { ms text + " ms" } else {
       n: ms / (fits _at 0 _at 0)
-      n text + " " + fits _at 0 _at 1 + (n = 1 then "" else "s")
+      n text + " " + fits _at 0 _at 1 + (if n = 1 { "" } else { "s" })
     }
   }
 }

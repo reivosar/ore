@@ -1,125 +1,125 @@
--- What is given from outside: the environment, and .env in the folder of the app. What the environment says comes first.
+# What is given from outside: the environment, and .env in the folder of the app. What the environment says comes first.
 environs {
-  -- text: what is written for this name, or a failure
+  # text: what is written for this name, or a failure
   text(name String): {
     kept: core shared("settings file")
     core setting(name) | else(e) {
-      kept != done && core map_has(kept, name) then core map_get(kept, name) else core failure(core cell("kind"), e)
+      if kept != done && core dict_has(kept, name) { core dict_get(kept, name) } else { core passes(core cell("kind"), e) }
     }
   }
-  -- api_key is written API_KEY outside
+  # api_key is written API_KEY outside
   outside_name(name String): name upper
 
-  -- the mistakes of the file, as a list. ore test reads .env.test, so that it never meets a real key
+  # the mistakes of the file, as a list. ore test reads .env.test, so that it never meets a real key
   read(folder String, testing Bool): {
-    name: testing then ".env.test" else ".env"
-    lines: prompt exists(folder + name) then core file_read(folder + name) split "\n" else []
-    r: (lists numbers(0, lines size, [])) fold(s: {found: {}, wrong: []}, i) {
+    name: if testing { ".env.test" } else { ".env" }
+    lines: if prompt exists(folder + name) { core file_read(folder + name) split "\n" } else { [] }
+    r: (lists numbers(0, lines size, [])) reduce({found: {}, wrong: []}, (s, i) -> {
       l: (lines _at i) trim
-      l = "" || l starts "#" then s else one(s, l starts "export " then l _cut(7, l _size) trim else l, (folder = "./" then "" else folder) + name, i + 1)
-    }
+      if l = "" || l starts "#" { s } else { one(s, if l starts "export " { l _cut(7, l _size) trim } else { l }, (if folder = "./" { "" } else { folder }) + name, i + 1) }
+    })
     core share("settings file", r found)
     r wrong
   }
-  -- NAME=value. What is written there is never told, because it may be a key
-  one(s Map, l String, file String, line Number): {
+  # NAME=value. What is written there is never told, because it may be a key
+  one(s Dict, l String, file String, line Number): {
     i: core text_find(l, "=", 0)
-    name: i < 0 then "" else l _cut(0, i) trim
-    bad: (what) { {found: s found, wrong: s wrong add projects mistake(file, line, what)} }
+    name: if i < 0 { "" } else { l _cut(0, i) trim }
+    bad: what -> {found: s found, wrong: s wrong add projects mistake(file, line, what)}
     when {
-      not (name has ("^[A-Za-z_][A-Za-z0-9_]*$" pattern)): core run(bad, "NAME=value is expected here")
-      core map_has(s found, name): core run(bad, name + " is written twice")
-      else: {
+      not (name has ("^[A-Za-z_][A-Za-z0-9_]*$" pattern)) -> core run(bad, "NAME=value is expected here")
+      core dict_has(s found, name) -> core run(bad, name + " is written twice")
+      else -> {
         v: value(l _cut(i + 1, l _size) trim)
-        v = done then core run(bad, "the quotes around " + name + " are not closed, or something follows them") else { {found: core map_put(s found, name, v), wrong: s wrong} }
+        if v = done { core run(bad, "the quotes around " + name + " are not closed, or something follows them") } else { {found: core dict_put(s found, name, v), wrong: s wrong} }
       }
     }
   }
-  -- as it is, or in quotes. " #" begins a note. Only "" knows \n, \t, \", and \\
+  # as it is, or in quotes. " #" begins a note. Only "" knows \n, \t, \", and \\
   value(v String): {
     double: v starts "\""
     when {
-      double || v starts "'": {
-        end: closing(v, 1, double then 34 else 39)
-        rest: end < 0 then "" else v _cut(end + 1, v _size) trim
-        end < 0 || rest != "" && not (rest starts "#") then done else {
+      double || v starts "'" -> {
+        end: closing(v, 1, if double { 34 } else { 39 })
+        rest: if end < 0 { "" } else { v _cut(end + 1, v _size) trim }
+        if end < 0 || rest != "" && not (rest starts "#") { done } else {
           inside: v _cut(1, end)
-          double then plain(inside, 0, "") else inside
+          if double { plain(inside, 0, "") } else { inside }
         }
       }
-      v starts "#": ""
-      else: {
+      v starts "#" -> ""
+      else -> {
         note: core text_find(v, " #", 0)
-        note < 0 then v else v _cut(0, note) trim
+        if note < 0 { v } else { v _cut(0, note) trim }
       }
     }
   }
   closing(v String, i Number, quote Number): when {
-    i >= v _size: 0 - 1
-    v _byte i = quote: i
-    else: closing(v, quote = 34 && v _byte i = 92 then i + 2 else i + 1, quote)
+    i >= v _size -> 0 - 1
+    v _byte i = quote -> i
+    else -> closing(v, if quote = 34 && v _byte i = 92 { i + 2 } else { i + 1 }, quote)
   }
   plain(v String, from Number, out String): {
     i: core text_find(v, "\\", from)
-    i < 0 || i + 1 >= v _size then out + v _cut(from, v _size) else {
+    if i < 0 || i + 1 >= v _size { out + v _cut(from, v _size) } else {
       c: v _cut(i + 1, i + 2)
-      real: c when { "n": "\n", "t": "\t", "\"", "\\", "$": c, else: "\\" + c }
+      real: c when { "n" -> "\n", "t" -> "\t", "\"", "\\", "$" -> c, else -> "\\" + c }
       plain(v, i + 2, out + v _cut(from, i) + real)
     }
   }
 
-  -- the values of every settings { }, held against their types and rules. All that is wrong is answered at once
+  # the values of every settings { }, held against their types and rules. All that is wrong is answered at once
   fill(defs List, testing Bool): {
     core share("settings given", {})
-    all: defs each(d) { looked_at(d, maps values(d ops) where(s) { not (s word starts "_") }) }
-    core share("settings given", all fold(m: {}, r) { r found fold(q: m, f) { core map_put(q, f _at 0, f _at 1) } })
-    app: defs where(d) { d folder = "" }
-    core share("settings of the app", app size > 0 then core global((app _at 0) id) else done)
-    -- a test may do without, as long as it does not ask
-    all fold(out: [], r) { out + ruled(r, testing) } | unique
+    all: defs map(d -> looked_at(d, dicts values(d ops) filter(s -> not (s word starts "_"))))
+    core share("settings given", all reduce({}, (m, r) -> r found reduce(m, (q, f) -> core dict_put(q, f _at 0, f _at 1))))
+    app: defs filter(d -> d folder = "")
+    core share("settings of the app", if app size > 0 { core global((app _at 0) id) } else { done })
+    # a test may do without, as long as it does not ask
+    all reduce([], (out, r) -> out + ruled(r, testing)) | unique
   }
   looked_at(d Def, sigs List): {
-    got: sigs each(s) {
+    got: sigs map(s -> {
       name: outside_name(s word)
       raw: { text(name) } | else(e) { "" }
       given: raw trim != ""
       own: s node kids _at 1 kind = "then"
-      r: given then checks tried(name, () { doors from_terminal(s kind = "String" || s kind = "Secret" then raw else raw trim, s kind, name) }) else { {value: done, errors: []} }
+      r: if given { checks tried(name, () -> doors from_terminal(if s kind = "String" || s kind = "Secret" { raw } else { raw trim }, s kind, name)) } else { {value: done, errors: []} }
       {sig: s, name: name, given: given, own: own, value: r value, errors: r errors, missing: not given && not own && not (s kind starts "Optional[")}
-    }
+    })
     {
       def: d
       got: got
-      found: got where(g) { g given && g errors size = 0 } each(g) { [d folder + "/" + g sig word, g value] }
+      found: got filter(g -> g given && g errors size = 0) map(g -> [d folder + "/" + g sig word, g value])
     }
   }
-  ruled(r Map, testing Bool): {
+  ruled(r Dict, testing Bool): {
     to: core global(r def id)
-    got: r got each(g) {
-      g given || not g own then g else {
-        t: checks tried(g name, () { core send(to, g sig word, []) })
+    got: r got map(g -> {
+      if g given || not g own { g } else {
+        t: checks tried(g name, () -> core send(to, g sig word, []))
         g with {value: t value, errors: t errors}
       }
-    }
-    wrong: got where(g) { g given || not testing } fold(out: [], g) {
-      g missing then out add checks wording("missing", {name: g name}) else out + (g errors each(e) { e message })
-    }
-    bad: got where(g) { g missing || g errors size > 0 } each(g) { g name }
-    rules: core has_operation(to, "_check") then core send(to, "_check", got each(g) { g value } add bad) each(e) { e message } else []
+    })
+    wrong: got filter(g -> g given || not testing) reduce([], (out, g) -> {
+      if g missing { out add checks wording("missing", {name: g name}) } else { out + (g errors map(e -> e message)) }
+    })
+    bad: got filter(g -> g missing || g errors size > 0) map(g -> g name)
+    rules: if core has_operation(to, "_check") { core send(to, "_check", got map(g -> g value) add bad) map(e -> e message) } else { [] }
     wrong + rules
   }
 
-  -- port and host of the API: what the settings { } of the app says, and the plain name when it says nothing
+  # port and host of the API: what the settings { } of the app says, and the plain name when it says nothing
   of_app(name String): {
     own: core shared("settings of the app")
-    own != done && core has_operation(own, name) then core send(own, name, []) text else text(outside_name(name))
+    if own != done && core has_operation(own, name) { core send(own, name, []) text } else { text(outside_name(name)) }
   }
 
-  -- inside settings { }: what was given for this name
-  has_one(id String): core map_has(core shared("settings given"), id)
+  # inside settings { }: what was given for this name
+  has_one(id String): core dict_has(core shared("settings given"), id)
   one_of(id String, wanted Bool): when {
-    has_one(id): core map_get(core shared("settings given"), id)
-    wanted: core failure("input", checks wording("missing", {name: outside_name((id split "/") last)}))
-    else: done
+    has_one(id) -> core dict_get(core shared("settings given"), id)
+    wanted -> core failure("input", checks wording("missing", {name: outside_name((id split "/") last)}))
+    else -> done
   }
 }

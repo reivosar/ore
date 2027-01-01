@@ -1,13 +1,13 @@
--- Failures: fail makes one, and else handles one. What is not handled goes to whoever asked.
--- bin/ore examples/failures.ore
+# Failures: fail makes one, and else handles one. What is not handled goes to whoever asked.
+# bin/ore examples/failures.ore
 
 shop {
-  -- stock is how many there are, and wanted is how many the customer asks for
+  # stock is how many there are, and wanted is how many the customer asks for
   sell(stock Number, wanted Number): {
-    wanted > stock then { fail "only $stock left" } else done
+    if wanted > stock { fail "only $stock left" } else { done }
     stock - wanted
   }
-  -- the failure of sell passes through here by itself
+  # the failure of sell passes through here by itself
   sell_twice(stock Number, wanted Number): {
     left: self sell(stock, wanted)
     self sell(left, wanted)

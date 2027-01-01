@@ -1,0 +1,19 @@
+# Takes the place of rt/covering.ore in an ore that writes down which of its lines have run (see src/itself.ore).
+# The marks go into a file that all processes share, so they are there even when one of them is stopped from outside.
+covering {
+  start: core s("marks", core c_calloc(1, 65536))
+  # texts are there only after the first steps, so what ran before is copied
+  share: if core c_getenv("ORE_MARKS") = 0 { 0 } else {
+    before: core g("marks")
+    core s("marks", core c_mmap(0, 65536, 3, 1, core c_open(core c_getenv("ORE_MARKS"), 2), 0))
+    copied(before, core g("marks"), 0)
+  }
+  copied(from, to, i): if i = 65536 { 0 } else {
+    if core byte(from, i) { core set_byte(to, i, 1) } else { 0 }
+    copied(from, to, i + 1)
+  }
+  mark(a): {
+    core set_byte(core g("marks"), prims whole(core load(a, 0)), 1)
+    10
+  }
+}

@@ -270,6 +270,7 @@ index.test.ore line 1
 index.test.ore line 4
   wanted  1
   got     fail "nothing can be divided by 0"
+  index.test.ore line 4: 1 / 0
 1 passed, 2 failed
 (exit 1)
 
@@ -277,7 +278,7 @@ index.test.ore line 4
 --- file index.ore
 box {
   twice(size Number): size * 2
-  small(size Number): size > 9 then fail "too big" else size
+  small(size Number): if size > 9 { fail "too big" } else { size }
 }
 --- file index.test.ore
 box twice 4
@@ -296,6 +297,8 @@ box small 10
 --- ore test .
 index.test.ore line 13
   failed: too big
+  index.ore line 3: small(size Number): if size > 9 { fail "too big" } else { size }
+  index.test.ore line 13: box small 10
 3 passed, 1 failed
 (exit 1)
 

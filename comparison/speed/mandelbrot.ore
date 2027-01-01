@@ -1,10 +1,10 @@
 picture {
   @use(screen)
-  run(n Number): screen add "P4\n$n $n\n$(0 to (n - 1) | each(y) { row(2 near * y / n - 1, n) } | join)"
-  -- eight points are one byte
-  row(y Number, n Number): 0 to ((n - 1) quotient 8) | each(i) {
-    (i * 8) to (i * 8 + 7) | fold(bits: 0, x) { bits * 2 + (x < n && stays(2 near * x / n - 1.5, y, 0, 0, 50) then 1 else 0) }
-  } | bytes
-  -- the point i, j starts in the middle and moves n times
-  stays(i Number, j Number, x Number, y Number, n Number): x * x + y * y > 4 then false else n = 0 || stays(i, j, x * x - y * y + i, 2 * x * y + j, n - 1)
+  run(n Number): screen add "P4\n$n $n\n$(0 to (n - 1) | map(y -> row(2 near * y / n - 1, n)) | join)"
+  # eight points are one byte
+  row(y Number, n Number): 0 to ((n - 1) quotient 8) | map(i -> {
+    (i * 8) to (i * 8 + 7) | reduce(0, (bits, x) -> bits * 2 + (if x < n && stays(2 near * x / n - 1.5, y, 0, 0, 50) { 1 } else { 0 }))
+  }) | bytes
+  # the point i, j starts in the middle and moves n times
+  stays(i Number, j Number, x Number, y Number, n Number): if x * x + y * y > 4 { false } else { n = 0 || stays(i, j, x * x - y * y + i, 2 * x * y + j, n - 1) }
 }

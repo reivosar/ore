@@ -1,0 +1,387 @@
+# What ore does for itself: it makes the next ore, runs the cases in tests/ against one, and shows how much they reach.
+# All of it is started from the folder of ore.
+
+itself {
+  knows(a List): a size > 0 && ["--make", "--check", "--cover", "--break", "--notice", "--keep"] has a _at 0
+  start(a List): {
+    given: lists part(a, 1, a size)
+    a _at 0 when {
+      "--make" -> if given size = 3 { make(given _at 0, given _at 1, given _at 2) } else { core failure("input", "write ore --make src rt and the new file") }
+      "--check" -> if given size > 0 { check(given _at 0, lists part(given, 1, given size)) } else { core failure("input", "write ore --check and the ore to be checked") }
+      "--break" -> breaks start(given)
+      "--notice" -> breaks notice(given)
+      "--keep" -> breaks keep
+      else -> cover(given)
+    }
+  }
+  # its source, the runtime, and where to put it
+  make(source String, runtime String, to_file String): {
+    made: files_of_mac ore(source, runtime)
+    # macOS remembers the signature of a file that was started, so the old file goes first
+    { core file_delete(to_file) } | else(e) { done }
+    core file_write(to_file, made)
+    core file_mode(to_file, 493)
+  }
+  check(ore String, only List): {
+    place: cases room
+    ok: cases run(core real_path(ore), place, only, [])
+    cases clear(place)
+    if ok { done } else { main leave(1) }
+  }
+
+  # An ore with a mark in front of every line and branch does what make.sh does: it makes an ore, and runs all cases.
+  # given: files to show the lines of, and --lcov=FILE
+  cover(given List): {
+    place: cases room
+    core file_write(place + "/marks", images zeros(65536))
+    places: marked(place)
+    marks: ["ORE_MARKS=$place/marks"]
+    both: [["--make", "src", "rt", place + "/again"], ["--check", place + "/ore"]] map(w -> programs start([place + "/ore"] + w, ".", marks, place + "/said " + w _at 0))
+    for x in both { programs type(x, "") }
+    ends: both map(x -> programs wait_for(x, core now() + 300000))
+    for x in both { programs stop(x) }
+    ok: ends all(e -> e = 0)
+    core out(core file_read(place + "/said --make") + core file_read(place + "/said --check"))
+    ran: core file_read(place + "/marks")
+    cases clear(place)
+    all: places map(x -> x with {file: x file _cut(place _size + 1, x file _size), ran: ran _byte(x n) != 0})
+    for w in given filter(w -> w starts "--lcov=") { core file_write(w _cut(7, w _size), coverage lcov(all)) }
+    core out("\n" + shower table(rows(all)) + "\n")
+    for w in given filter(w -> not (w starts "--")) { lines(w, all filter(x -> x file ends ("/" + w))) }
+    if ok { done } else { main leave(1) }
+  }
+  marked(place String): {
+    for f in ["src", "rt"] { cases copy(f, place + "/" + f) }
+    core file_write(place + "/rt/covering.ore", core file_read("tests/covering.ore"))
+    core share("coverage", true)
+    make(place + "/src", place + "/rt", place + "/ore")
+    places: dicts values(coverage places)
+    if places size > 65536 { core failure("unexpected", "there are more places than marks") } else { places }
+  }
+  rows(all List): {
+    files: all map(x -> x file) | unique | sort
+    each_file: files map(f -> row(f, all filter(x -> x file = f)))
+    each_file + [row("all of src", all filter(x -> x file starts "src/")), row("all of rt", all filter(x -> x file starts "rt/")), row("all", all)]
+  }
+  row(name String, all List): {file: name, lines: coverage share_of(coverage lines_of(all)), branches: coverage share_of(coverage branches_of(all))}
+  # the lines of one file that have not run
+  lines(name String, all List): {
+    if all size = 0 { core failure("input", "there is no $name in src or rt") } else { done }
+    source: core file_read(all _at 0 file) split "\n"
+    lost: coverage lines_of(all) filter(x -> not (x ran)) map(x -> x line)
+    missing: all filter(x -> not (x ran) && (x what = "" || not (lost has x line))) map(x -> {line: x line, what: x what}) | unique | sort(x -> x line)
+    core out("\n" + all _at 0 file + "\n")
+    missing map(x -> core out("  " + x line text + " " + x what + "  " + (source _at(x line - 1) trim) + "\n"))
+  }
+}
+
+# The cases in tests/*.case. Each is a small app, what is done with it, and the answer that is right:
+#
+#   === the name of the case
+#   --- file index.ore        a file of the app
+#   --- example todo          the app is examples/todo, or the one file examples/rank.ore
+#   --- type                  what is typed at the prompt
+#   --- ore .                 run ore with these words; the lines below are what it should say. One with a space in it goes in ' '
+#   --- serve .               start it, and leave it running
+#   --- ask GET /big          a request; below is the status and what comes back
+#   --- raw GET /big HTTP/1.1|Host: a      a request just as it is, with | between its lines. (65000 letters) is a text that long
+#   --- zone America/New_York  where the clock is from here on. It is Asia/Tokyo before
+#   --- mirrors               two servers answer with the request they got; the settings MIRROR and OTHER say where
+#   --- wait 300              milliseconds
+#   --- said                  what the running app has said so far
+#   --- always                what holds for all values (see src/claims.ore)
+#   --- editor {"program": "."}   start it as an editor does, and do what the lines after --- type say (see src/talker.ore)
+cases {
+  # a folder that nobody else uses
+  room: {
+    before: core setting("TMPDIR") | else(e) { "/tmp" }
+    place: core real_path(before) + "/ore-" + core now() text + "-" + chance roll(1000000) text
+    core folder_make(place)
+    place
+  }
+  # A link is deleted, and not what it leads to
+  clear(path String): { core file_delete(path) } | else(e) {
+    for i in core file_list(path) { clear(path + "/" + i _at 0) }
+    core file_delete(path)
+  }
+  # what a run of the examples leaves behind is not a part of them
+  copy(from String, to_folder String): {
+    core folder_make(to_folder)
+    core file_list(from) filter(i -> not (i _at 0 starts "data.db" || [".env", "letters.txt", "totals.csv"] has i _at 0)) map(i -> {
+      if i _at 3 { copy(from + "/" + i _at 0, to_folder + "/" + i _at 0) } else { core file_write(to_folder + "/" + i _at 0, core file_read(from + "/" + i _at 0)) }
+    })
+  }
+
+  all: all_in("tests")
+  all_in(folder String): core file_list(folder) map(i -> i _at 0) | filter(n -> n ends ".case") | sort | reduce([], (out, n) -> out + read(folder, n))
+  read(folder String, name String): {
+    lines: core file_read(folder + "/" + name) split "\n"
+    heads: (lists numbers(0, lines size, [])) filter(i -> lines _at i starts "=== ")
+    (lists numbers(0, heads size, [])) map(i -> {
+      until: if i + 1 = heads size { lines size } else { heads _at(i + 1) }
+      {file: name, name: lines _at(heads _at i) _cut(4, lines _at(heads _at i) _size), parts: parts(lists part(lines, heads _at i + 1, until))}
+    })
+  }
+  parts(lines List): {
+    heads: (lists numbers(0, lines size, [])) filter(i -> lines _at i starts "--- ")
+    (lists numbers(0, heads size, [])) map(i -> {
+      until: if i + 1 = heads size { lines size } else { heads _at(i + 1) }
+      what: lines _at(heads _at i) _cut(4, lines _at(heads _at i) _size)
+      at: core text_find(what + " ", " ", 0)
+      {what: what, word: what _cut(0, at), rest: if at < what _size { what _cut(at + 1, what _size) } else { "" }, body: short(lists part(lines, heads _at i + 1, until) join "\n")}
+    })
+  }
+  short(t String): if t ends "\n" { short(t _cut(0, t _size - 1)) } else { t }
+
+  # Several at once. The answer says whether all of them passed
+  run(ore String, place String, only List, settings List): {
+    wanted: all filter(c -> only size = 0 || (only any(o -> c name has o || c file has o)))
+    core share("case stops", false)
+    bad: failed(ore, place, wanted, settings)
+    for i in bad { core out(told(wanted _at i, core dict_get(core shared("case results"), i text))) }
+    core out((wanted size - bad size) text + " passed, " + bad size text + " failed\n")
+    bad size = 0
+  }
+  # whether all of them pass. Nothing is shown, and the first one that fails is enough
+  quiet(ore String, place String, wanted List): {
+    core share("case stops", true)
+    core folder_make(place)
+    bad: failed(ore, place, wanted, [])
+    core share("case stops", false)
+    bad size = 0
+  }
+  # the places of the ones that fail
+  failed(ore String, place String, wanted List, settings List): {
+    found: mirrors made
+    core share("case", 0)
+    core share("cases", wanted)
+    core share("case results", {})
+    workers: [1, 2, 3, 4, 5, 6] map(i -> core task(() -> worker(ore, place, settings, found)))
+    for w in workers { core settle(w) }
+    got: core shared("case results")
+    (lists numbers(0, wanted size, [])) filter(i -> core dict_has(got, i text) && core dict_get(got, i text) size > 0)
+  }
+  worker(ore String, place String, settings List, found List): {
+    core lock("case")
+    i: core shared("case")
+    core share("case", i + 1)
+    core unlock("case")
+    if i >= core shared("cases") size { done } else {
+      wrong: one(ore, place + "/" + i text, settings, found, core shared("cases") _at i)
+      core lock("case")
+      core share("case results", core shared("case results") put(i text, wrong))
+      core unlock("case")
+      if wrong size > 0 && core shared("case stops") { done } else { worker(ore, place, settings, found) }
+    }
+  }
+  told(c Dict, wrong List): "FAILED  " + c file + ": " + c name + "\n" + (wrong map(w -> "  --- " + w what + "\n  wanted:\n" + inside(w want) + "  got:\n" + inside(w got)) | join)
+  inside(t String): t split "\n" | map(l -> "    " + l + "\n") | join
+
+  one(ore String, place String, settings List, found List, c Dict): {
+    core folder_make(place)
+    core folder_make(place + "/app")
+    port: free_port
+    core set_cell("serves", done)
+    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo"] + settings, typed: "", found: found, mirrors: false, wrong: []}
+    r: { c parts reduce(s, (s, p) -> step(s, p)) wrong } | else(e) { [{what: "the case itself", want: "", got: e}] }
+    if core cell("serves") = done { done } else { programs stop(core cell("serves")) }
+    clear(place)
+    r
+  }
+  free_port: {
+    l: core listen("127.0.0.1", 0)
+    n: core port_of(l)
+    core close(l)
+    n
+  }
+  step(s Dict, p Dict): p word when {
+    "file" -> {
+      folders(s app, p rest split "/", 0)
+      core file_write(s app + "/" + p rest, p body + "\n")
+      s
+    }
+    "example" -> {
+      from: "examples/" + p rest
+      if core file_info(from) _at 3 { copy(from, s app) } else { core file_write(s app + "/" + ((p rest split "/") last), core file_read(from)) }
+      s
+    }
+    "type" -> s with {typed: p body + "\n"}
+    "mirrors" -> s with {mirrors: true, settings: s settings + ["MIRROR=http://" + s found _at 0, "OTHER=http://" + s found _at 1]}
+    "zone" -> s with {settings: s settings filter(x -> not (x starts "TZ=")) add ("TZ=" + p rest)}
+    "wait" -> {
+      core wait(numbers read(p rest))
+      s
+    }
+    "serve" -> {
+      x: programs start([s ore] + words(p rest), s app, s settings, s place + "/said")
+      core set_cell("serves", x)
+      programs type(x, "")
+      # a server that never answers is stopped, and the request to it ends
+      core task(() -> programs guard(x))
+      opened(s port, 100)
+      s
+    }
+    "always" -> {
+      broken: claims broken(s, p body)
+      if broken = "" { s } else { s with {wrong: s wrong add {what: p what, want: "what is said there holds for all values", got: broken}} }
+    }
+    else -> compared(s, p, answer(s, p))
+  }
+  folders(path String, names List, i Number): if i = names size - 1 { done } else {
+    core folder_make(path + "/" + names _at i)
+    folders(path + "/" + names _at i, names, i + 1)
+  }
+  # what stands in ' ' is one word
+  words(rest String): {
+    pieces: rest split "'"
+    (lists numbers(0, pieces size, [])) reduce([], (out, i) -> if core mod(i, 2) = 1 { out add (pieces _at i) } else { out + (pieces _at i split " " | filter(w -> w != "")) })
+  }
+  opened(port Number, left Number): {
+    there: {
+      core close(core connect(port))
+      true
+    } | else(e) { false }
+    if there || left = 0 { done } else {
+      core wait(50)
+      opened(port, left - 1)
+    }
+  }
+  answer(s Dict, p Dict): p word when {
+    "ore" -> {
+      x: programs start([s ore] + words(p rest), s app, s settings, s place + "/answer")
+      programs type(x, s typed)
+      end: programs wait_for(x, core now() + 20000)
+      said: core file_read(s place + "/answer") replace("\r\n", "\n")
+      when {
+        end = done -> {
+          programs stop(x)
+          "(did not end)"
+        }
+        end = 0 -> said
+        else -> said + (if said ends "\n" { "" } else { "\n" }) + "(exit $end)"
+      }
+    }
+    "ask" -> requests ask(s port, p rest) | else(e) { "no answer: " + e }
+    "raw" -> requests raw(s port, p rest) | else(e) { "no answer: " + e }
+    "editor" -> talker work(s, json read(p rest), short(s typed) split "\n")
+    "said" -> core file_read(s place + "/said")
+    else -> "the case has a part that is not known: " + p what
+  }
+  compared(s Dict, p Dict, got String): {
+    plain_one: short(plain(got)) replace(":" + s port text, ":(port)") replace(s app + "/", "")
+    shown: if s mirrors { plain_one replace(s found _at 0, "(mirror)") replace(s found _at 1, "(other)") } else { plain_one }
+    next: if ["said", "ask", "raw"] has p word { s } else { s with {typed: ""} }
+    if shown = p body || p body ends "(many)" && counted(shown, p body _cut(0, p body _size - 6)) { next } else { next with {wrong: s wrong add {what: p what, want: p body, got: shown}} }
+  }
+  # a number from 5 to 19
+  counted(shown String, before String): shown starts before && shown _cut(before _size, shown _size) has ("^([5-9]|1[0-9])\$" pattern)
+  # what is different each time
+  plain(t String): {
+    a: t replace("[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}" pattern, "(id)")
+    b: a replace("[0-9]{4}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]  " pattern, "(time)  ")
+    b replace("(?m)  [0-9]+ms\$" pattern, "  (ms)")
+  }
+}
+
+# Other programs: {number, where to write what it reads}
+programs {
+  start(typed List, folder String, settings List, said String): {
+    r: core program_start(typed, folder, settings, said)
+    core share("runs " + r _at 0 text, true)
+    {number: r _at 0, input: r _at 1}
+  }
+  # all that is typed, and then the end
+  type(x Dict, text String): {
+    if text = "" { done } else { core transmit(x input, text) | else(e) { done } }
+    core close(x input)
+  }
+  # what it ended with, or nothing when it still runs at that time
+  wait_for(x Dict, until Number): {
+    end: core program_ended(x number)
+    when {
+      end != done -> {
+        core share("runs " + x number text, false)
+        end
+      }
+      core now() > until -> done
+      else -> {
+        core wait(2)
+        wait_for(x, until)
+      }
+    }
+  }
+  runs(x Dict): core shared("runs " + x number text)
+  stop(x Dict): if runs(x) {
+    core program_stop(x number)
+    wait_for(x, core now() + 5000)
+  } else { done }
+  guard(x Dict): {
+    core wait(60000)
+    stop(x)
+  }
+}
+
+requests {
+  # GET /big, or POST /shop/place and the content
+  ask(port Number, rest String): {
+    words: rest split " "
+    at: words _at 0 _size + words _at 1 _size + 2
+    content: if at < rest _size { rest _cut(at, rest _size) } else { "" }
+    size: if words _at 0 = "POST" { "Content-Length: " + content _size text + "\r\n" } else { "" }
+    c: core connect(port)
+    core transmit(c, words _at 0 + " " + words _at 1 + " HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n" + size + "\r\n" + content)
+    told(c)
+  }
+  raw(port Number, rest String): {
+    c: core connect(port)
+    core transmit(c, long((rest split "|") | join "\r\n") + "\r\n\r\n")
+    told(c)
+  }
+  long(s String): {
+    n: s captures ("\\(([0-9]+) letters\\)" pattern)
+    if n size = 0 { s } else { s replace("($(n _at 0 _at 0) letters)", "a" repeat numbers read(n _at 0 _at 0)) }
+  }
+  told(c Number): {
+    r: read(c)
+    core close(c)
+    (r head split " ") _at 1 + " " + r content
+  }
+  # what the other side says: its first line and the headers as they came, and the content
+  read(c Number): {
+    all: http head_of(c, "", 0)
+    if all = done { core failure("unexpected", "the other side has gone away") } else {
+      cut: core text_find(all, "\r\n\r\n", 0)
+      lines: all _cut(0, cut) split "\r\n"
+      fields: lists part(lines, 1, lines size) map(l -> [l _cut(0, core text_find(l, ":", 0)) lower, l _cut(core text_find(l, ":", 0) + 1, l _size) trim])
+      sizes: fields filter(f -> f _at 0 = "content-length")
+      size: if sizes size = 0 { 0 } else { numbers read(sizes _at 0 _at 1) }
+      content: http body_of(c, [all _cut(cut + 4, all _size)], all _size - cut - 4, size)
+      if content = done { core failure("unexpected", "the other side has gone away") } else {head: lines _at 0, fields: fields, content: content _cut(0, size)}
+    }
+  }
+}
+
+# Two servers that answer with the request they got. /to302/x sends on to /x, and /to302/http://... to that address
+mirrors {
+  made: [1, 2] map(i -> {
+    l: core listen("127.0.0.1", 0)
+    core task(() -> serve(l))
+    "127.0.0.1:" + core port_of(l) text
+  })
+  serve(l Number): {
+    c: core accept(l)
+    core task(() -> {
+      { answer(c, requests read(c)) } | else(e) { done }
+      core close(c)
+    })
+    serve(l)
+  }
+  answer(c Number, r Dict): {
+    path: (r head split " ") _at 1
+    on: path captures("^/to([0-9]+)/(.*)\$" pattern)
+    seen: r fields filter(f -> not (["host", "content-length", "user-agent"] has f _at 0) && f _at 1 != "*/*") map(f -> f _at 0 + ": " + f _at 1) | sort
+    said: ([(r head split " ") _at 0 + " " + path] + seen + (if r content = "" { [] } else { [r content] })) join "\n"
+    if on size = 0 { send(c, "200 OK", "", said) } else { send(c, on _at 0 _at 0 + " On", "Location: " + (if on _at 0 _at 1 has ":" { on _at 0 _at 1 } else { "/" + on _at 0 _at 1 }) + "\r\n", "") }
+  }
+  send(c Number, status String, more String, said String): core transmit(c, "HTTP/1.0 " + status + "\r\n" + more + "Content-Type: text/plain\r\nContent-Length: " + said _size text + "\r\n\r\n" + said)
+}

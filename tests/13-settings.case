@@ -1,9 +1,9 @@
 === settings are given from outside, turned into their types, and looked at before anything runs
 --- file index.ore
-@check {
+@policy {
   workers: 1 to 8
   zones: max 2
-  fail when { workers = 7 && mail_from empty: "seven workers need a sender" }
+  fail when { workers = 7 && mail_from empty -> "seven workers need a sender" }
 }
 settings {
   api_key Secret
@@ -136,6 +136,9 @@ MAIL_KEY=k
 index.test.ore line 1
   wanted  "fake hi bob"
   got     fail "A_NAME is required"
+  index.ore line 1: settings { a_name String }
+  index.ore line 5: look(text String): mail send ("$text " + settings a_name)
+  index.test.ore line 1: shop look "hi"
 1 passed, 1 failed
 (exit 1)
 --- file .env.test
@@ -152,6 +155,8 @@ shop {
 shop look
 --- ore .
 the setting SOME_NAME is not found
+  index.ore line 3: look: (settings find "SOME_NAME") + (settings secret "SOME_KEY" | text)
+  index.ore line 5: shop look
 (exit 1)
 --- file .env
 SOME_NAME=x
@@ -175,7 +180,7 @@ index.ore line 1: settings { } holds names with their types, and with what to us
 
 === mistakes in settings: a rule for a name that is not there
 --- file index.ore
-@check { nope: max 1 }
+@policy { nope: max 1 }
 settings { workers Number: 1 }
 --- ore .
 index.ore line 1: settings has no nope
@@ -183,7 +188,7 @@ index.ore line 1: settings has no nope
 
 === mistakes in settings: a rule that does not suit
 --- file index.ore
-@check { workers: not empty }
+@policy { workers: not empty }
 settings { workers Number: 1 }
 --- ore .
 index.ore line 1: not empty cannot be asked of WORKERS, which is a Number

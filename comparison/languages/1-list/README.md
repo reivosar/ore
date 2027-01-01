@@ -7,12 +7,12 @@ Print the names of the files in this folder that are larger than 1,000,000 bytes
 | | ore | Python | Go | Rust | Elixir | Java |
 |---|---|---|---|---|---|---|
 | Lines | 1 | 4 | 21 | 16 | 7 | 13 |
-| Words and symbols | 5 | 44 | 110 | 131 | 60 | 123 |
+| Words and symbols | 6 | 44 | 110 | 131 | 60 | 123 |
 
 ## ore
 
 ```
-files where size > 1000000
+files | filter size > 1000000
 ```
 
 - `files` is already there, so there is nothing to import and no folder to open.

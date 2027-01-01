@@ -4,7 +4,7 @@ Ranks {
 
 @share
 ranks {
-  of(amount Number): amount when { >= 1000: "gold", >= 300: "silver", else: "bronze" }
+  of(amount Number): amount when { >= 1000 -> "gold", >= 300 -> "silver", else -> "bronze" }
 }
 
-[1200, 500, 20] each(n) { ranks of n }
+[1200, 500, 20] | map(n -> ranks of n)
