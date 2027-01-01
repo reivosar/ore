@@ -41,10 +41,11 @@ others {
     k: core load(l, 8)
     to: core c_calloc(k + n + 1, 8)
     places(core load(l, 16) + 16, to, k)
-    if n = 0 { 0 } else { core c_memcpy(to + 8 * k, p, 8 * n) }
+    behind: to + 8 * k
+    core c_memcpy(behind, p, 8 * n) # no test: what comes after the last one is not read
     to
   }
-  places(from, to, k): if k = 0 { 0 } else {
+  places(from, to, k): if k != 0 {
     core store(to, 0, core load(from, 0) + 8)
     places(from + 8, to + 8, k - 1)
   }

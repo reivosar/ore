@@ -158,7 +158,7 @@ main {
     }
     when {
       typed size > 0 -> later finish
-      core shared("open") != done -> http serve
+      http wanted -> http serve
       core shared("batches") = true -> asleep
       else -> later finish
     }
@@ -315,7 +315,7 @@ prompt {
     stop(projects private(tokens, ""))
     words: projects user_words(tokens, 0, "", {words: s words, wrong: []})
     stop(words wrong)
-    known: (s read reduce([], (out, r) -> if r file folder = "" { out + r nodes } else { out }) + s mine) filter(x -> projects is_lone(x node)) reduce({}, (m, x) -> core dict_put(m, x node text, projects takes(x node)))
+    known: (s read reduce([], (out, r) -> if r file folder = "" || projects near(r file, "") { out + r nodes } else { out }) + s mine) filter(x -> projects is_lone(x node)) reduce({}, (m, x) -> core dict_put(m, x node text, projects takes(x node)))
     nodes: told(() -> projects reader("", tokens, words words, known) program) filter(n -> n kind != "gap") map(n -> projects unmarked(n, []))
     names: nodes filter(x -> ["typedef", "object", "named"] has x node kind) map(x -> x node text)
     older: s mine filter(x -> not (names has x node text))
@@ -345,7 +345,7 @@ prompt {
       r: { ["", core send(core global(l type), l word, [])] } | else(e) { [core cell("kind"), e, trails failed] }
       if r _at 0 = "" {
         main show(r _at 1)
-        if core shared("open") != done && core shared("serving") = done {
+        if http wanted && core shared("serving") = done {
           core task(() -> http serve | else(e) { core err(e + "\n") })
           core wait(50)
         } else { done }

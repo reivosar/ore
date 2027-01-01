@@ -76,6 +76,16 @@ index.ore line 2: files has to be asked for: write @use(files)
 index.ore line 3: db has to be asked for: write @use(db)
 index.ore line 4: network has to be asked for: write @use(network)
 (exit 2)
+--- file index.ore
+shop {
+  a: page
+  b: ids
+}
+shop a
+--- ore .
+index.ore line 2: page has to be asked for: write @use(page)
+index.ore line 3: ids is not known here
+(exit 2)
 
 === a word takes the same everywhere
 --- file index.ore

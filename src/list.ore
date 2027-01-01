@@ -46,7 +46,7 @@ List {
   largest(by Optional[Block]): lists extreme(self, by, 1)
   smallest(by Optional[Block]): lists extreme(self, by, -1)
   group(by Block): lists grouped(self, by)
-  unique: lists run(self, 0, [], (out, x) -> if out has x { out } else { out add x })
+  unique: if core list_texts(self) { counts keys } else { lists unique(self) }
   has(one): lists some(self, 0, x -> x = one)
   find(key): lists seek(self, 0, key)
   join(between Optional[String]): if between = done { core text_join(if core list_texts(self) { self } else { lists texts(self) }) } else {
@@ -110,6 +110,18 @@ lists {
   slice(l List, i Number, end Number, out List): if i >= end { out } else { slice(l, i + 1, end, out add (l _at i)) }
   part(l List, from Number, to Number): core list_part(l, from, to)
   back(l List, i Number, out List): if i < 0 { out } else { back(l, i - 1, out add (l _at i)) }
+  # Numbers, dates, and lengths of time are looked for only among those that are written the same. Anything else may have
+  # an = of its own, so each one is held against all before it
+  unique(l List): {
+    kinds: l map(x -> core type_of(x)) | counts | keys
+    if kinds size = 1 && (["Number", "Date", "Duration"] has kinds _at 0) { run(l, 0, {seen: {}, out: []}, (s, x) -> new_one(s, x, written(x))) out } else { run(l, 0, [], (out, x) -> if out has x { out } else { out add x }) }
+  }
+  new_one(s Dict, x, key String): {
+    same: if core dict_has(s seen, key) { core dict_get(s seen, key) } else { [] }
+    if same has x { s } else { {seen: core dict_put(s seen, key, same add x), out: s out add x} }
+  }
+  # two that are equal are written the same, so 0.5 and 0.5 near are both near first
+  written(x): { shower text_of(if core type_of(x) = "Number" { x near } else { x }) } | else(e) { "too large to be near" }
   # the total of what by answers, without keeping all of it. It goes to the other cores as in watched
   adding(l List, i Number, end Number, by Block, sum Number): if i = end { sum } else { adding(l, i + 1, end, by, sum + core run(by, l _at i)) }
   added(l List, i Number, sum Number, by Block, start Number, tries Number): when {
@@ -162,8 +174,8 @@ lists {
   numbers(i Number, end Number, out List): if end <= i { out } else { # no test: from a number to itself, the other way gives [] as well
     if core is_whole_number(i) && core is_whole_number(end) && near_by(i, end) { core list_numbers(i, end) } else { far(i, end) }
   }
-  near_by(i Number, end Number): i > 0 - 1000000000000 && end < 1000000000000 # no test: the other way is only slower
-  far(i Number, end Number): if end - i > 1000000000000 { too_long } else { steps(i, end, []) } # no test: no computer has room for a list near this length
+  near_by(i Number, end Number): end - i <= 1000000000 && i > 0 - 1000000000000 && end < 1000000000000 # no test: the other way is only slower, and refuses what is too long
+  far(i Number, end Number): if end - i > 1000000000 { too_long } else { steps(i, end, []) } # no test: no computer has room for a list near this length
   steps(i Number, end Number, out List): if i >= end { out } else { steps(i + 1, end, out add i) }
   replaced(l List, at Number, x Number): run(l, 0, [], (out, old) -> if out size = at { out add x } else { out add old })
 

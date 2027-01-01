@@ -98,7 +98,6 @@ shop {
   sell(x Number): if x > 2 { fail "sold out" } else { x }
 }
 api open shop
-@async shop rate 0
 --- serve .
 --- ask GET /shop/rate?x=0
 500 {"error":"something went wrong"}
@@ -107,12 +106,20 @@ api open shop
 --- said
 GET  http://localhost:(port)/shop/rate
 GET  http://localhost:(port)/shop/sell
-(time)  @async failed: nothing can be divided by 0
-  index.ore line 7: rate(x Number): 1 / x
-  index.ore line 11: @async shop rate 0
 (time)  GET /shop/rate failed: nothing can be divided by 0
   index.ore line 7: rate(x Number): 1 / x
 (time)  GET /shop/sell failed: sold out
+
+=== where it failed: what nobody waits for writes it down
+--- file index.ore
+shop {
+  rate(x Number): 1 / x
+}
+@async shop rate 0
+--- ore .
+(time)  @async failed: nothing can be divided by 0
+  index.ore line 2: rate(x Number): 1 / x
+  index.ore line 4: @async shop rate 0
 
 === ore debug: a line, the next line, step, and continue
 --- example stop.ore

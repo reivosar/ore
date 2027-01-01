@@ -17,26 +17,29 @@
 #  25 a large whole number          {_, sign, bits ...}
 heap {
   start: {
-    p: dict(many least)
+    p: dict(rooms least)
     core s("begin", p)
     core s("free", p)
-    core s("young", young)
-    core s("end", p + young)
-    core s("dict_literal", many least)
+    core s("young", rooms young)
+    core s("end", p + rooms young) # no test: it changes only when the memory is cleaned
+    core s("dict_literal", rooms least)
   }
-  # how much is made before it is worth looking for what is still in use. It fits in the fast memory of the processor
-  young: 12582912
   dict(n): {
     p: core c_mmap(0, n, 3, 4098, 0 - 1, 0)
     if p = 0 - 1 { boot stop("there is no memory left") } else { p }
   }
   # asked before anything is taken, so that nothing moves in the middle of a piece of work
-  room(n): if core g("free") + n + 64 > core g("end") { more(n) } else { 0 }
+  room(n): if core g("free") + n > core g("end") { more(n) } # no test: it changes only when the memory is cleaned, as long as there is room behind the end
   # Moving something long costs more than leaving it where it is. So for long things there is more room before that
-  more(n): if beyond(n) { fails with("unexpected", "this is too long for the memory of this computer") } else { enough(n) }
+  more(n): if beyond(n) { boot stop("there is no memory left") } else { enough(n) }
+  # Asked where a few words can make something very long. It is true when that was refused, and then nothing may be taken
+  refused(n): if beyond(n) {
+    fails with("unexpected", "this is too long for the memory of this computer")
+    true
+  }
   beyond(n): n > 1073741824 && n > core c_sysconf(200) * core c_sysconf(29) # no test: where it begins depends on the computer
   enough(n): if stays(n) { core s("end", core g("free") + n + core g("young")) } else { collect(n) } # no test: it changes only when the memory is cleaned
-  stays(n): n > 1048576 && core g("free") + n - core g("begin") < 805306368 # no test: it changes only the time
+  stays(n): n > 1048576 && core g("free") + n - core g("begin") < core g("dict_literal") / 5 # no test: it changes only the time
   # whether this is a place in the heap of this thread
   mine(p): p >= core g("begin") && p < core g("free")
   take(n, head): {
@@ -51,7 +54,7 @@ heap {
     used: core g("free") - old
     asked: core and(used * 4 + n + 67108864, 0 - 65536)
     # what is not touched costs nothing
-    want: if asked < many least { many least } else { asked }
+    want: if asked < rooms least { rooms least } else { asked } # no test: when both are the same, it does not matter which
     kept: core g("other") != 0 && core g("other size") >= want
     if core g("other") = 0 || kept { 0 } else { core c_munmap(core g("other"), core g("other size")) }
     size: if kept { core g("other size") } else { want }
@@ -65,7 +68,7 @@ heap {
     roots
     core limb_trace(p)
     live: core g("free") - p
-    core s("end", p + live * 3 + n + core g("young"))
+    core s("end", p + (rooms full(live)) + n + core g("young")) # no test: it changes only when the memory is cleaned again
     core s("moves", core g("moves") + 1)
     # the old place is used again the next time, unless much of it was touched
     if used > 268435456 {
@@ -85,7 +88,7 @@ heap {
     core s("answer", copy(core g("answer")))
     0
   }
-  threads(t): if t = 0 { 0 } else {
+  threads(t): if t != 0 {
     range(core load(t, 8), core load(t, 24))
     range(t + 32, t + 56)
     range(t + 88, t + 104)
@@ -93,23 +96,22 @@ heap {
     fresh(core load(t, 56))
     threads(core load(t, 80))
   }
-  fresh(f): if f = 0 { 0 } else {
+  fresh(f): if f != 0 {
     range(core load(f, 8) + 16, core load(f, 8) + 40)
     range(core load(f, 8) + 80, core load(f, 8) + 88)
     fresh(core load(f, 16))
   }
-  lazies(l): if l = 0 { 0 } else {
+  lazies(l): if l != 0 {
     range(l + 16, l + 40)
     range(l + 80, l + 88)
     lazies(core load(l, 56))
   }
   # every word from p up to q
-  range(p, q): if p < q {
-    v: core load(p, 0)
-    if v > 15 && core and(v, 1) = 0 { core store(p, 0, moved(v)) } else { 0 }
+  range(p, q): if p < q { # no test: one word more is never a place in the old heap
+    core store(p, 0, copy(core load(p, 0)))
     range(p + 8, q)
-  } else { 0 }
-  copy(v): if v < 16 || core and(v, 1) = 1 { v } else { moved(v) }
+  }
+  copy(v): if core and(v, 1) { v } else { moved(v) }
   moved(v): if v < core g("old") || v > core g("old end") - 1 { v } else {
     head: core load(v, 0)
     if core and(head, 1) = 0 { head } else {

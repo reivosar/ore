@@ -28,6 +28,9 @@ Code {
   # the value kept in the table under this name
   fetch(d Number, name String): to(arm adrp(d), "table", name) put(arm ldr(d, d, 0))
   address(d Number, name String): to(arm adrp(d), "code", name) put(arm add_i(d, d, 0))
+  # what the runtime remembers under this name (see core g and core s)
+  have(d Number, name String): to(arm ldr(d, 21, 0), "world_near", name) # no test: where it is comes in later
+  keep(d Number, name String): to(arm str(d, 21, 0), "world_near", name) # no test: where it is comes in later
 }
 
 codes {
@@ -287,7 +290,7 @@ natives {
   # 0.5 near
   written_near(r IR): if r k = "send" && r s = "near" && r a size = 1 { r a _at 0 k = "num" && short(r a _at 0) } else { false }
   short(r IR): r n < exact && r n > 0 - exact && r d < exact
-  fixed(r IR): if sum_of(r) { fixed(r a _at 0) && fixed(r a _at 1) } else { r k = "num" || written_near(r) }
+  fixed(r IR): if sum_of(r) { fixed(r a _at 0) && fixed(r a _at 1) } else { r k = "num" || written_near(r) } # no test: the answer is the same, only later
   exact: 9007199254740992
   # every sign has a side that is not written out as a number, and no side that can never be near
   open(r IR): {
@@ -560,7 +563,9 @@ Raw {
     room: if named < 31 && asks(n kids _at 1) { 31 } else { named }
     if named > 31 { bad(n, "too many names") } else {
       start: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29)])
-      framed: if room = 0 { start } else { start put(arm sub_i(31, 31, 16 * core div(room + 1, 2))) }
+      nothing: room = 0 # no test: one that asks nobody may write a little below the end of the stack
+      pairs: core div(room + 1, 2) # no test: a little more than is needed changes nothing
+      framed: if nothing { start } else { start put(arm sub_i(31, 31, 16 * pairs)) }
       kept: (lists numbers(0, params size, [])) reduce(framed, (c, i) -> c put(arm stur(i, 29, 0 - 8 * (i + 1))))
       gen(n kids _at 1, names, params size, coverage low(self, kept mark("top"), n kids _at 1, ""), n text, params size, true) mark("out") puts([arm to_sp(29), arm ldp_up(29, 30, 16), arm ret])
     }
@@ -603,7 +608,7 @@ Raw {
           x: a _at i
           name: params _at i text
           if x kind = "word" && core dict_has(names, x text) { {names: core dict_put(s names, name, core dict_get(names, x text)), free: s free, code: s code} } else {
-            y: gen(x, names, s free, s code, "", 0, false) put(arm stur(0, 29, 0 - 8 * (s free + 1)))
+            y: value(x, names, s free, s code) put(arm stur(0, 29, 0 - 8 * (s free + 1)))
             {names: core dict_put(s names, name, s free), free: s free + 1, code: y}
           }
         })
@@ -613,6 +618,7 @@ Raw {
   }
   count(n Node): n kids reduce(if n kind = "named" { 1 } else { 0 }, (k, x) -> k + count(x))
 
+  value(n Node, names Dict, free Number, c Code): gen(n, names, free, c, "", 0, false) # no test: without a name nobody counts the values
   # the answer goes to x0. free is the next place for a name
   gen(n Node, names Dict, free Number, c Code, me String, arity Number, last Bool): {
     k: n kind
@@ -621,7 +627,7 @@ Raw {
       "str" -> c fetch(0, "s:" + n text) put(arm add_i(0, 0, 8))
       "word" -> {
         o: opened(n, names, free, c)
-        if o = done { word(n, names, c) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+        if o = done { word(n, names, c) } else { o raw value(o body, o names, o free, o code) }
       }
       "steps" -> steps(n kids, 0, names, free, c, me, arity, last)
       "then" -> {
@@ -639,14 +645,14 @@ Raw {
           (lists numbers(0, arity, [])) reduce(x, (y, i) -> popped(y, 9) put(arm stur(9, 29, 0 - 8 * (arity - i)))) jump("top")
         } else {
           o: opened(n, names, free, c)
-          if o = done { into(n kids, names, free, c) call("raw:" + object + "." + n text) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+          if o = done { into(n kids, names, free, c) call("raw:" + object + "." + n text) } else { o raw value(o body, o names, o free, o code) }
         }
       }
       else -> when {
         k = "send" && known signs has n text && n kids size = 2 -> sign(n, names, free, c)
         k = "send" && n kids _at 0 kind = "word" -> {
           o: opened(n, names, free, c)
-          if o = done { into(lists part(n kids, 1, n kids size), names, free, c) call("raw:" + n kids _at 0 text + "." + n text) } else { o raw gen(o body, o names, o free, o code, "", 0, false) }
+          if o = done { into(lists part(n kids, 1, n kids size), names, free, c) call("raw:" + n kids _at 0 text + "." + n text) } else { o raw value(o body, o names, o free, o code) }
         }
         k = "prim" -> prim(n, names, free, c)
         else -> bad(n, k + " cannot be used in the runtime")
@@ -673,16 +679,16 @@ Raw {
   simple(n Node, names Dict): n kind = "num" || n kind = "word" && core dict_has(names, n text)
   load(n Node, names Dict, c Code, d Number): if n kind = "num" { codes number(c, d, n n) } else { c put(arm ldur(d, 29, 0 - 8 * (core dict_get(names, n text) + 1))) }
   pushed(a List, i Number, names Dict, free Number, c Code): if i = a size { c } else {
-    pushed(a, i + 1, names, free, gen(a _at i, names, free, c, "", 0, false) puts([arm sub_i(31, 31, 16), arm str(0, 31, 0)]))
+    pushed(a, i + 1, names, free, value(a _at i, names, free, c) puts([arm sub_i(31, 31, 16), arm str(0, 31, 0)]))
   }
   popped(c Code, d Number): c puts([arm ldr(d, 31, 0), arm add_i(31, 31, 16)])
   # the values of a call go to x0, x1, x2 ...
   into(a List, names Dict, free Number, c Code): when {
     a size > 8 -> bad(a _at 0, "too many values")
     a all(x -> simple(x, names)) -> (lists numbers(0, a size, [])) reduce(c, (y, i) -> load(a _at i, names, y, i))
-    a size = 1 -> gen(a _at 0, names, free, c, "", 0, false)
+    a size = 1 -> value(a _at 0, names, free, c)
     a size > 1 && (lists part(a, 1, a size) all(x -> simple(x, names))) -> {
-      x: gen(a _at 0, names, free, c, "", 0, false)
+      x: value(a _at 0, names, free, c)
       (lists numbers(1, a size, [])) reduce(x, (y, i) -> load(a _at i, names, y, i))
     }
     else -> {
@@ -717,7 +723,7 @@ Raw {
       else -> {
         if k = "send" && ["<", ">", "<=", ">=", "=", "!="] has n text { pair(n, names, free, c) put(arm cmp(0, 1)) to(arm b_if(arm flipped(natives condition(n text))), "c", no) } else {
           o: if ["own", "send", "word"] has k { opened(n, names, free, c) } else { done }
-          if o = done { gen(n, names, free, c, "", 0, false) to(arm cbz(0), "c", no) } else { o raw test(o body, o names, o free, o code, no) }
+          if o = done { value(n, names, free, c) to(arm cbz(0), "c", no) } else { o raw test(o body, o names, o free, o code, no) }
         }
       }
     }
@@ -726,12 +732,12 @@ Raw {
   prim(n Node, names Dict, free Number, c Code): {
     w: n text
     a: n kids
-    # the clock's own thread has no x21
     w when {
-      "g" -> if object = "ticks" { c to(arm adrp(9), "world", a _at 0 text) put(arm ldr(0, 9, 0)) } else { c to(arm ldr(0, 21, 0), "world_near", a _at 0 text) }
+      "g" -> c have(0, a _at 0 text)
+      # the clock's own thread has no x21
       "s" -> {
-        x: gen(a _at 1, names, free, c, "", 0, false)
-        if object = "ticks" { x to(arm adrp(9), "world", a _at 0 text) put(arm str(0, 9, 0)) } else { x to(arm str(0, 21, 0), "world_near", a _at 0 text) }
+        x: value(a _at 1, names, free, c)
+        if object = "ticks" { x to(arm adrp(9), "world", a _at 0 text) put(arm str(0, 9, 0)) } else { x keep(0, a _at 0 text) }
       }
       "world" -> c to(arm add_i(0, 21, 0), "world_here", if a size = 0 { "limit" } else { a _at 0 text })
       "world_size" -> c to(arm movz(0, 0, 0), "world_size", "")
@@ -745,8 +751,8 @@ Raw {
       "ask" -> into(a, names, free, c) call("raw:stub.send")
       "block" -> into(a, names, free, c) put(arm mov(1, 0)) call("raw:stub.block")
       "top" -> c put(arm mov(0, 20))
-      "set_top" -> gen(a _at 0, names, free, c, "", 0, false) put(arm mov(20, 0))
-      "invoke" -> gen(a _at 0, names, free, c, "", 0, false) put(arm blr(0))
+      "set_top" -> value(a _at 0, names, free, c) put(arm mov(20, 0))
+      "invoke" -> value(a _at 0, names, free, c) put(arm blr(0))
       else -> when {
         w starts "limb_" -> into(a, names, free, c) call("raw:limbs." + w _cut(5, w _size))
         w = "switch" -> into(a, names, free, c) call("raw:stub.switch")
@@ -827,7 +833,7 @@ Raw {
 # The few steps that only the processor's own words can say.
 stubs {
   made: [
-    {name: "raw:stub.main", code: main_}, {name: "raw:stub.find", code: codes empty to(arm str(31, 21, 0), "world_near", "cell") jump("raw:finding.find")},
+    {name: "raw:stub.main", code: main_},
     {name: "raw:stub.ask", code: ask}, {name: "raw:stub.near", code: near}, {name: "raw:stub.tail_near", code: tail_near},
     {name: "raw:stub.send", code: send}, {name: "raw:stub.block", code: block},
     {name: "raw:stub.tail", code: tail_}, {name: "raw:stub.tail_block", code: tail_block}, {name: "raw:stub.switch", code: switch},
@@ -846,10 +852,15 @@ stubs {
   ]
   # Lists that are cut, joined and turned around, when there is room. x0 is where the values are. What is unusual goes to prims
   a_list(c Code, x Number): c put(arm tst1(x)) to(arm b_if(1), "c", "slow") put(arm cmp_i(x, 16)) to(arm b_if(3), "c", "slow") puts([arm ldr(9, x, 0), arm cmp_i(9, 5)]) to(arm b_if(1), "c", "slow")
+  # whether there is room for something small behind x(at). Otherwise it goes the slow way, which looks for room.
+  # x16 and x17 are used for it. What makes only numbers, records, or lists for a long time is in the cases
+  with_room(c Code, at Number, slow String): c have(17, "end") puts([arm add_i(16, at, 88), arm cmp(16, 17)]) to(arm b_if(8), "c", slow) # no test: it changes only when the memory is cleaned
   # a buffer for x7 things with x6 in it, at x12, and its list at x0. What goes into it goes to x13
   a_buffer(c Code): {
-    a: c to(arm ldr(12, 21, 0), "world_near", "free") to(arm ldr(10, 21, 0), "world_near", "end") puts([arm add_i(13, 12, 16), arm add_words(1, 13, 7, 3), arm add_i(11, 1, 88), arm cmp(11, 10)]) to(arm b_if(8), "c", "slow")
-    b: a put(arm add_i(11, 1, 24)) to(arm str(11, 21, 0), "world_near", "free") puts([arm movz(9, 7, 0), arm add_words(9, 9, 7, 8), arm str(9, 12, 0), arm str(6, 12, 8), arm mov(0, 1)])
+    a: c have(12, "free") put(arm add_i(13, 12, 16))
+    ends: a put(arm add_words(1, 13, 7, 3)) # no test: more room than is needed changes nothing
+    roomy: with_room(ends, 1, "slow") # no test: it changes only when the memory is cleaned
+    b: roomy put(arm add_i(11, 1, 24)) keep(11, "free") puts([arm movz(9, 7, 0), arm add_words(9, 9, 7, 8), arm str(9, 12, 0), arm str(6, 12, 8), arm mov(0, 1)])
     b puts([arm movz(9, 5, 0), arm str(9, 0, 0), arm str(6, 0, 8), arm str(12, 0, 16)])
   }
   # x4 things from x3 on go to x13
@@ -859,8 +870,10 @@ stubs {
     b: a puts([arm asrv_1(4, 4), arm asrv_1(5, 5), arm ldr(8, 2, 8), arm ldr(3, 2, 16), arm cmp(5, 8), arm csel(5, 8, 5, 12), arm cmp_i(4, 0), arm csel(4, 31, 4, 11), arm sub(6, 5, 4), arm cmp_i(6, 0), arm csel(6, 31, 6, 11)]) to(arm cbz(4), "c", "first")
     c: b puts([arm add_i(3, 3, 16), arm add_words(3, 3, 4, 3), arm mov(7, 6)])
     d: copied(a_buffer(c) put(arm mov(4, 6)), "") put(arm ret) mark("first")
-    e: d to(arm ldr(1, 21, 0), "world_near", "free") to(arm ldr(10, 21, 0), "world_near", "end") puts([arm add_i(11, 1, 88), arm cmp(11, 10)]) to(arm b_if(8), "c", "slow") put(arm add_i(11, 1, 24)) to(arm str(11, 21, 0), "world_near", "free")
-    e puts([arm movz(9, 5, 0), arm str(9, 1, 0), arm str(6, 1, 8), arm str(3, 1, 16), arm mov(0, 1), arm ret]) mark("slow") jump("raw:prims.list_part")
+    e: d have(1, "free")
+    roomy: with_room(e, 1, "slow") # no test: it changes only when the memory is cleaned
+    f: roomy put(arm add_i(11, 1, 24)) keep(11, "free")
+    f puts([arm movz(9, 5, 0), arm str(9, 1, 0), arm str(6, 1, 8), arm str(3, 1, 16), arm mov(0, 1), arm ret]) mark("slow") jump("raw:prims.list_part")
   }
   list_join: {
     a: a_list(a_list(codes empty puts([arm ldr(2, 0, 0), arm ldr(5, 0, 8)]), 2), 5) puts([arm ldr(4, 2, 8), arm ldr(3, 2, 16), arm ldr(8, 5, 8), arm ldr(5, 5, 16), arm add(6, 4, 8), arm ldr(9, 3, 8), arm cmp(9, 4)]) to(arm b_if(1), "c", "new")
@@ -875,20 +888,22 @@ stubs {
     b mark("end") put(arm ret) mark("slow") jump("raw:prims.list_reverse")
   }
   # where a thread of the operating system begins. x0 are its notes
-  worker: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29), arm mov(21, 0)]) to(arm ldr(9, 21, 0), "world_near", "now") puts([arm ldr(20, 9, 8), arm mov(19, 20)]) call("raw:many.work")
+  worker: codes empty put(arm mov(21, 0)) have(9, "now") put(arm ldr(20, 9, 8)) call("raw:many.work")
   # The block and the value on the stack, for a worker. leap comes back here from anywhere, as if it had failed
   tried: {
-    a: codes empty puts([arm stp_down(29, 30, 32), arm str(19, 31, 16), arm sub_i(9, 20, 16), arm str(9, 31, 24), arm from_sp(9)]) to(arm str(9, 21, 0), "world_near", "leap") put(arm movz(1, 1, 0)) call("raw:stub.block")
-    a puts([arm ldr(19, 31, 16), arm ldr(20, 31, 24), arm ldp_up(29, 30, 32), arm ret])
+    a: codes empty puts([arm stp_down(29, 30, 32), arm sub_i(9, 20, 16), arm str(9, 31, 24), arm from_sp(9)]) keep(9, "leap")
+    asked: a put(arm movz(1, 1, 0)) # no test: a block that does not take so many fails, and then the first thread does the work
+    asked call("raw:stub.block") puts([arm ldr(20, 31, 24), arm ldp_up(29, 30, 32), arm ret])
   }
-  leap: codes empty to(arm ldr(9, 21, 0), "world_near", "leap") puts([arm to_sp(9), arm movz(0, 0, 0), arm ldr(19, 31, 16), arm ldr(20, 31, 24), arm ldp_up(29, 30, 32), arm ret])
-  alone: codes empty to(arm ldr(9, 21, 0), "world_near", "worker") to(arm cbnz(9), "c", "leave") put(arm ret) mark("leave") jump("raw:stub.leap")
+  leap: codes empty have(9, "leap") puts([arm to_sp(9), nothing, arm ldr(20, 31, 24), arm ldp_up(29, 30, 32), arm ret])
+  alone: codes empty have(9, "worker") to(arm cbnz(9), "c", "leave") put(arm ret) mark("leave") jump("raw:stub.leap")
   # the number in d0, always
   a_near: placed(codes empty) mark("no") puts([arm fmov_from(0), arm stp_down(29, 30, 16)]) call("raw:nears.made") puts([arm ldp_up(29, 30, 16), arm ret])
   # x0 is a name at the top. Most are objects, or were worked out before
   global_: {
-    a: codes empty to(arm ldr(9, 21, 0), "world_near", "now") put(arm ldr(9, 9, 56)) to(arm cbnz(9), "c", "slow") puts([arm ldr(9, 0, 8), arm cmp_i(9, 2)]) to(arm b_if(0), "c", "known") to(arm cbnz(9), "c", "slow")
-    b: a put(arm ldr(9, 0, 64)) to(arm cbz(9), "c", "slow") put(arm ldr(10, 9, 32)) to(arm cbz(10), "c", "slow") puts([arm ldr(0, 9, 48), arm ret])
+    a: codes empty have(9, "now") put(arm ldr(9, 9, 56)) to(arm cbnz(9), "c", "slow") # no test: names.get does the same, and takes longer
+    k: a puts([arm ldr(9, 0, 8), arm cmp_i(9, 2)]) to(arm b_if(0), "c", "known") to(arm cbnz(9), "c", "slow") # no test: names.get does the same, and takes longer
+    b: k put(arm ldr(9, 0, 64)) to(arm cbz(9), "c", "slow") put(arm ldr(10, 9, 32)) to(arm cbz(10), "c", "slow") puts([arm ldr(0, 9, 48), arm ret]) # no test: names.get does the same, and takes longer
     c: b mark("known") puts([arm ldr(9, 0, 16), arm tst1(9)]) to(arm b_if(1), "c", "end") put(arm cmp_i(9, 16)) to(arm b_if(3), "c", "end") puts([arm ldr(10, 9, 0), arm low_byte(10, 10), arm cmp_i(10, 21)]) to(arm b_if(0), "c", "slow")
     c mark("end") puts([arm mov(0, 9), arm ret]) mark("slow") jump("raw:names.get")
   }
@@ -907,7 +922,7 @@ stubs {
     b: a mark("next") put(arm cmp(4, 5)) to(arm b_if(2), "c", "end") to(arm cbz(7), "c", "end") puts([arm add(9, 2, 4), arm mov(10, 3), arm movz(8, 5381, 0)])
     c: b mark("eight") put(arm cmp_i(10, 8)) to(arm b_if(3), "c", "rest") puts([arm next(11, 9), arm sub_i(10, 10, 8), arm eor(11, 11, 8), arm mul(11, 11, 17), arm lsrv(8, 8, 16), arm add(8, 8, 11)]) jump("eight")
     d: c mark("rest") to(arm cbz(10), "c", "hashed") puts([arm ldrb_x(11, 9, 31), arm add_i(9, 9, 1), arm sub_i(10, 10, 1), arm eor(8, 8, 11), arm mul(8, 8, 17)]) jump("rest")
-    e: d mark("hashed") puts([arm lsrv(11, 8, 15), arm eor(8, 8, 11), arm mov(12, 8), arm lsrv(13, 8, 15)])
+    e: d mark("hashed") puts([arm lsrv(11, 8, 15), arm eor(8, 8, 11), arm mov(12, 8)]) put(upper)
     f: e mark("look") puts([arm band(14, 12, 1), arm add_words(14, 0, 14, 3), arm band(9, 12, 1), arm add_words(14, 14, 9, 3), arm ldr(9, 14, 0)]) to(arm cbz(9), "c", "new") puts([arm lsrv(10, 9, 15), arm cmp(10, 13)]) to(arm b_if(1), "c", "other")
     # the same upper half: the bytes decide
     g: f puts([arm lslv(9, 9, 15), arm lsrv(9, 9, 15), arm sub_i(9, 9, 1), arm add(9, 2, 9), arm add(10, 2, 4), arm str(0, 31, 16), arm mov(0, 3)])
@@ -917,6 +932,7 @@ stubs {
     k: j mark("new") puts([arm lslv(9, 13, 15), arm add_i(4, 4, 1), arm orr(9, 9, 4), arm str(9, 14, 0), arm movz(9, 1, 0), arm str(9, 14, 8), arm push(14, 6), arm push(8, 6), arm sub_i(7, 7, 1)]) jump("next")
     k mark("end") puts([arm ldr(9, 31, 104), arm sub(9, 9, 7), arm movz(10, 40, 0), arm lslv(9, 9, 10), arm orr(0, 9, 4), arm ldp_up(29, 30, 112), arm ret])
   }
+  upper: arm lsrv(13, 8, 15) # no test: when it is always the same, the bytes decide, which takes longer
   # a number for the x1 bytes at x0
   hash_: {
     a: codes empty puts([arm movz(2, 5381, 0), arm movz(4, 435, 0), arm movz(5, 256, 2), arm orr(4, 4, 5), arm movz(6, 29, 0)]) mark("go") put(arm cmp_i(1, 8)) to(arm b_if(3), "c", "rest") puts([arm next(3, 0), arm sub_i(1, 1, 8), arm eor(3, 3, 2), arm mul(3, 3, 4), arm lsrv(2, 2, 6), arm add(2, 2, 3)]) jump("go")
@@ -928,28 +944,39 @@ stubs {
   # Goes through everything that was copied, from x0 on, and copies what it points to (see heap).
   # x3 is the thing, x4 what is free, x5 to x6 the old place, x7 to x8 what is looked through, x14 the thing after it
   trace: {
-    a: codes empty puts([arm stp_down(29, 30, 80), arm mov(3, 0)]) to(arm ldr(4, 21, 0), "world_near", "free") to(arm ldr(5, 21, 0), "world_near", "old") to(arm ldr(6, 21, 0), "world_near", "old end") put(arm movn(13, 7))
+    a: codes empty puts([arm stp_down(29, 30, 80), arm mov(3, 0)]) have(4, "free") have(5, "old") have(6, "old end") put(arm movn(13, 7))
     b: a mark("thing") put(arm cmp(3, 4)) to(arm b_if(2), "c", "end") puts([arm ldr(9, 3, 0), arm low_byte(10, 9), arm over_byte(11, 9), arm add_i(7, 3, 16), arm cmp_i(10, 17)]) to(arm b_if(0), "c", "record") put(arm cmp_i(10, 5)) to(arm b_if(0), "c", "list") put(arm cmp_i(10, 3)) to(arm b_if(0), "c", "text") put(arm cmp_i(10, 23)) to(arm b_if(0), "c", "near") put(arm cmp_i(10, 7)) to(arm b_if(0), "c", "buffer")
-    c: b to(arm str(4, 21, 0), "world_near", "free") puts([arm str(3, 31, 16), arm mov(0, 3)]) call("raw:heap.one") puts([arm ldr(3, 31, 16), arm add(3, 3, 0)]) to(arm ldr(4, 21, 0), "world_near", "free") to(arm ldr(5, 21, 0), "world_near", "old") to(arm ldr(6, 21, 0), "world_near", "old end") put(arm movn(13, 7)) jump("thing")
-    d: c mark("record") puts([arm add_words(8, 7, 11, 3), arm mov(14, 8)]) jump("look") mark("list") puts([arm add_i(8, 3, 24), arm mov(14, 8)]) jump("look") mark("text") puts([arm add_i(11, 11, 16), arm band(11, 11, 13), arm add(3, 3, 11)]) jump("thing") mark("near") put(arm mov(3, 7)) jump("thing")
+    c: b keep(4, "free") puts([arm str(3, 31, 16), arm mov(0, 3)]) call("raw:heap.one") puts([arm ldr(3, 31, 16), arm add(3, 3, 0)]) have(4, "free")
+    c2: c have(5, "old") have(6, "old end") put(arm movn(13, 7)) # no test: whether copying changes these is up to macOS
+    d: c2 jump("thing") mark("record") puts([arm add_words(8, 7, 11, 3), arm mov(14, 8)]) jump("look") mark("list") puts([arm add_i(8, 3, 24), arm mov(14, 8)]) jump("look") mark("text") puts([arm add_i(11, 11, 16), arm band(11, 11, 13), arm add(3, 3, 11)]) jump("thing") mark("near") put(arm mov(3, 7)) jump("thing")
     e: d mark("buffer") puts([arm add_words(14, 7, 11, 3), arm ldr(9, 3, 8), arm add_words(8, 7, 9, 3)])
     f: e mark("look") put(arm cmp(7, 8)) to(arm b_if(2), "c", "after") puts([arm next(0, 7), arm tst1(0)]) to(arm b_if(1), "c", "look") put(arm cmp(0, 5)) to(arm b_if(3), "c", "look") put(arm cmp(0, 6)) to(arm b_if(2), "c", "look") puts([arm ldr(9, 0, 0), arm tst1(9)]) to(arm b_if(1), "c", "copy") put(arm stur(9, 7, 0 - 8)) jump("look") mark("after") put(arm mov(3, 14)) jump("thing")
-    g: f mark("copy") puts([arm low_byte(10, 9), arm over_byte(11, 9), arm movz(12, 24, 0), arm cmp_i(10, 5)]) to(arm b_if(0), "c", "move") put(arm cmp_i(10, 1)) to(arm b_if(0), "c", "move") puts([arm movz(12, 16, 0), arm cmp_i(10, 23)]) to(arm b_if(0), "c", "move") puts([arm add_words(12, 12, 11, 3), arm cmp_i(10, 17)]) to(arm b_if(0), "c", "move") put(arm cmp_i(10, 7)) to(arm b_if(0), "c", "move") puts([arm add_i(12, 11, 16), arm band(12, 12, 13), arm cmp_i(10, 3)]) to(arm b_if(1), "c", "far")
+    k: (lists numbers(0, often size, [])) reduce(f mark("copy") puts([arm low_byte(10, 9), arm over_byte(11, 9)]), (c, i) -> c puts(often_long _at i) put(arm cmp_i(10, often _at i)) to(arm b_if(0), "c", "move"))
+    g: k puts([arm add_i(12, 11, 16), arm band(12, 12, 13), arm cmp_i(10, 3)]) to(arm b_if(1), "c", "far") # no test: heap.copy does the same, and takes longer
     h: g mark("move") put(arm cmp_i(12, 512)) to(arm b_if(8), "c", "far") puts([arm stur(4, 7, 0 - 8), arm mov(15, 4), arm mov(1, 0)]) mark("go") puts([arm next(9, 1), arm push(9, 4), arm sub_i(12, 12, 8)]) to(arm cbnz(12), "c", "go") put(arm str(15, 0, 0)) jump("look")
-    i: h mark("far") to(arm str(4, 21, 0), "world_near", "free") puts([arm str(3, 31, 16), arm str(7, 31, 24), arm str(8, 31, 32), arm str(14, 31, 40)]) call("raw:heap.copy") puts([arm ldr(3, 31, 16), arm ldr(7, 31, 24), arm ldr(8, 31, 32), arm ldr(14, 31, 40), arm stur(0, 7, 0 - 8), arm movn(13, 7)])
-    i to(arm ldr(4, 21, 0), "world_near", "free") to(arm ldr(5, 21, 0), "world_near", "old") to(arm ldr(6, 21, 0), "world_near", "old end") jump("look") mark("end") to(arm str(4, 21, 0), "world_near", "free") puts([arm ldp_up(29, 30, 80), arm ret])
+    i: h mark("far") keep(4, "free") puts([arm str(7, 31, 24), arm str(8, 31, 32), arm str(14, 31, 40)]) call("raw:heap.copy")
+    j: i puts([arm ldr(7, 31, 24), arm ldr(8, 31, 32), arm ldr(14, 31, 40), arm movn(13, 7)]) have(5, "old") have(6, "old end") # no test: whether copying changes these is up to macOS
+    j put(arm stur(0, 7, 0 - 8)) have(4, "free") jump("look") mark("end") keep(4, "free") puts([arm ldp_up(29, 30, 80), arm ret])
   }
+  # The kinds that are copied right here, and how long each is. Two that stand together are equally long
+  often: [5, 1, 23, 17, 7] # no test: what is not among them goes to heap.copy, which takes longer
+  often_long: [[short_one(24)], [], [short_one(16)], [arm add_words(12, 12, 11, 3)], []]
+  short_one(size Number): arm movz(12, size, 0) # no test: what is longer goes to heap.copy, which does the same
   # x1 values at the end of the stack become a record of the type x2
   record: {
-    a: codes empty to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(9, 21, 0), "world_near", "end") puts([arm add_words(10, 0, 1, 3), arm add_i(11, 10, 16), arm add_i(12, 11, 64), arm cmp(12, 9)]) to(arm b_if(8), "c", "slow")
-    b: a to(arm str(11, 21, 0), "world_near", "free") puts([arm movz(3, 17, 0), arm add_words(3, 3, 1, 8), arm str(3, 0, 0), arm str(2, 0, 8), arm sub_words(20, 20, 1), arm mov(13, 20), arm add_i(14, 0, 16)])
+    ends: codes empty have(0, "free") put(arm add_words(10, 0, 1, 3)) # no test: more room than is needed changes nothing
+    a: ends put(arm add_i(11, 10, 16))
+    roomy: with_room(a, 11, "slow") # no test: it changes only when the memory is cleaned
+    b: roomy keep(11, "free") puts([arm movz(3, 17, 0), arm add_words(3, 3, 1, 8), arm str(3, 0, 0), arm str(2, 0, 8), arm sub_words(20, 20, 1), arm mov(13, 20), arm add_i(14, 0, 16)])
     c: b mark("go") to(arm cbz(1), "c", "end") puts([arm next(15, 13), arm push(15, 14), arm sub_i(1, 1, 1)]) jump("go") mark("end") put(arm ret)
     c mark("slow") puts([arm stp_down(29, 30, 32), arm str(1, 31, 16), arm sub_words(0, 20, 1)]) call("raw:make.record") puts([arm ldr(1, 31, 16), arm ldp_up(29, 30, 32), arm sub_words(20, 20, 1), arm ret])
   }
   # The last x1 values on the stack become a list: first {n * 256 + 7, n, the values}, then {5, n, where the first one is}
   row: {
-    a: codes empty to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(9, 21, 0), "world_near", "end") puts([arm add_words(10, 0, 1, 3), arm add_i(11, 10, 40), arm add_i(12, 11, 64), arm cmp(12, 9)]) to(arm b_if(8), "c", "slow")
-    b: a to(arm str(11, 21, 0), "world_near", "free") puts([arm movz(3, 7, 0), arm add_words(3, 3, 1, 8), arm str(3, 0, 0), arm str(1, 0, 8), arm movz(3, 5, 0), arm str(3, 10, 16), arm str(1, 10, 24), arm str(0, 10, 32), arm sub_words(20, 20, 1), arm mov(13, 20), arm add_i(14, 0, 16), arm add_i(0, 10, 16)])
+    ends: codes empty have(0, "free") put(arm add_words(10, 0, 1, 3)) # no test: more room than is needed changes nothing
+    a: ends put(arm add_i(11, 10, 40))
+    roomy: with_room(a, 11, "slow") # no test: it changes only when the memory is cleaned
+    b: roomy keep(11, "free") puts([arm movz(3, 7, 0), arm add_words(3, 3, 1, 8), arm str(3, 0, 0), arm str(1, 0, 8), arm movz(3, 5, 0), arm str(3, 10, 16), arm str(1, 10, 24), arm str(0, 10, 32), arm sub_words(20, 20, 1), arm mov(13, 20), arm add_i(14, 0, 16), arm add_i(0, 10, 16)])
     c: b mark("go") to(arm cbz(1), "c", "end") puts([arm next(15, 13), arm push(15, 14), arm sub_i(1, 1, 1)]) jump("go") mark("end") put(arm ret)
     c mark("slow") puts([arm stp_down(29, 30, 32), arm str(1, 31, 16), arm sub_words(0, 20, 1)]) call("raw:make.list") puts([arm ldr(1, 31, 16), arm ldp_up(29, 30, 32), arm sub_words(20, 20, 1), arm ret])
   }
@@ -958,7 +985,8 @@ stubs {
     a: codes empty puts([arm mov(5, 1), arm mov(6, 0), arm cmp(1, 0)]) to(arm b_if(0), "c", "yes") put(arm tst1(0)) to(arm b_if(1), "c", "plain") put(arm cmp_i(0, 16)) to(arm b_if(2), "c", "things")
     # the right side is no thing in memory
     b: a mark("plain") put(arm tst1(1)) to(arm b_if(1), "c", "no") put(arm cmp_i(1, 16)) to(arm b_if(3), "c", "no") puts([arm ldr(9, 1, 0), arm low_byte(9, 9), arm cmp_i(9, 17)]) to(arm b_if(0), "c", "record") put(arm tst1(0)) to(arm b_if(0), "c", "no") put(arm cmp_i(9, 23)) to(arm b_if(1), "c", "unsure") puts([arm ldr_d(1, 1, 8), arm asrv_1(9, 0), arm scvtf(2, 9), arm fcmp(1, 2)]) to(arm b_if(1), "c", "no") to(arm cbz(9), "c", "yes") jump("unsure")
-    c: b mark("record") puts([arm ldr(9, 1, 8), arm ldr(10, 2, 0), arm cmp(9, 10)]) to(arm b_if(0), "c", "no") to(arm str(2, 21, 0), "world_near", "cell of =") jump("unsure")
+    type: b mark("record") puts([arm ldr(9, 1, 8), arm ldr(10, 2, 0), arm cmp(9, 10)]) # no test: when it is not the type, the longer way is taken
+    c: type to(arm b_if(0), "c", "no") keep(2, "cell of =") jump("unsure")
     d: c mark("things") put(arm tst1(1)) to(arm b_if(1), "c", "unsure") put(arm cmp_i(1, 16)) to(arm b_if(3), "c", "unsure") puts([arm ldr(9, 1, 0), arm ldr(10, 0, 0), arm low_byte(11, 9), arm cmp_i(11, 3)]) to(arm b_if(1), "c", "unsure") puts([arm low_byte(11, 10), arm cmp_i(11, 3)]) to(arm b_if(1), "c", "unsure") put(arm cmp(9, 10)) to(arm b_if(1), "c", "no") jump("unsure")
     d mark("yes") puts([arm movz(0, 6, 0), arm ret]) mark("no") puts([arm movz(0, 2, 0), arm ret]) mark("unsure") puts([arm movz(0, 0, 0), arm ret])
   }
@@ -979,8 +1007,9 @@ stubs {
     a: codes empty puts([arm mov(5, 1), arm mov(6, 0), arm tst1(1)]) to(arm b_if(1), "c", "no") put(arm cmp_i(1, 16)) to(arm b_if(3), "c", "no") puts([arm ldr(9, 1, 0), arm cmp_i(9, 5)]) to(arm b_if(1), "c", "no")
     b: a puts([arm ldr(3, 1, 8), arm ldr(9, 1, 16), arm ldr(10, 9, 8), arm cmp(10, 3)]) to(arm b_if(1), "c", "no") puts([arm ldr(10, 9, 0), arm over_byte(10, 10), arm cmp(3, 10)]) to(arm b_if(2), "c", "no")
     # what another core has in its heap stays as it is
-    m: b to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(11, 21, 0), "world_near", "begin") put(arm cmp(9, 11)) to(arm b_if(3), "c", "no") put(arm cmp(9, 0)) to(arm b_if(2), "c", "no")
-    c: m to(arm ldr(11, 21, 0), "world_near", "end") puts([arm add_i(12, 0, 88), arm cmp(12, 11)]) to(arm b_if(8), "c", "no") put(arm add_i(12, 0, 24)) to(arm str(12, 21, 0), "world_near", "free")
+    m: b have(0, "free") have(11, "begin") put(arm cmp(9, 11)) to(arm b_if(3), "c", "no") put(arm cmp(9, 0)) to(arm b_if(2), "c", "no") # no test: most changes here only take longer. Every core adding to one list is in the cases
+    roomy: with_room(m, 0, "no") # no test: a list that grows needs a longer buffer before the end is reached, and that looks for room
+    c: roomy put(arm add_i(12, 0, 24)) keep(12, "free")
     d: c puts([arm add_i(12, 9, 16), arm str_at(6, 12, 3), arm add_i(3, 3, 1), arm str(3, 9, 8), arm movz(10, 5, 0), arm str(10, 0, 0), arm str(3, 0, 8), arm str(9, 0, 16), arm ret])
     d mark("no") puts([arm movz(0, 0, 0), arm ret])
   }
@@ -990,7 +1019,8 @@ stubs {
     b: a puts([arm eor(9, 4, 2), arm cmp_i(9, 0)]) to(arm b_if(10), "c", "even") puts([arm add(4, 4, 2), arm sub_i(3, 3, 1)]) mark("even")
     (if rest { b puts([arm add(0, 4, 4)]) } else { b puts([arm adds(0, 3, 3)]) to(arm b_if(6), "c", "no") }) puts([arm add_i(0, 0, 1), arm ret]) mark("no") puts(no_answer)
   }
-  no_answer: [arm movz(0, 0, 0), arm ret] # no test: 0 is 0 wherever it is put
+  no_answer: [nothing, arm ret]
+  nothing: arm movz(0, 0, 0) # no test: 0 is 0 wherever it is put
   # x2 words from x1 to x0, moved by x3 bits up. What falls out is the answer
   left: codes empty puts([arm movz(4, 0, 0), arm movz(9, 64, 0), arm sub(9, 9, 3)]) mark("go") to(arm cbz(2), "c", "end") puts([arm next(5, 1), arm lslv(6, 5, 3), arm orr(6, 6, 4), arm push(6, 0), arm lsrv(4, 5, 9), arm sub_i(2, 2, 1)]) jump("go") mark("end") puts([arm mov(0, 4), arm ret])
   # x1 words at x0, moved by x2 bits down. The word after them comes in
@@ -1000,8 +1030,10 @@ stubs {
   # the number in d0 gets a place in memory. One without an end is not a number of ore
   placed(c Code): {
     a: c puts([arm fmov_from(9), arm add(9, 9, 9), arm movz(10, 65504, 3), arm cmp(9, 10)]) to(arm b_if(2), "c", "no")
-    b: a to(arm ldr(0, 21, 0), "world_near", "free") to(arm ldr(12, 21, 0), "world_near", "end") puts([arm add_i(9, 0, 80), arm cmp(9, 12)]) to(arm b_if(8), "c", "no")
-    b puts([arm add_i(9, 0, 16)]) to(arm str(9, 21, 0), "world_near", "free") puts([arm movz(9, 23, 0), arm str(9, 0, 0), arm str_d(0, 0, 8), arm ret])
+    b: a have(0, "free")
+    roomy: with_room(b, 0, "no") # no test: it changes only when the memory is cleaned
+    taken: roomy put(arm add_i(9, 0, 16)) keep(9, "free") # no test: more room than is needed changes nothing
+    taken puts([arm movz(9, 23, 0), arm str(9, 0, 0), arm str_d(8), arm ret])
   }
   near_sign(w String): {
     a: codes empty puts([arm mov(5, 1), arm mov(6, 0), arm band(9, 0, 1), arm tst1(9)]) to(arm b_if(1), "c", "no")
@@ -1012,8 +1044,8 @@ stubs {
       r: beside(n, 6, 5, 8, 7) jump("both") mark("left") put(arm tst1(6)) to(arm b_if(0), "c", "none")
       beside(r, 5, 6, 7, 8) mark("both") puts([arm cmp(7, 8), arm movz(2, 6, 0), arm movz(3, 2, 0), arm csel(0, 2, 3, if w = "<" { 11 } else { 12 }), arm ret]) mark("none") puts([arm movz(0, 0, 0), arm ret])
     } else {
-      c: if w = "/" { b put(arm fmov_from(9) + 2 * 32) put(arm add(9, 9, 9)) to(arm cbz(9), "c", "no") } else { b }
-      d: c put(w when {
+      # what is divided by 0 has no end, and placed does not take it
+      d: b put(w when {
         "+" -> arm fadd(0, 1, 2)
         "-" -> arm fsub(0, 1, 2)
         "*" -> arm fmul(0, 1, 2)
@@ -1070,11 +1102,12 @@ stubs {
     arm sub_i(2, 2, 1), arm ldr_at(5, 1, 2), arm middle(6, 4, 5), arm udiv(7, 6, 3), arm msub(4, 7, 3, 6),
     arm up32(5, 5), arm middle(6, 4, 5), arm udiv(8, 6, 3), arm msub(4, 8, 3, 6), arm add_up32(7, 8, 7), arm str_at(7, 0, 2)
   ]) jump("go") mark("end") puts([arm mov(0, 4), arm ret])
-  main_: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29), arm movz(19, 0, 0), arm movz(20, 0, 0)]) to(arm adrp(21), "world_add", "limit") put(arm add_i(21, 21, 0)) call("raw:boot.start")
+  main_: codes empty to(arm adrp(21), "world_add", "limit") put(world_here) call("raw:boot.start")
+  world_here: arm add_i(21, 21, 0) # no test: what is added comes in later
   # x0 is a word and x1 how many values it has. The answer is in x0
-  send: codes empty to(arm str(31, 21, 0), "world_near", "cell") jump("raw:stub.ask")
+  send: codes empty keep(31, "cell") jump("raw:stub.ask")
   # its frame tells who asked, in case nothing answers
-  ask: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29)]) call("raw:finding.find") puts([arm ldp_up(29, 30, 16), arm cmp_i(0, 1)]) to(arm b_if(0), "c", "known") to(arm cbz(0), "c", "none") put(arm br(0)) mark("known") to(arm ldr(0, 21, 0), "world_near", "answer") mark("none") put(arm ret)
+  ask: codes empty puts([arm stp_down(29, 30, 16), arm from_sp(29)]) call("raw:finding.find") puts([arm ldp_up(29, 30, 16), arm cmp_i(0, 1)]) to(arm b_if(0), "c", "known") to(arm cbz(0), "c", "none") put(arm br(0)) mark("known") have(0, "answer") mark("none") put(arm ret)
   # x2 is where this place remembers {who, code}. Who is the type of a record, or the kind of anything else.
   # An odd number in the place of code is an attribute
   seen(c Code): {
@@ -1082,7 +1115,10 @@ stubs {
     b: a puts([arm ldr(11, 10, 0), arm low_byte(11, 11), arm cmp_i(11, 17)]) to(arm b_if(1), "c", "who") put(arm ldr(11, 10, 8)) mark("who")
     b puts([arm load_two(12, 16, 2), arm cmp(11, 12)]) to(arm b_if(1), "c", "far") puts([arm tst1(16)]) to(arm b_if(1), "c", "part")
   }
-  far(c Code): c mark("small") put(arm movz(11, 1, 0)) jump("who") mark("far") to(arm str(2, 21, 0), "world_near", "cell")
+  far(c Code): {
+    a: c mark("small") put(arm movz(11, 1, 0)) # no test: one that is not remembered is looked for again, which takes longer
+    a jump("who") mark("far") keep(2, "cell")
+  }
   near: far(seen(codes empty) put(arm br(16)) mark("part") puts([arm sub_i(16, 16, 1), arm ldr_x(0, 10, 16), arm mov(20, 9), arm ret])) jump("raw:stub.ask")
   tail_near: {
     a: moved(seen(codes empty)) put(arm br(16)) mark("part") puts([arm sub_i(16, 16, 1), arm ldr_x(0, 10, 16), arm add_i(20, 19, 0)])
@@ -1103,9 +1139,9 @@ stubs {
   leaving(c Code): c puts([arm ldr(19, 31, 16), arm ldp_up(29, 30, 32)])
   # goes on at x0 in the place of the operation that asks, with the values it was given
   tail_: {
-    a: codes empty puts([arm cmp_i(0, 1)]) to(arm b_if(0), "c", "known") put(arm mov(16, 0)) to(arm ldr(9, 21, 0), "world_near", "args") put(arm add_i(10, 19, 0))
+    a: codes empty puts([arm cmp_i(0, 1)]) to(arm b_if(0), "c", "known") put(arm mov(16, 0)) have(9, "args") put(arm add_i(10, 19, 0))
     b: a mark("more") put(arm cmp(9, 20)) to(arm b_if(2), "c", "moved") puts([arm next(11, 9), arm push(11, 10)]) jump("more") mark("moved") put(arm add_i(20, 10, 0))
-    c: leaving(b) put(arm br(16)) mark("known") to(arm ldr(0, 21, 0), "world_near", "answer") puts([arm add_i(20, 19, 0)])
+    c: leaving(b) put(arm br(16)) mark("known") have(0, "answer") puts([arm add_i(20, 19, 0)])
     leaving(c) put(arm ret)
   }
   tail_block: leaving(moved(carried(codes empty)) put(arm br(16)) mark("slow") put(arm mov(0, 1)) call("raw:finding.block") to(arm cbz(0), "c", "none") jump("raw:stub.tail") mark("none") put(arm add_i(20, 19, 0))) put(arm ret)

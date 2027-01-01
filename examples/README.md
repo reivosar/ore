@@ -35,4 +35,6 @@ Run them from the folder of ore. If you are new here, take them from the top.
 
 ## Screens
 
-Pages do not run yet, so there is none here. [A sample of a screen](../docs/screens/README.md) shows how one is meant to be written, and what it is meant to look like.
+| | What it shows |
+|---|---|
+| [hana_kitchen/](hana_kitchen/index.ore) | a page to book a table, made from a type and its policies. [This is how it looks](../docs/screens/README.md) |

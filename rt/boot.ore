@@ -67,16 +67,15 @@ image {
     e: words place(core g("words"), core g("words room") - 1, texts hash(t), t + 8, texts size(t))
     if core load(e, 0) != 0 { core load(e, 0) } else {
       core store(e, 0, t)
-      core s("words used", core g("words used") + 1)
-      if core g("words used") * 2 > core g("words room") { words grow } else { 0 }
+      words one_more
       t
     }
   }
-  functions(b, p, n): if n = 0 { 0 } else {
+  functions(b, p, n): if n != 0 {
     tables put(core g("made"), adopt(b, core load(p, 0)), b + core load(p, 8))
     functions(b, p + 16, n - 1)
   }
-  globals(b, p, n): if n = 0 { 0 } else {
+  globals(b, p, n): if n != 0 {
     l: names of(adopt(b, core load(p, 0)))
     core store(l, 8, 0)
     core store(l, 16, 0)
@@ -85,12 +84,12 @@ image {
     globals(b, p + 16, n - 1)
   }
   # {name, an object?, how many attributes, how many operations, attribute and kind ..., word and values and code ...}
-  kinds(b, p, n): if n = 0 { 0 } else {
+  kinds(b, p, n): if n != 0 {
     id: adopt(b, core load(p, 0))
     t: types new(id)
     a: core load(p, 16)
     o: core load(p, 24)
-    if core load(p, 8) { types object(t) } else { 0 }
+    if core load(p, 8) { types object(t) }
     attributes(b, t, p + 32, 0, a)
     operations(b, t, p + 32 + 16 * a, o)
     kinds(b, p + 32 + 16 * a + 24 * o, n - 1)
@@ -100,7 +99,7 @@ image {
     types add(t + 24, i, adopt(b, core load(p, 8)))
     attributes(b, t, p + 16, i + 1, n)
   }
-  operations(b, t, p, n): if n = 0 { 0 } else {
+  operations(b, t, p, n): if n != 0 {
     o: core c_calloc(1, 16)
     core store(o, 0, b + core load(p, 16))
     core store(o, 8, core load(p, 8))
@@ -108,7 +107,7 @@ image {
     operations(b, t, p + 24, n - 1)
   }
   # new code may change who answers, so nobody is remembered. 256 places are kept together: {the ones before, how many are taken, places ...}
-  forget(c): if c = 0 { 0 } else {
+  forget(c): if c != 0 {
     core c_memset(c + 16, 0, 4096)
     forget(core load(c, 0))
   }
@@ -127,10 +126,10 @@ image {
     }
   }
   # a letter says what a place in the table is for: s a word, n a number, g a name, t a type, b an operation, c a place that remembers, x bound already
-  fill(b, table, p, n): if n = 0 { 0 } else {
+  fill(b, table, p, n): if n != 0 {
     k: core load(p, 0)
     at: core load(p, 8)
-    if k = 120 { 0 } else {
+    if k != 120 {
       core store(table, 0, k when {
         115 -> adopt(b, at)
         110 -> b + at

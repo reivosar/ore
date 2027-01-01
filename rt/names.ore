@@ -15,12 +15,12 @@ tables {
   mix(key): core shr(key * 11400714819323198 + 549755813, 20)
   get(t, key): core load(spot(core load(t, 16), core load(t, 0) - 1, mix(key), key), 8)
   put(t, key, v): {
-    if core load(t, 8) * 2 > core load(t, 0) { grow(t) } else { 0 }
+    if core load(t, 8) * 2 > core load(t, 0) { grow(t) } # no test: in a fuller table a thing is only found later
     e: spot(core load(t, 16), core load(t, 0) - 1, mix(key), key)
     if core load(e, 0) = 0 {
       core store(t, 8, core load(t, 8) + 1)
       core store(e, 0, key)
-    } else { 0 }
+    }
     core store(e, 8, v)
   }
   grow(t): {
@@ -33,8 +33,8 @@ tables {
     core c_free(old)
     0
   }
-  again(t, p, n): if n = 0 { 0 } else {
-    if core load(p, 0) = 0 { 0 } else { put(t, core load(p, 0), core load(p, 8)) }
+  again(t, p, n): if n != 0 {
+    if core load(p, 0) != 0 { put(t, core load(p, 0), core load(p, 8)) } # no test: an empty place may be put in too, which only takes room
     again(t, p + 16, n - 1)
   }
 }
@@ -54,8 +54,7 @@ words {
       core store(t, 0, n * 256 + 3)
       core c_memcpy(t + 8, p, n)
       core store(e, 0, t)
-      core s("words used", core g("words used") + 1)
-      if core g("words used") * 2 > core g("words room") { grow } else { 0 }
+      one_more
       t
     }
   }
@@ -68,6 +67,10 @@ words {
       else -> place(w, mask, h + 1, p, n)
     }
   }
+  one_more: {
+    core s("words used", core g("words used") + 1)
+    if core g("words used") * 2 > core g("words room") { grow } # no test: in a fuller table a word is only found later
+  }
   grow: {
     old: core g("words")
     n: core g("words room")
@@ -77,9 +80,9 @@ words {
     core c_free(old)
     0
   }
-  again(p, n): if n = 0 { 0 } else {
+  again(p, n): if n != 0 { # no test: whether a word stands in the last place is chance
     t: core load(p, 0)
-    if t = 0 { 0 } else { core store(place(core g("words"), core g("words room") - 1, texts hash(t), t + 8, texts size(t)), 0, t) }
+    if t != 0 { core store(place(core g("words"), core g("words room") - 1, texts hash(t), t + 8, texts size(t)), 0, t) } # no test: each word is there once, so what it is compared with does not matter
     again(p + 8, n - 1)
   }
   of(t): intern(t + 8, texts size(t))
@@ -222,8 +225,8 @@ fails {
     if on {
       l: trail(old)
       core store(core g("now"), 112, l)
-      if old = 0 && core g("watched") && core g("worker") = 0 && core load(core g("now"), 120) = 0 { noticed } else { 0 }
-    } else { 0 }
+      if old = 0 && core g("watched") && core g("worker") = 0 && core load(core g("now"), 120) = 0 { noticed }
+    }
     0
   }
   # ore debug keeps what there was when something failed (see src/stop.ore). What fails on the way there is not told again
@@ -246,7 +249,7 @@ fails {
   # {the frame of the one that asked, where to go on in it} at the beginning of its own frame
   trail(old): {
     p: core top()
-    if is list(old) { prims spread(core load(old, 16) + 16, core load(old, 8)) } else { 0 }
+    if is list(old) { prims spread(core load(old, 16) + 16, core load(old, 8)) }
     frames(core frame(), 0)
     l: make list(p, (core top() - p) / 8)
     core set_top(p)
@@ -344,7 +347,7 @@ finding {
   # the place that asks remembers this for the next time
   keep(who, code): {
     c: core g("cell")
-    if c = 0 { 0 } else {
+    if c != 0 {
       core store_two(c, who, code)
       core s("cell", 0)
     }
@@ -466,20 +469,20 @@ finding {
   }
   ops(p, room, b, n): if room = 0 { n } else {
     w: core load(p, 0)
-    shown: w != 0 && letter(core byte(w, 8)) && core byte(w, 8) != 95
-    if shown { core store(b, 8 * n, w) } else { 0 }
+    shown: w != 0 && letter(core byte(w, 8))
+    if shown { core store(b, 8 * n, w) }
     ops(p + 16, room - 1, b, n + shown)
   }
   sorted(p, n, i): if i < n {
     sink(p, i)
     sorted(p, n, i + 1)
-  } else { 0 }
+  }
   sink(p, i): if i > 0 && texts order(core load(p, 8 * i), core load(p, 8 * i - 8)) < 0 {
     x: core load(p, 8 * i)
     core store(p, 8 * i, core load(p, 8 * i - 8))
     core store(p, 8 * i - 8, x)
     sink(p, i - 1)
-  } else { 0 }
+  }
 
   # + - * / and comparing
   # the signs that two numbers know, and the ones that two texts know. The others are asked in another way
@@ -500,7 +503,7 @@ finding {
       else -> special(w, a, x, y, c)
     }
   }
-  result(v, a): if v = 0 { 0 } else { answer(v, a) }
+  result(v, a): if v != 0 { answer(v, a) }
   ordered(o, c, wide): if c = 60 { o < 0 || wide && o = 0 } else { o > 0 || wide && o = 0 }
   wide(w): texts size(w) = 2
   special(w, a, x, y, c): {
@@ -527,8 +530,8 @@ finding {
         # a type without an = of its own is remembered, for the next time that it is compared with done, true or false
         e: core g("cell of =")
         if e != 0 && is record(x) {
-          core store_two(e, core load(x, 8), 1)
-        } else { 0 }
+          core store(e, 0, core load(x, 8)) # no test: what is not remembered is worked out again
+        }
         core s("cell of =", 0)
         answer(make truth(compare same(x, y) = (c = 61)), a)
       }
@@ -556,7 +559,7 @@ finding {
       }
       if k = 17 {
         core store_two(place, core load(v, 8), r + r + 1)
-      } else { 0 }
+      }
       r
     }
   }

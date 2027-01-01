@@ -3,6 +3,7 @@
 #
 #   bin/ore --break        the lines that are new since the last ./make.sh, and the cases that are new
 #   bin/ore --break 100    so many places anywhere. What nobody noticed is kept in tests/missed.txt
+#   bin/ore --break 100 json.ore   the same in one file. What tests/missed.txt holds already is left out
 #   bin/ore --break missed only what is in tests/missed.txt. What is noticed now leaves it
 #
 # A line where a break changes nothing but the time it takes ends with the note "no test:" and the reason.
@@ -14,7 +15,11 @@ breaks {
     place: cases room
     ok: when {
       given size > 0 && given _at 0 = "missed" -> once_more(place)
-      given size > 0 -> anywhere(place, numbers read(given _at 0))
+      given size > 1 -> {
+        known: lines_in(missed_file)
+        anywhere(place, numbers read(given _at 0), files filter(f -> f ends ("/" + given _at 1)), known)
+      }
+      given size > 0 -> anywhere(place, numbers read(given _at 0), files, [])
       not there(kept) -> first_time
       else -> since(place)
     }
@@ -42,13 +47,14 @@ breaks {
     for b in missed { core out("no test notices this: " + told(b) + "\n") }
     idle: idle_cases(place)
     for c in idle { core out("this case has never failed, so nothing shows that it finds anything: " + c file + ": " + c name + "\n") }
-    core out(some size text + " breaks in what is new, " + missed size text + " not noticed\n")
+    core out(some size text + " breaks of the " + all size text + " there can be in what is new, " + missed size text + " not noticed\n")
     missed size = 0 && idle size = 0
   }
-  anywhere(place String, n Number): {
-    missed: tried(place, picked(files reduce([], (out, f) -> out + places(f)), n), [])
+  anywhere(place String, n Number, inside List, but List): {
+    some: picked(inside reduce([], (out, f) -> out + places(f)) filter(b -> not (but has told(b))), n)
+    missed: tried(place, some, [])
     for b in missed { core out("no test notices this: " + told(b) + "\n") }
-    core out(n text + " breaks, " + missed size text + " not noticed\n")
+    core out(some size text + " breaks, " + missed size text + " not noticed\n")
     known: lines_in(missed_file)
     core file_write(missed_file, known + (missed map(b -> told(b))) | unique | sort | map(l -> l + "\n") | join)
     true
@@ -160,8 +166,8 @@ breaks {
       worker(place, only)
     }
   }
-  # A broken ore may do anything, so macOS lets it write only in the folder that is made for it
-  fence(folder String): "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"$folder\") (subpath \"/dev\"))"
+  # A broken ore may do anything, so macOS lets it write only in the folder that is made for it, and stop only what it started
+  fence(folder String): "(version 1)(allow default)(deny file-write*)(allow file-write* (subpath \"$folder\") (subpath \"/dev\"))(deny signal)(allow signal (target same-sandbox))"
   noticed(folder String, b Dict, only List): {
     core folder_make(folder)
     for d in ["src", "rt"] { cases copy(d, folder + "/" + d) }
@@ -185,6 +191,17 @@ breaks {
     names: lists part(given, 1, given size)
     wanted: (cases all_in("tests")) filter(c -> names size = 0 || (names has c name))
     if same && cases quiet(folder + "/three", folder + "/room", wanted) { done } else { main leave(1) }
+    if names size = 0 { itself_too(folder) } else { done }
+    # once more, where there is hardly any memory
+    if itself made_narrow(folder + "/three", folder) && cases quiet(folder + "/narrow", folder + "/room", wanted) { done } else { main leave(1) }
+  }
+  # Only ore itself starts other programs, so the broken one has to run some cases too: those that ask, wait, and hold on
+  itself_too(folder String): {
+    x: programs start([folder + "/three", "--check", folder + "/three", "request", "nobody waiting"], ".", [], folder + "/looking")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 60000)
+    if end = done { programs stop(x) } else { done }
+    if end = 0 && core file_read(folder + "/looking") ends " passed, 0 failed\n" { done } else { main leave(1) }
   }
   again(folder String, by String, to_file String): {
     x: programs start([folder + "/" + by, "--make", folder + "/src", folder + "/rt", folder + "/" + to_file], ".", [], folder + "/making")

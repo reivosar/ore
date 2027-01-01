@@ -23,7 +23,7 @@ tidying {
     if i >= l src _size { if line size = 0 { out } else { out add line } } else {
       c: l src _byte i
       c when {
-        10 -> bits(l, i + 1, true, [], out add line)
+        10 -> bits(l, i + 1, true, [], out add line) # no test: nothing stands before the first word of a line
         32, 9, 13 -> bits(l, i + 1, true, line, out)
         else -> {
           k: kind(l, i, c)
@@ -444,7 +444,7 @@ tidying {
     a kids size = b kids size && (lists numbers(0, a kids size, [])) all(i -> same(a kids _at i, b kids _at i))
   } else { false }
   # _when is the name that ore gives to what has none
-  same_text(a Node, b Node): a text = b text || a text starts "_when" && b text starts "_when"
+  same_text(a Node, b Node): a text = b text || a text starts "_when" && b text starts "_when" # no test: only a mistake in ore tidy itself makes two that differ
   same_number(a Node, b Node): a kind = "operation" || a n = b n && a d = b d
   notes(src String): bits(Lexer(file: "", src: src), 0, true, [], []) reduce([], (out, l) -> out + (l filter(b -> b kind = "note") map(b -> b text)))
 

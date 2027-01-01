@@ -1,13 +1,7 @@
 /* The look of every page of ore. An app writes none of this.
-   The parts are those of the Digital Agency Design System of Japan, unchanged, in the folder dads.
+   The parts are those of the Digital Agency Design System of Japan, unchanged. They come before this.
    Here they get their place on the page, and a lighter blue. Only what is pressed or chosen is blue. */
 
-@import "dads/global.css";
-@import "dads/heading.css";
-@import "dads/form-control-label.css";
-@import "dads/input-text.css";
-@import "dads/button.css";
-@import "dads/calendar.css";
 
 :root {
   --font-family-sans: -apple-system, system-ui, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", "Yu Gothic Medium", Meiryo, sans-serif;
@@ -27,20 +21,24 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* a name is written small in ore, and begins large on a page */
-.name { display: inline-block; }
-.name::first-letter { text-transform: uppercase; }
-
-/* the name of the object, and what it says without being asked */
-header { padding: 5.5rem 1.5rem 3.5rem; text-align: center; }
+/* the name of the object */
+header { padding: 5.5rem 1.5rem 0; text-align: center; }
 header h1.dads-heading[data-size] { margin: 0; color: inherit; font-size: clamp(2rem, 9vw, 4.5rem); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
-header p { max-width: 34ch; margin: 1.125rem auto 0; color: var(--color-neutral-solid-gray-600); font-size: clamp(1.1875rem, 2.2vw, 1.4375rem); line-height: 1.45; text-wrap: balance; }
 
-main { max-width: 61.25rem; margin: 0 auto; padding: 0 1.5rem 6rem; }
+main { display: grid; gap: 1.5rem; max-width: 61.25rem; margin: 3.5rem auto 0; padding: 0 1.5rem 6rem; }
+/* what it says without being asked */
+.said { max-width: 34ch; margin: 2rem auto; color: var(--color-neutral-solid-gray-600); font-size: clamp(1.1875rem, 2.2vw, 1.4375rem); line-height: 1.45; text-align: center; text-wrap: balance; white-space: pre-line; }
+.said:first-child { margin-top: -2.375rem; }
+.said + .said { margin-top: -2rem; }
+section > :last-child { margin-bottom: 0; }
+section p, section ul, section dl { margin: 0; }
 section { padding: 3rem 3.25rem 3.25rem; background: var(--sheet); border-radius: 1.5rem; }
 section h2.dads-heading[data-size] { margin: 0 0 2rem; color: inherit; line-height: 1.2; letter-spacing: -0.015em; }
 
 form { display: grid; gap: 2.25rem; }
+form + * { margin-top: 2.5rem; }
+/* the return key presses the first button there is, which must not be one of the calendar */
+.first { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 form .dads-form-control-label { min-width: 0; color: inherit; letter-spacing: 0; row-gap: 0.75rem; }
 
 /* a day is chosen as with radio buttons, and so is a number when there are few */
@@ -81,19 +79,45 @@ label.dads-calendar__date:has(> :disabled) { color: var(--color-neutral-solid-gr
 
 form button.dads-button[data-size] { width: 100%; border-radius: 1.75rem; font-size: 1.0625rem; letter-spacing: 0; }
 
+.yes { display: flex; align-items: center; gap: 0.75rem; cursor: pointer; }
+.yes input { width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--color-key-900); }
+
+/* what is wrong, where it is not about one field */
+.wrong { color: var(--color-semantic-error-1); font-weight: bold; }
+
+/* a list of things, and one thing */
+.list { overflow-x: auto; }
+.list table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.list th { color: var(--color-neutral-solid-gray-600); font-size: 0.875rem; font-weight: normal; text-align: left; }
+.list th, .list td { padding: 0.75rem 1.5rem 0.75rem 0; border-bottom: 1px solid var(--color-neutral-solid-gray-200); vertical-align: top; }
+.list .number { text-align: right; }
+.list th:last-child, .list td:last-child { padding-right: 0; }
+.list tr:last-child td { border-bottom: 0; }
+section ul { padding-left: 1.25rem; }
+section dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 2rem; }
+dt { color: var(--color-neutral-solid-gray-600); }
+dd { margin: 0; }
+.figure { font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+section p, dd, li, td { overflow-wrap: anywhere; white-space: pre-line; }
+
 /* what was answered */
 .answered { padding: 4.5rem 2.5rem; text-align: center; }
-.answered h2.dads-heading[data-size] { margin-bottom: 2rem; font-size: clamp(1.875rem, 4.4vw, 2.75rem); text-wrap: balance; }
-.answered .dads-button { margin: 0 auto; border-radius: 1.75rem; }
+.answered h2.dads-heading[data-size] { margin-bottom: 0; font-size: clamp(1.875rem, 4.4vw, 2.75rem); text-wrap: balance; }
+.answered h2 + * { margin-top: 2rem; text-align: left; }
 
 @media (min-width: 54rem) {
-  form { grid-template-columns: 1.12fr 1fr; grid-template-rows: auto auto 1fr; column-gap: 4rem; }
-  form > :first-child { grid-row: 1 / 4; }
-  form > button.dads-button { align-self: end; }
+  /* one calendar takes a side of its own, and everything else the other. The last row takes what the calendar is longer */
+  form.day { grid-template: repeat(39, auto) 1fr / 1.12fr 1fr; gap: 0 4rem; align-items: start; }
+  form.day > * { grid-column: 2; margin-bottom: 2.25rem; }
+  form.day > :has(> .dads-calendar) { grid-column: 1; grid-row: 1 / -1; margin-bottom: 0; }
+  form.day > :last-child { margin-bottom: 0; }
+  form:not(.day) { max-width: 30rem; }
 }
 
 @media (max-width: 35rem) {
-  header { padding: 3.5rem 1.5rem 2.25rem; }
-  main { padding: 0; }
-  section { padding: 2rem 1.25rem 3rem; border-radius: 1.5rem 1.5rem 0 0; }
+  header { padding: 3.5rem 1.5rem 0; }
+  main { margin-top: 2.25rem; padding: 0; }
+  .said { margin: 1rem 1.5rem; }
+  .said:first-child { margin-top: -1.25rem; }
+  section { padding: 2rem 1.25rem 2.5rem; }
 }

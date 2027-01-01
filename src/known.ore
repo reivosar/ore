@@ -70,7 +70,7 @@ known {
   # "each is written map here. ", or "" when the word is no other name of something
   instead(w String): if core dict_has(elsewhere, w) { w + " is written " + core dict_get(elsewhere, w) + " here" } else { "" }
 
-  objects: ["files", "clock", "chance", "settings", "screen", "log", "api", "db"]
+  objects: ["files", "clock", "chance", "settings", "screen", "log", "api", "page", "db"]
   # what messages { } can say in another way
   messages: ["missing", "type", "unknown", "empty", "min", "max", "between", "min_size", "max_size", "between_size", "like", "email"]
   signs: ["+", "-", "*", "/", "**", "<", ">", "<=", ">=", "=", "!="]

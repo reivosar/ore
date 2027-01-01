@@ -30,11 +30,16 @@ Unit {
 
 # ore reading its own source.
 own_source {
-  names(folder String): core file_list(folder) filter(i -> i _at 0 ends ".ore") | map(i -> folder + "/" + i _at 0) | sort
+  names(folder String): core file_list(folder) filter(i -> i _at 0 ends ".ore" || i _at 3) | map(i -> folder + "/" + i _at 0) | sort
+  # What stands in a folder is no ore, and becomes an object of texts: src/page/ore.css is page_files ore_css
+  source(path String): if path ends ".ore" { core file_read(path) } else {
+    kept: core file_list(path) filter(i -> not (i _at 0 starts ".")) | map(i -> i _at 0) | sort
+    ((path split "/") last) + "_files {\n" + (kept map(n -> "  " + (n lower replace("-", "_") replace(".", "_")) + ": " + texts quoted(core file_read(path + "/" + n)) + "\n") | join) + "}\n"
+  }
 
   read(folder String): lowered(trees(folder))
   trees(folder String): {
-    tokens: names(folder) map(f -> Lexer(file: f, src: core file_read(f)) tokens)
+    tokens: names(folder) map(f -> Lexer(file: f, src: source(f)) tokens)
     words: tokens reduce({}, (m, t) -> shapes collect(t, m))
     files: names(folder)
     (lists numbers(0, files size, [])) map(i -> {
@@ -50,7 +55,7 @@ own_source {
     named: nodes filter(x -> x node kind = "named")
     globals: defs reduce({}, (m, d) -> if d object { core dict_put(m, d id, {how: "global", id: d id, kind: "unknown", does: 0}) } else { m })
     all: named reduce(globals, (m, x) -> core dict_put(m, x node text, {how: "global", id: x node text, kind: "unknown", does: 0}))
-    world: World(types: types, names: core dict_put({}, "", all), kinds: core dict_put({}, "", defs reduce({}, (m, d) -> core dict_put(m, d id, d id))), queries: {}, policies: {}, lib: true, stops: false)
+    world: World(types: types, names: core dict_put({}, "", all), kinds: core dict_put({}, "", defs reduce({}, (m, d) -> core dict_put(m, d id, d id))), lent: {}, queries: {}, policies: {}, lib: true, stops: false)
     made: defs map(d -> {
       l: Lowerer(world: world, file: d file, folder: "", cur: d id, within: "", op: "")
       Made(id: d id, attrs: d attrs, kinds: d kinds, object: d object, ops: dicts values(d ops) map(s -> operation(l, s)))

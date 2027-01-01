@@ -203,7 +203,7 @@ editor {
       kind: f kind when { "notfound" -> "not found", "input" -> "a wrong value", "fail" -> "fail", else -> "unexpected" }
       reply(m, {exceptionId: kind, description: f text, breakMode: if f handled { "always" } else { "unhandled" }})
     }
-    "variables" -> reply(m, {variables: core shared("opened") _at(given(m, "variablesReference", 1) - 1) map(v -> variable(v))})
+    "variables" -> reply(m, {variables: core shared("opened") _at(m arguments variablesReference - 1) map(v -> variable(v))})
     else -> {
       level: levels _at(given(m, "frameId", 1) - 1)
       thing: stops asked_at(level, given(m, "expression", ""))

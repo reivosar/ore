@@ -1,4 +1,5 @@
 # The instructions of the arm64 processor, as numbers of 32 bits.
+# A place in memory is counted in steps of 8 bytes. One that is not reaches into the other parts, and the instruction is wrong.
 arm {
   movz(d Number, v Number, part Number): 3531603968 + part * 2097152 + v * 32 + d
   movk(d Number, v Number, part Number): 4068474880 + part * 2097152 + v * 32 + d
@@ -42,8 +43,8 @@ arm {
   csel(d Number, n Number, m Number, c Number): 2592079872 + m * 65536 + c * 4096 + n * 32 + d
   conditions: {eq: 0, ne: 1, vs: 6, vc: 7, hi: 8, ls: 9, ge: 10, lt: 11, gt: 12, le: 13, hs: 2, lo: 3}
 
-  ldr(t Number, n Number, at Number): 4181721088 + core div(at, 8) * 1024 + n * 32 + t
-  str(t Number, n Number, at Number): 4177526784 + core div(at, 8) * 1024 + n * 32 + t
+  ldr(t Number, n Number, at Number): 4181721088 + at * 128 + n * 32 + t
+  str(t Number, n Number, at Number): 4177526784 + at * 128 + n * 32 + t
   ldur(t Number, n Number, at Number): 4164943872 + nine(at) * 4096 + n * 32 + t
   stur(t Number, n Number, at Number): 4160749568 + nine(at) * 4096 + n * 32 + t
   nine(at Number): if at < 0 { at + 512 } else { at }
@@ -60,10 +61,10 @@ arm {
   push(t Number, n Number): 4160783360 + n * 32 + t
   pop(t Number, n Number): 4167011328 + n * 32 + t
   next(t Number, n Number): 4164977664 + n * 32 + t
-  stp_down(a Number, b Number, by Number): 2843738112 + (128 - core div(by, 8)) * 32768 + b * 1024 + 31 * 32 + a
-  ldp_up(a Number, b Number, by Number): 2831155200 + core div(by, 8) * 32768 + b * 1024 + 31 * 32 + a
-  stp(a Number, b Number, n Number, at Number): 2835349504 + core div(at, 8) * 32768 + b * 1024 + n * 32 + a
-  ldp(a Number, b Number, n Number, at Number): 2839543808 + core div(at, 8) * 32768 + b * 1024 + n * 32 + a
+  stp_down(a Number, b Number, by Number): 2843738112 + 4194304 - by * 4096 + b * 1024 + 31 * 32 + a
+  ldp_up(a Number, b Number, by Number): 2831155200 + by * 4096 + b * 1024 + 31 * 32 + a
+  stp(a Number, b Number, n Number, at Number): 2835349504 + at * 4096 + b * 1024 + n * 32 + a
+  ldp(a Number, b Number, n Number, at Number): 2839543808 + at * 4096 + b * 1024 + n * 32 + a
 
   # the places to go to are filled in later
   b: 335544320
@@ -113,8 +114,9 @@ arm {
   scvtf(d Number, n Number): 2657222656 + n * 32 + d
   ucvtf(d Number, n Number): 2657288192 + n * 32 + d
   fcvtms(d Number, n Number): 2658140160 + n * 32 + d
-  ldr_d(t Number, n Number, at Number): 4248829952 + core div(at, 8) * 1024 + n * 32 + t
-  str_d(t Number, n Number, at Number): 4244635648 + core div(at, 8) * 1024 + n * 32 + t
+  ldr_d(t Number, n Number, at Number): 4248829952 + at * 128 + n * 32 + t
+  # the first of those registers, to the place at bytes behind x0
+  str_d(at Number): 4244635648 + at * 128
   fmov_in(d Number, n Number): 2657550336 + n * 32 + d
   fmov_from(d Number): 2657484800 + d
   fmov_to(n Number): 2657550336 + n * 32

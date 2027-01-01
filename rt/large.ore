@@ -76,7 +76,7 @@ nears {
   }
   shortest(b, bits, places): {
     core v3_snprintf(b, 64, "%.*g", places, bits)
-    if places < 17 && core d_strtod(b, 0) != bits { shortest(b, bits, places + 1) } else { 0 }
+    if places < 17 && core d_strtod(b, 0) != bits { shortest(b, bits, places + 1) } # no test: 17 places are always enough
   }
 }
 
@@ -85,7 +85,7 @@ large {
   is_large(v): is kind(v) = 25
   whole(v): if is small(v) { 1 } else { is kind(v) when { 25 -> 1, 1 -> core load(v, 16) = 1, else -> 0 } }
   # both are whole, and one of them is large
-  both(x, y): if is kind(x) = 25 || is kind(y) = 25 { whole(x) && whole(y) } else { 0 }
+  both(x, y): if is kind(x) = 25 || is kind(y) = 25 { whole(x) && whole(y) } # no test: this way is right for small ones too, and only slower
   sign(v): when {
     is_large(v) -> core load(v, 8)
     numbers n(v) < 0 -> 0 - 1
@@ -114,7 +114,7 @@ large {
   }
   taken(n): {
     heap room(8 * n + 32)
-    heap take(16 + 8 * n, 25)
+    heap take(16 + 8 * n, 25) # no test: how long it is comes out at the end (see finish)
   }
 
   # x and y are at a
@@ -150,7 +150,7 @@ large {
     rest(t + 16 + 8 * m, p + 8 * m, n - m, b)
     finish(t, n, sign)
   }
-  rest(to, p, n, b): if n = 0 { 0 } else {
+  rest(to, p, n, b): if n != 0 {
     x: core load(p, 0)
     core store(to, 0, x - b)
     rest(to + 8, p + 8, n - 1, core below(x, b))
@@ -188,7 +188,7 @@ large {
     core store(t, 8 * n, core limb_times(t, p, n, core load(q, 0), 0))
     more(t, p, n, q, m, 1)
   }
-  more(t, p, n, q, m, i): if i = m { 0 } else {
+  more(t, p, n, q, m, i): if i != m {
     core store(t, 8 * (n + i), core limb_times_add(t + 8 * i, p, n, core load(q, 8 * i)))
     more(t, p, n, q, m, i + 1)
   }
@@ -278,9 +278,9 @@ large {
     core c_memcpy(to, p, 8 * n)
     0
   } else { core limb_left(to, p, n, s) }
-  back(p, n, s): if s = 0 { 0 } else { core limb_right(p, n, s) }
+  back(p, n, s): if s != 0 { core limb_right(p, n, s) }
   # one piece of 64 bits of the quotient at a time, from the top, as on paper
-  steps(w, u, v, m, i): if i < 0 { 0 } else {
+  steps(w, u, v, m, i): if i >= 0 {
     h: core load(u, 8 * (i + m))
     top: core load(v - 8, 8 * m)
     g: if h = top { 0 - 1 } else { wide(h, core load(u - 8, 8 * (i + m)), top) }
@@ -328,7 +328,7 @@ large {
     w: core c_malloc(8 * n)
     core c_memcpy(w, v + 16, 8 * n)
     b: core c_malloc(20 * n + 32)
-    if core load(v, 8) < 0 { say letter(45) } else { 0 }
+    if sign(v) = 0 - 1 { say letter(45) }
     e: pieces(w, n, b, b + 20 * n + 31)
     say add(e, b + 20 * n + 31 - e)
     core c_free(w)
@@ -340,7 +340,7 @@ large {
     nine(e, r, 9)
     pieces(w, if core load(w - 8, 8 * n) = 0 { n - 1 } else { n }, b, e - 9)
   }
-  nine(e, r, k): if k = 0 { 0 } else {
+  nine(e, r, k): if k != 0 {
     core set_byte(e, 0 - 1, 48 + core umod(r, 10))
     nine(e - 1, core udiv(r, 10), k - 1)
   }
@@ -354,7 +354,7 @@ large {
     digits(t + 16, p, n, 0)
     finish(t, size, sign)
   }
-  digits(t, p, n, used): if n = 0 { 0 } else {
+  digits(t, p, n, used): if n != 0 {
     k: if n > 18 { 18 } else { n }
     c: core limb_times(t, t, used, ten(k, 1), few(p, k, 0))
     core store(t, 8 * used, c)
@@ -467,7 +467,6 @@ count {
         }
       }
       large both(x, y) -> large divided(a, 3)
-      k = 25 || j = 25 -> again(a)
       numbers d(x) = 1 && numbers d(y) = 1 -> {
         m: numbers n(y)
         r: core mod(numbers n(x), m)
@@ -537,6 +536,6 @@ count {
   power(p, n): {
     s: n > 0 && (core byte(p, 0) = 43 || core byte(p, 0) = 45)
     k: run(p + s, n - s, 0)
-    if k = 0 { 0 } else { 1 + s + k }
+    if k != 0 { 1 + s + k }
   }
 }

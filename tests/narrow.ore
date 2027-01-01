@@ -1,0 +1,11 @@
+# What stands in the place of rt/rooms.ore for bin/ore --narrow. The memory is cleaned all the time, so everything moves
+# again and again, and what is done only when there is no room left is done at once.
+rooms {
+  # so that the end is soon reached by what forgets to look for room
+  least: 67108864
+  young: 8192
+  each_core: 8192
+  # A deep stack is looked through each time, so it counts too. A sixteenth of what is there comes on top: without it,
+  # a long list would be moved again after every few things that are added to it, and take for ever
+  full(live): live + core shr(live, 4) + core load(core g("now"), 24) - core load(core g("now"), 8)
+}

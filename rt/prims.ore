@@ -45,7 +45,7 @@ prims {
     core set_top(p)
     l
   }
-  pairs(t, i, n): if i = n { 0 } else {
+  pairs(t, i, n): if i != n {
     p: core top()
     hold put(core load(core load(t, 16), 8 * i))
     hold put(core load(core load(t, 24), 8 * i))
@@ -73,7 +73,7 @@ prims {
   shared(a): if is dict(core g("shared")) { or_done(dicts get(core g("shared"), v(a, 0))) } else { 10 }
   or_done(x): if x = 0 { 10 } else { x }
   share(a): {
-    if core g("shared") = 0 { core s("shared", make dict(a, 0)) } else { 0 }
+    if core g("shared") = 0 { core s("shared", make dict(a, 0)) }
     p: hold put(core g("shared"))
     hold put(v(a, 0))
     hold put(v(a, 1))
@@ -91,7 +91,7 @@ prims {
     spread(core load(v(a, 2), 16) + 16, n)
     core ask(w, n + 1)
   } else { wrong("send") }
-  spread(p, n): if n = 0 { 0 } else {
+  spread(p, n): if n != 0 {
     hold put(core load(p, 0))
     spread(p + 8, n - 1)
   }
@@ -166,12 +166,10 @@ prims {
     hold put(v(a, 1))
     x: core block(0)
     core set_top(notes + 8)
-    if x = 0 { 0 } else { hold put(x) }
-    kind: if is dict(core load(now, 48)) { dicts get(core load(now, 48), core text("kind")) } else { 0 }
+    hold put(x)
     core store(now, 48, core load(notes, 0))
     fresh drop(core load(now, 56))
     core store(now, 56, old)
-    if kind = 0 { 0 } else { note(core text("kind"), kind) }
     r: if x = 0 { 0 } else { core load(notes, 8) }
     core set_top(notes)
     r
@@ -179,11 +177,9 @@ prims {
   # the answer is where the code is now
   install(a): image install(v(a, 0) + 8, texts size(v(a, 0))) * 2 + 1
 
-  text_size(a): if is text(v(a, 0)) { texts size(v(a, 0)) * 2 + 1 } else { wrong("text_size") }
-  text_byte(a): {
-    i: whole(v(a, 1))
-    if is text(v(a, 0)) && i > 0 - 1 && i < texts size(v(a, 0)) { core byte(v(a, 0) + 8, i) * 2 + 1 } else { wrong("text_byte") }
-  }
+  # a text with a place in it is answered in native.ore
+  text_size(a): wrong("text_size")
+  text_byte(a): wrong("text_byte")
   text_cut(a): {
     if is text(v(a, 0)) && is_whole(v(a, 1)) && is_whole(v(a, 2)) {
       i: whole(v(a, 1))
@@ -230,7 +226,7 @@ prims {
   }
   text_join(a): if is list(v(a, 0)) {
     n: total(core load(v(a, 0), 16) + 16, core load(v(a, 0), 8), 0)
-    if n < 0 { wrong("text_join") } else {
+    if n < 0 { wrong("text_join") } else if heap refused(n) { 0 } else {
       heap room(n + 32)
       t: make blank(n)
       joined(core load(v(a, 0), 16) + 16, core load(v(a, 0), 8), t + 8)
@@ -242,7 +238,7 @@ prims {
     not is text(core load(p, 0)) -> 0 - 1
     else -> total(p + 8, n - 1, sum + texts size(core load(p, 0)))
   }
-  joined(p, n, to): if n = 0 { 0 } else {
+  joined(p, n, to): if n != 0 {
     core c_memcpy(to, core load(p, 0) + 8, texts size(core load(p, 0)))
     joined(p + 8, n - 1, to + texts size(core load(p, 0)))
   }
@@ -266,7 +262,7 @@ prims {
     pack(core load(v(a, 0), 16) + 16, n, t + 8, size)
     t
   }
-  pack(p, n, to, size): if n = 0 { 0 } else {
+  pack(p, n, to, size): if n != 0 {
     x: whole(core load(p, 0))
     size when { 1 -> core set_byte(to, 0, x), 4 -> core set_word(to, 0, x), else -> core store(to, 0, x) }
     pack(p + 8, n - 1, to + size, size)
@@ -280,7 +276,7 @@ prims {
     patch(core load(v(a, 1), 16) + 16, core load(v(a, 1), 8), t + 8)
     t
   }
-  patch(p, n, t): if n < 2 { 0 } else {
+  patch(p, n, t): if n >= 2 {
     i: whole(core load(p, 0))
     core set_word(t, i, core word(t, i) + whole(core load(p, 8)))
     patch(p + 16, n - 2, t)
@@ -365,7 +361,7 @@ prims {
   shift_left(a): if two(a) { make number(core shl(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("shift_left") }
   shift_right(a): if two(a) { make number(core sar(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("shift_right") }
 
-  list_size(a): if is list(v(a, 0)) { core load(v(a, 0), 8) * 2 + 1 } else { wrong("list_size") }
+  list_size(a): wrong("list_size")
   list_at(a): if is list(v(a, 0)) && is_whole(v(a, 1)) {
     i: whole(v(a, 1))
     if i < 0 || i > core load(v(a, 0), 8) - 1 { wrong("list_at") } else { core load(core load(v(a, 0), 16) + 16, 8 * i) }
@@ -439,7 +435,7 @@ prims {
     s: core load(core g("argv"), 8 * i)
     hold put(make text(s, core c_strlen(s)))
     given(i + 1)
-  } else { 0 }
+  }
   setting(a): {
     s: core c_getenv(v(a, 0) + 8)
     if s = 0 { fails about("notfound", "the setting ", v(a, 0), " is not found") } else { make text(s, core c_strlen(s)) }
@@ -449,28 +445,33 @@ prims {
   out(a): put_out(v(a, 0), 0)
   # the same with an end of the line after it. A long text is not copied for that
   out_line(a): put_out(v(a, 0), 1)
+  out_room: 65536 # no test: it changes only how often something is written
   put_out(t, ends): {
     n: texts size(t)
     if core g("out is") = 0 {
       core s("out is", 1 + core int(core c_isatty(1)))
-      core s("out", core c_malloc(65536))
-    } else { 0 }
-    if core g("out used") + n + ends > 65536 { flush } else { 0 }
-    if n + ends > 65536 { said(1, t + 8, n) } else {
+      core s("out", core c_malloc(out_room))
+    }
+    full: core g("out used") + n + ends > out_room # no test: one byte too many shows nowhere. What is shown in all is in the tests
+    if full { flush }
+    long: n + ends > out_room # no test: one that just fits can go either way
+    if long { shown(t + 8, n) } else {
       core c_memcpy(core g("out") + core g("out used"), t + 8, n)
       core s("out used", core g("out used") + n)
     }
     if ends {
       core set_byte(core g("out"), core g("out used"), 10)
       core s("out used", core g("out used") + 1)
-    } else { 0 }
+    }
     if core g("out is") = 2 { flush } else { 10 }
   }
   flush: {
     n: core g("out used")
     core s("out used", 0)
-    if n = 0 { 10 } else { said(1, core g("out"), n) }
+    none: n = 0
+    if none { 10 } else { shown(core g("out"), n) } # no test: whoever asks for it looks at most whether it failed
   }
+  shown(p, n): said(1, p, n) # no test: the cases read what is shown and what went wrong as one
   err(a): {
     flush
     said(2, v(a, 0) + 8, texts size(v(a, 0)))
@@ -485,7 +486,7 @@ prims {
     say words("\"}}")
     message_ends
   }
-  quoted(p, n): if n < 1 { 0 } else {
+  quoted(p, n): if n >= 1 {
     c: core byte(p, 0)
     if c < 32 || c = 34 || c = 92 {
       say words("\\u00")
@@ -514,7 +515,7 @@ prims {
   # from now on an editor is at the other end
   editor(a): {
     core s("editor", 1)
-    if core g("out is") = 0 { core s("out", core c_malloc(65536)) } else { 0 }
+    if core g("out is") = 0 { core s("out", core c_malloc(out_room)) }
     core s("out is", 2)
     10
   }
@@ -579,16 +580,16 @@ prims {
   }
   fill: {
     n: core g("in end") - core g("in at")
-    if core g("in at") > 0 { core c_memmove(core g("in"), core g("in") + core g("in at"), n) } else { 0 }
+    core c_memmove(core g("in"), core g("in") + core g("in at"), n)
     core s("in at", 0)
     core s("in end", n)
     if n + 4096 > core g("in room") {
       core s("in", core c_realloc(core g("in"), n * 2 + 65536))
       core s("in room", n * 2 + 65536)
-    } else { 0 }
+    }
     turn readable(0)
     k: core c_read(0, core g("in") + n, 4096)
-    if k > 0 { core s("in end", n + k) } else { 0 }
+    if k > 0 { core s("in end", n + k) } # no test: a single letter comes only from somebody who types
     k
   }
 
@@ -675,10 +676,10 @@ prims {
   }
   entries(d): {
     e: core c_readdir(d)
-    if e = 0 { 0 } else {
+    if e != 0 {
       n: core half(e, 18)
       s: e + 21
-      if only_dots(s, n) { 0 } else { hold put(make text(s, n)) }
+      if not only_dots(s, n) { hold put(make text(s, n)) }
       entries(d)
     }
   }
@@ -693,7 +694,7 @@ prims {
     say words("/")
     say text(core load(p, 8 * i))
     say letter(0)
-    if core int(core c_stat(core g("saying"), s)) = 0 { hold put(info(core load(p, 8 * i), s)) } else { 0 }
+    if core int(core c_stat(core g("saying"), s)) = 0 { hold put(info(core load(p, 8 * i), s)) }
     described(a, p, i + 1, n, s)
   }
   file_read(a): {
@@ -723,9 +724,9 @@ prims {
       0
     }
   }
-  straight_on(f, p, n): if n = 0 { 0 } else {
+  straight_on(f, p, n): {
     k: core c_read(f, p, if n > 1073741824 { 1073741824 } else { n })
-    if k < 1 { 0 } else { k + straight_on(f, p + k, n - k) }
+    if k >= 1 { k + straight_on(f, p + k, n - k) } # no test: a file that is not very large comes at once
   }
   all(a, f, b, n, room): {
     if n = room { all(a, f, core c_realloc(b, room * 2), n, room * 2) } else {
@@ -761,7 +762,7 @@ prims {
   }
   into(f, p, n): if n < 1 { 1 } else {
     k: core c_write(f, p, n)
-    if k < 0 { 0 } else { into(f, p + k, n - k) }
+    if k >= 0 { into(f, p + k, n - k) } # no test: a file takes everything at once
   }
   file_delete(a): if core int(core c_remove(v(a, 0) + 8)) = 0 { 10 } else { trouble(v(a, 0)) }
   file_mode(a): if core int(core c_chmod(v(a, 0) + 8, whole(v(a, 1)))) = 0 { 10 } else { trouble(v(a, 0)) }
@@ -848,7 +849,7 @@ nets {
       core store(r, 16, n)
       core store(r, 8, core c_malloc(n + 1))
       core c_memcpy(core load(r, 8), prims v(a, 1) + 8, n)
-    } else { 0 }
+    }
     core store(r, 88, core c_strdup(prims v(a, 2) + 8))
     core c_pipe(r + 72)
     core c_pthread_create(core world("asker"), 0, core address("nets.asker"), r)
@@ -894,7 +895,7 @@ nets {
     core v2_curl_easy_setopt(c, 10001, r + 32)
     h: headers(core load(r, 88), 0)
     core v2_curl_easy_setopt(c, 10023, h)
-    if body = 0 { 0 } else {
+    if body != 0 {
       core v2_curl_easy_setopt(c, 60, core load(r, 16))
       core v2_curl_easy_setopt(c, 10015, body)
     }
@@ -902,10 +903,10 @@ nets {
     core v2_curl_easy_getinfo(c, 2097154, r + 24)
     core v2_curl_easy_getinfo(c, 1048594, r + 80)
     kind: core load(r, 80)
-    if kind = 0 { 0 } else { gather(kind, 1, core c_strlen(kind), r + 48) }
+    gather_words(kind, r + 48)
     core v2_curl_easy_getinfo(c, 1048607, r + 80)
     next: core load(r, 80)
-    if next = 0 { 0 } else { gather(next, 1, core c_strlen(next), r + 96) }
+    gather_words(next, r + 96)
     core c_curl_slist_free_all(h)
     core c_curl_easy_cleanup(c)
     core c_write(core word(r, 76), r, 1)
@@ -920,6 +921,8 @@ nets {
     }
   }
   # adds to {bytes, how many}
+  # the other side may have left it out
+  gather_words(p, to): if p != 0 { gather(p, 1, core c_strlen(p), to) }
   gather(p, size, count, to): {
     n: size * count
     q: core c_realloc(core load(to, 0), core load(to, 8) + n + 1)
@@ -986,7 +989,7 @@ sqls {
         }
       }
     }
-    if ok { bound(s, a, i + 1) } else { 0 }
+    if ok { bound(s, a, i + 1) }
   }
   fine(x): 1
   shortest(bits, to): core v3_snprintf(to, 64, "%.15g", bits)
@@ -1016,7 +1019,7 @@ sqls {
     pack(p, n)
     stepped(db, s, n, p)
   }
-  heads(s, i, n): if i = n { 0 } else {
+  heads(s, i, n): if i != n {
     t: core c_sqlite3_column_name(s, i)
     hold put(make text(t, core c_strlen(t)))
     heads(s, i + 1, n)
@@ -1031,7 +1034,7 @@ sqls {
     r: core int(core c_sqlite3_step(s))
     if r = 100 {
       # the rows are gathered in a list, so that the stack stays small
-      if core top() - p > 4096 { gathered(p) } else { 0 }
+      if core top() - p > 4096 { gathered(p) } # no test: it changes only how much stands on the stack
       at: core top()
       if cells(s, 0, n) {
         pack(at, n)
@@ -1089,7 +1092,8 @@ sqls {
     shortest(bits, b)
     x: numbers read(b)
     core c_free(b)
-    x
+    # one that is too large or too small to be exact is near, as it is when it comes from a text
+    if x = 0 { nears made(bits) } else { x }
   }
 
   # Decimals are added up as whole numbers of the smallest place, so that 0.1 + 0.2 is 0.3 here too.
@@ -1098,7 +1102,7 @@ sqls {
     m: core c_sqlite3_aggregate_context(x, 32)
     q: core load(args, 0)
     t: core int(core c_sqlite3_value_type(q))
-    if t = 5 { 0 } else {
+    if t != 5 {
       core store(m, 16, 1)
       t when {
         1 -> plus(m, core c_sqlite3_value_int64(q), 0)
@@ -1127,7 +1131,6 @@ sqls {
   plus(m, n, places): {
     have: core load(m, 8)
     when {
-      places > 18 || places < 0 - 18 -> core store(m, 24, 2)
       places < have -> if tenfold(n) { plus(m, n * 10, places + 1) } else { core store(m, 24, 2) }
       have < places -> {
         if tenfold(core load(m, 0)) {

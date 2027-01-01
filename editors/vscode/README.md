@@ -40,4 +40,4 @@ To send one message instead of running `index.ore`, or to give settings, write a
 }
 ```
 
-What happens when an app stops is in the [rules](../../docs/spec.md#stopping-at-a-line).
+What happens when an app stops is in [Tests and the debugger](../../docs/testing.md#stopping-at-a-line).

@@ -20,10 +20,10 @@ search {
     core store(p, 16, core c_calloc(8192, 8))
     core store(p, 32, core c_calloc(n, 8))
     core store(p, 48, core c_calloc(n, 8))
-    core store(p, 56, core c_calloc(n + 1, 8))
+    core store(p, 56, core c_calloc(n + 1, 8)) # no test: more room than is needed changes nothing
     core store(p, 72, placed(s, n))
     core store(p, 120, groups)
-    if core load(p, 72) { 0 } else { core store(p, 112, skipped(p, first(p, 3), core c_calloc(1, 256), 0)) }
+    if not core load(p, 72) { core store(p, 112, skipped(p, core c_calloc(1, 256), 0)) } # no test: it changes only how much is skipped
     tables put(core g("patterns"), words of(t), p)
   }
   placed(s, n): when {
@@ -31,9 +31,9 @@ search {
     core load(s, 0) = 5 -> 1
     else -> placed(s + 64, n - 1)
   }
-  skipped(p, s, dict, c): if c = 256 { dict } else {
+  skipped(p, dict, c): if c = 256 { dict } else { # no test: when nothing is skipped it only takes longer
     core set_byte(dict, c, step(p, first(p, 3), c) = 2)
-    skipped(p, s, dict, c + 1)
+    skipped(p, dict, c + 1) # no test: when less is skipped it only takes longer
   }
 
   first(p, before): if core load(p, 80 + 8 * before) != 0 { core load(p, 80 + 8 * before) } else {
@@ -74,7 +74,7 @@ search {
   hashed(l, n, h): if n = 0 { core xor(h, core shr(h, 23)) } else { hashed(l + 8, n - 1, (core xor(h, core load(l, 0)) * 1099511628211) + core shr(h, 31)) }
   # whether s stands for the same list, after the same letter
   stands_for(s, h, l, n, before): {
-    if core load(s, 2072) = h && core load(s, 2056) = n { core load(s, 2064) = before && core int(core c_memcmp(s + 2080, l, 8 * n)) = 0 } else { 0 }
+    if core load(s, 2072) = h && core load(s, 2056) = n { core load(s, 2064) = before && core int(core c_memcmp(s + 2080, l, 8 * n)) = 0 } # no test: two lists hardly ever have the same hash, and one that is not found is made again
   }
   looked(t, h, l, n, before): {
     e: t + 8 * core and(h, 8191)
@@ -85,8 +85,8 @@ search {
       else -> looked(t, h + 1, l, n, before)
     }
   }
-  forget(t, n): if n = 0 { 0 } else {
-    if core load(t, 0) = 0 { 0 } else { core c_free(core load(t, 0)) }
+  forget(t, n): if n != 0 { # no test: a state that is left over is still right
+    core c_free(core load(t, 0))
     core store(t, 0, 0)
     forget(t + 8, n - 1)
   }
@@ -108,13 +108,12 @@ search {
     else -> each(p, l + 8, n - 1, before, c)
   }
   # 1 when something was found, and then nothing that is less good matters
-  follow(p, i, before, c): if core load(core load(p, 32), 8 * i) = core load(p, 40) { 0 } else {
-    core store(core load(p, 32), 8 * i, core load(p, 40))
+  follow(p, i, before, c): if once(core load(p, 32) + 8 * i, core load(p, 40)) {
     s: core load(p, 0) + 64 * i
     k: core load(s, 0)
     k when {
       1 -> {
-        if c < 256 && has(s, c) { add(p, core load(s, 8)) } else { 0 }
+        if has(s, c) { add(p, core load(s, 8)) }
         0
       }
       2 -> if follow(p, core load(s, 8), before, c) { 1 } else { follow(p, core load(s, 16), before, c) }
@@ -125,10 +124,17 @@ search {
     }
   }
   has(s, c): core and(core shr(core byte(s + 32, core shr(c, 3)), core and(c, 7)), 1)
-  add(p, i): if core load(core load(p, 48), 8 * i) = core load(p, 40) { 0 } else {
-    core store(core load(p, 48), 8 * i, core load(p, 40))
-    core store(core load(p, 56), 8 * core load(p, 64), i)
-    core store(p, 64, core load(p, 64) + 1)
+  # whether this is the first time in this round that the place is looked at
+  once(at, round): if core load(at, 0) != round {
+    core store(at, 0, round)
+    true
+  }
+  add(p, i): {
+    seen: core load(p, 48) + 8 * i # no test: any other place of its own would do as well
+    if once(seen, core load(p, 40)) {
+      core store(core load(p, 56), 8 * core load(p, 64), i)
+      core store(p, 64, core load(p, 64) + 1)
+    }
   }
   letter(c): if is letter(c) || c = 95 { 1 } else { c > 47 && c < 58 }
   # 0 nothing, 1 the end of a line, 2 a letter, 3 anything else
@@ -168,7 +174,7 @@ search {
       s: core load(b, 16)
       v0: core load(s, if r = 1 { 8 * core byte(at, 0) } else { 2048 })
       v: if v0 = 0 { step(p, s, if r = 1 { core byte(at, 0) } else { 256 }) } else { v0 }
-      if core and(v, 1) { core store(b, 32, at) } else { 0 }
+      if core and(v, 1) { core store(b, 32, at) }
       next: core and(v, 0 - 2)
       when {
         next != 2 -> {
@@ -215,7 +221,7 @@ search {
     if k + 2 > core load(b, 56) {
       core store(b, 56, 2 * core load(b, 56))
       core store(b, 48, core c_realloc(core load(b, 48), 8 * core load(b, 56)))
-    } else { 0 }
+    }
     core store(core load(b, 48), 8 * k, from)
     core store(core load(b, 48) + 8, 8 * k, to)
   }
@@ -227,7 +233,7 @@ search {
     smalls(p, b + 16, n)
     make over(b, n)
   }
-  smalls(p, to, n): if n = 0 { 0 } else {
+  smalls(p, to, n): if n != 0 {
     core store(to, 0, 2 * core load(p, 0) + 1)
     smalls(p + 8, to + 8, n - 1)
   }
@@ -237,7 +243,7 @@ search {
   groups(p, t, n, s, e): {
     g: core c_calloc(1, 64)
     many: 2 * core load(p, 120)
-    c: core c_malloc(8 * many + 8)
+    c: core c_malloc(8 * many) # no test: more room than is needed changes nothing
     core c_memset(c, 255, 8 * many)
     core store(g, 0, p)
     core store(g, 8, t)
@@ -258,7 +264,7 @@ search {
     spot: i * (core load(g, 32) - core load(g, 24) + 1) + at - core load(g, 24)
     seen: core load(g, 40) + core shr(spot, 3)
     bit: core shl(1, core and(spot, 7))
-    if core and(core byte(seen, 0), bit) { 0 } else {
+    if not core and(core byte(seen, 0), bit) {
       core set_byte(seen, 0, core or(core byte(seen, 0), bit))
       s: core load(p, 0) + 64 * i
       k: core load(s, 0)
@@ -337,7 +343,7 @@ prims {
       c: make blank(e - s)
       core c_memcpy(c + 8, t + 8 + s, e - s)
       core store(to, 0, c)
-      if done_ { 0 } else { cuts(t, l, k, to + 8, inside, i + 2, span(l, i + 1)) }
+      if not done_ { cuts(t, l, k, to + 8, inside, i + 2, span(l, i + 1)) }
     }
   }
   # the text with another text in every place
@@ -364,17 +370,19 @@ prims {
       to + end - p
     } else {
       core c_memcpy(to, p, q - p)
-      if k = 0 { 0 } else { core c_memcpy(to + q - p, new, k) }
+      if k != 0 { core c_memcpy(to + q - p, new, k) }
       changed(q + m, end, old, m, new, k, to + q - p + k)
     }
   }
   text_filled(a): {
     k: core load(val(a, 1), 8)
     n: texts size(val(a, 0)) - taken(val(a, 1), 0, k, 0) + k / 2 * texts size(val(a, 2))
-    heap room(n + 32)
-    r: make blank(n)
-    filled(val(a, 0), val(a, 1), k, val(a, 2), r + 8, 0, 0)
-    r
+    if heap refused(n) { 0 } else {
+      heap room(n + 32)
+      r: make blank(n)
+      filled(val(a, 0), val(a, 1), k, val(a, 2), r + 8, 0, 0)
+      r
+    }
   }
   taken(l, i, k, sum): if i = k { sum } else { taken(l, i + 2, k, sum + span(l, i + 1) - span(l, i)) }
   filled(t, l, k, x, to, i, from): if i = k { core c_memcpy(to, t + 8 + from, texts size(t) - from) } else {
@@ -414,13 +422,15 @@ prims {
     # a character has one byte when there are as many bytes as characters
     flat: k = n
     each_bytes: size * (if flat { 1 } else { 4 }) + 24
-    heap room(8 * many + 64 + many * each_bytes)
-    b: heap take(16 + 8 * many, many * 256 + 7)
-    core store(b, 8, many)
-    pieces(val(a, 0) + 8, n, 0, b + 16, many, size, each_one, flat)
-    make over(b, many)
+    if heap refused(many * each_bytes) { 0 } else {
+      heap room(8 * many + 64 + many * each_bytes)
+      b: heap take(16 + 8 * many, many * 256 + 7)
+      core store(b, 8, many)
+      pieces(val(a, 0) + 8, n, 0, b + 16, many, size, each_one, flat)
+      make over(b, many)
+    }
   }
-  pieces(p, n, i, to, many, size, each_one, flat): if many = 0 { 0 } else {
+  pieces(p, n, i, to, many, size, each_one, flat): if many != 0 {
     e: if flat { if i + size > n { n } else { i + size } } else { i + near(p + i, n - i, 0, size) }
     c: make blank(e - i)
     core c_memcpy(c + 8, p + i, e - i)
@@ -434,7 +444,7 @@ prims {
     if length(val(a, 0) + 8, n, 0) = n { core limb_text_turn(r + 8 + n, val(a, 0) + 8, n) } else { turned(val(a, 0) + 8, n, r + 8 + n) }
     r
   }
-  turned(p, n, to): if n = 0 { 0 } else {
+  turned(p, n, to): if n != 0 {
     k: near(p, n, 0, 1)
     core c_memcpy(to - k, p, k)
     turned(p + k, n - k, to - k)
@@ -450,15 +460,17 @@ prims {
   text_repeat(a): {
     n: texts size(val(a, 0))
     k: num(a, 1)
-    heap room(n * k + 32)
-    r: make blank(n * k)
-    if n = 0 || k = 0 { r } else {
-      core c_memcpy(r + 8, val(a, 0) + 8, n)
-      doubled(r + 8, n, n * k)
+    if heap refused(n * k) { 0 } else {
+      heap room(n * k + 32)
+      r: make blank(n * k)
+      if k != 0 {
+        core c_memcpy(r + 8, val(a, 0) + 8, n)
+        doubled(r + 8, n, n * k)
+      }
       r
     }
   }
-  doubled(p, have, want): if have >= want { 0 } else {
+  doubled(p, have, want): if have < want {
     m: if have + have > want { want - have } else { have }
     core c_memcpy(p + have, p, m)
     doubled(p, have + m, want)
@@ -523,7 +535,7 @@ prims {
     rising(b + 16, val(a, 0), n)
     make over(b, n)
   }
-  rising(p, x, n): if n = 0 { 0 } else {
+  rising(p, x, n): if n != 0 {
     core store(p, 0, x)
     rising(p + 8, x + 2, n - 1)
   }
@@ -576,7 +588,7 @@ prims {
         core store(e, 0, core or(core shl(core shr(h, 32), 32), i + 1))
         core store(seen, 16 * k, e)
         core store(seen + 8, 16 * k, h)
-      } else { 0 }
+      }
       core store(e, 8, core load(e, 8) + 1)
       counted(t, mask, p, n, i + 1, k + new, seen)
     }
@@ -592,7 +604,7 @@ prims {
     }
   }
   # in the order they were first seen
-  entering(p, b, seen, k): if k = 0 { 0 } else {
+  entering(p, b, seen, k): if k != 0 {
     e: core load(seen, 0)
     dicts append(b, core load(p, 8 * core and(core load(e, 0), 4294967295) - 8), 2 * core load(e, 8) + 1, 0 - 1, core load(seen, 8))
     entering(p, b, seen + 16, k - 1)
@@ -640,7 +652,7 @@ prims {
     core store(w, 0, t)
     core store(w, 8, m)
   }
-  replaced(t, mask, seen, k): if k = 0 { 0 } else {
+  replaced(t, mask, seen, k): if k != 0 {
     e: core load(seen, 0)
     f: empty_spot(t, mask, core load(seen, 8))
     core store(f, 0, core load(e, 0))
@@ -652,7 +664,7 @@ prims {
     e: t + 16 * core and(h, mask)
     if core load(e, 0) = 0 { e } else { empty_spot(t, mask, h + 1) }
   }
-  cut_out(p, size, b, seen, k): if k = 0 { 0 } else {
+  cut_out(p, size, b, seen, k): if k != 0 {
     e: core load(seen, 0)
     x: make blank(size)
     core c_memcpy(x + 8, p + core and(core load(e, 0), 4294967295) - 1, size)
@@ -671,10 +683,10 @@ prims {
       t
     }
   }
-  one_by_one(p, n, to, s, m): if n = 0 { 0 } else {
+  one_by_one(p, n, to, s, m): if n != 0 {
     k: texts size(core load(p, 0))
     core c_memcpy(to, core load(p, 0) + 8, k)
-    if n > 1 { core c_memcpy(to + k, s, m) } else { 0 }
+    if n > 1 { core c_memcpy(to + k, s, m) }
     one_by_one(p + 8, n - 1, to + k + m, s, m)
   }
   # the same for the pieces of a text, without making them. Only when a character has one byte

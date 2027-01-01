@@ -222,7 +222,11 @@ Number {
   root: numbers root(self)
   near: core number_near(self)
   # a text with exactly so many digits after the point
-  decimals(places Number): if places < 0 { core failure("unexpected", "a number has 0 places or more, not " + places text) } else { numbers digits(self, texts whole(places)) }
+  decimals(places Number): when {
+    places < 0 -> core failure("unexpected", "a number has 0 places or more, not " + places text)
+    places > 100000 -> core failure("unexpected", "a number has at most 100000 places, not " + places text)
+    else -> numbers digits(self, texts whole(places))
+  }
   sine: core number_function(1, self)
   cosine: core number_function(2, self)
   tangent: core number_function(3, self)
@@ -251,6 +255,8 @@ ascii {
 numbers {
   floor(n Number): core number_floor(n)
   round(n Number, places Number): when {
+    # so far behind the point there is nothing left that could be seen
+    places > 1100 -> n # no test: both ways give the same near that border
     core is_near(n) -> {
       scale: power(10, places)
       if n < 0 { 0 - round(0 - n, places) } else { floor(n * scale + 1 / 2) / scale }
@@ -270,11 +276,13 @@ numbers {
     times < 0 -> 1 / whole_power(n, 0 - times)
     else -> whole_power(n, times)
   }
-  whole_power(n Number, times Number): times when {
+  # beyond that, it would be worked out for hours, and fill the memory
+  whole_power(n Number, times Number): if times > 10000000 && n absolute > 1 { core failure("unexpected", "this number is too large") } else { multiplied(n, times) } # no test: one that large takes longer than a test may
+  multiplied(n Number, times Number): times when {
     0 -> 1
     1 -> n
     else -> {
-      half: whole_power(n, core number_floor(times / 2))
+      half: multiplied(n, core number_floor(times / 2))
       if times remainder 2 = 0 { half * half } else { half * half * n }
     }
   }

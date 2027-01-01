@@ -106,7 +106,7 @@ images {
           kind when {
             "world_here" -> out add(place) add((target - world_at) * 1024)
             "world_size" -> out add(place) add(16 * core dict_size(w world) * 32)
-            "world_near" -> out add(place) add(core div(target - world_at, 8) * 1024)
+            "world_near" -> out add(place) add((target - world_at) * 128)
             else -> {
               next: if kind = "table" || kind = "world" { core div(low, 8) * 1024 } else { low * 1024 }
               out add(place) add(core mod(pages, 4) * 536870912 + core div(pages, 4) * 32) add(place + 4) add(next)
@@ -187,6 +187,9 @@ files_of_mac {
   libraries: ["/usr/lib/libSystem.B.dylib", "/usr/lib/libsqlite3.dylib", "/usr/lib/libcurl.4.dylib"]
 
   small_number(n Number, out List): if n < 128 { out add(n) } else { small_number(core div(n, 128), out add(core mod(n, 128) + 128)) }
+  needed: 64 # no test: a name that macOS has is found either way
+  pointer: 81 # no test: macOS on Apple silicon takes the next one in the same way
+  put_it_there: 144 # no test: only its upper half says anything
   # tells the operating system which of its operations go where in the table
   bound(table List): {
     each_one: (lists numbers(0, core list_size(table), [])) filter(i -> table _at i starts "x:") map(i -> {
@@ -196,7 +199,7 @@ files_of_mac {
         name starts "curl_" -> 3
         else -> 1
       }
-      core text_join([core text_of([16 + from, 64]), "_", name, core text_of([0, 81, 114]), core text_of(small_number(8 * i, [])), core text_of([144])])
+      core text_join([core text_of([16 + from, needed]), "_", name, core text_of([0, pointer, 114]), core text_of(small_number(8 * i, [])), core text_of([put_it_there])])
     })
     t: core text_join(each_one add core text_of([0]))
     named(t, images up(core text_size(t), 8))

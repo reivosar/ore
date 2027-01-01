@@ -63,8 +63,9 @@ projects {
       old: if core dict_has(m, c file folder) { core dict_get(m, c file folder) } else { {} }
       core dict_put(m, c file folder, reader(c file path, c tokens, words words, old) lones(0, old))
     })
+    shown_lones: folder -> all files filter(c -> c wrong size = 0 && near(c file, folder)) reduce({}, (m, c) -> reader(c file path, c tokens, words words, m) lones(0, m))
     read: all files map(c -> {
-      r: if c wrong size > 0 { {value: [], wrong: []} } else { tried(() -> reader(c file path, c tokens, words words, if core dict_has(lones, c file folder) { core dict_get(lones, c file folder) } else { {} }) program, []) }
+      r: if c wrong size > 0 { {value: [], wrong: []} } else { tried(() -> reader(c file path, c tokens, words words, both(core run(shown_lones, c file folder), if core dict_has(lones, c file folder) { core dict_get(lones, c file folder) } else { {} })) program, []) }
       {file: c file, nodes: r value map(n -> unmarked(n, [])), wrong: c wrong + r wrong}
     })
     queries: files sql map(q -> query(q, words words))
@@ -78,13 +79,44 @@ projects {
   }
   reader(path String, t List, words Dict, own Dict): Reader(file: path, t: t, words: words, own: own, near: {}, lib: false, asks: false)
   is_lone(n Node): n kind = "object" && n n = 1
+
+  # What is written in the index.ore of a folder can be used one folder up, and in the index.ore of the app everywhere
+  near(file Dict, folder String): file name = "index.ore" && file folder != folder && (file folder = "" || above(file folder) = folder)
+  above(folder String): {
+    parts: folder split "/"
+    lists part(parts, 0, parts size - 1) join "/"
+  }
+  # the second comes first where both have a name
+  both(a Dict, b Dict): core dict_keys(b) reduce(a, (m, k) -> core dict_put(m, k, core dict_get(b, k)))
+  # The names that a folder gets from others, {name: the folder}, and the ones that nobody can tell apart there, {name: what is wrong}.
+  # What is marked with @share is asked for with @use, so that a stand-in can take its place
+  from_others(items List, folder String, shared List): {
+    seen: items filter(x -> near(x file, folder) && not (["settings", "messages"] has x node text) && not (x node kind = "object" && mark(x marks, "share") size > 0))
+    all: seen map(x -> {name: x node text, folder: x file folder}) + (shared map(s -> {name: s name, folder: s folder}))
+    twins: seen map(x -> x node text) | unique | filter(w -> (all filter(y -> y name = w) map(y -> y folder) | unique) size > 1)
+    {
+      names: seen filter(x -> not (twins has x node text)) reduce({}, (m, x) -> core dict_put(m, x node text, x file folder))
+      twins: twins reduce({}, (m, w) -> core dict_put(m, w, "two folders show " + w + ": " + (all filter(y -> y name = w) map(y -> if y folder = "" { "the app" } else { y folder }) | unique | sort | join ", ") + ". Choose another name for one of them"))
+    }
+  }
+  # what is shared, without what nobody can tell from something else in this folder
+  clear_names(everyone Dict, twins Dict): core dict_keys(everyone) reduce({}, (m, w) -> if core dict_has(twins, w) { m } else { core dict_put(m, w, core dict_get(everyone, w)) })
+  # every folder with the names that the others show it
+  spread(names Dict, lent Dict): core dict_keys(lent) reduce(names, (m, f) -> {
+    mine: core dict_get(m, f)
+    theirs: core dict_get(lent, f) names
+    core dict_put(m, f, core dict_keys(theirs) reduce(mine, (o, w) -> {
+      there: core dict_get(names, core dict_get(theirs, w))
+      if not core dict_has(there, w) || core dict_has(mine, w) && core dict_get(mine, w) id = id_of(f, w) { o } else { core dict_put(o, w, core dict_get(there, w)) }
+    }))
+  })
   # the values that the operation in it takes, once its marks are off
   takes(n Node): {
     kinds: unmarked(n kids _at 0, []) node kids _at 0 kids map(q -> if q kids size = 0 { "" } else { if q kids _at 0 kind = "optional" { "Optional[" } else { q kids _at 0 text } })
     Shape(takes: kinds size, least: main needed(kinds, kinds size), block: kinds size > 0 && kinds last = "Block", public: false, others: [])
   }
   private(t List, file String): t filter(x -> x kind = "word" && x text starts "_") map(x -> mistake(file, x line, x text + ": names that begin with _ belong to ore"))
-  empty_world: World(types: {}, names: {}, kinds: {}, queries: {}, policies: {}, lib: false, stops: false)
+  empty_world: World(types: {}, names: {}, kinds: {}, lent: {}, queries: {}, policies: {}, lib: false, stops: false) # no test: nobody asks a program that is wrong
   failed(wrong List): Program(world: empty_world, outer: {}, words: {}, unit: Unit(types: [], names: []), lines: [], tests: [], wrong: wrong, again: [], shares: [], read: [], queries: [], stores: [], makes: false)
 
   # how many values each word of the app takes. A word means the same everywhere.
@@ -139,16 +171,23 @@ projects {
     kinds_of: folder -> own_types filter(x -> x file folder = folder) reduce({}, (m, x) -> core dict_put(m, x node text, id_of(folder, x node text)))
     shown: own_types filter(x -> x file name = "index.ore" && is_interface(x node))
     shown_names: shown reduce([], (out, x) -> (out add [x file folder, x node text]) + (mentioned(x node) map(t -> [x file folder, t])))
+    shared: core dict_put(shares(things, testing), "settings", things filter(x -> x node kind = "object" && x node text = "settings") map(x -> x file folder))
+    lent: core dict_keys(folders) reduce({}, (m, f) -> core dict_put(m, f, from_others(things + named, f, shared list)))
     kinds: core dict_keys(folders) reduce({}, (m, f) -> {
-      mine: core run(kinds_of, f)
+      own: core run(kinds_of, f)
+      theirs: core dict_get(lent, f) names
+      near_by: core dict_keys(theirs) reduce({}, (k, t) -> {
+        id: id_of(core dict_get(theirs, t), t)
+        if own_types any(x -> id_of(x file folder, x node text) = id) { core dict_put(k, t, id) } else { k }
+      })
+      mine: both(near_by, own)
       all: shown_names reduce(mine, (k, s) -> {
         theirs: s _at 0 + "/" + s _at 1
         if core dict_has(k, s _at 1) || not (own_types any(x -> id_of(x file folder, x node text) = theirs)) { k } else { core dict_put(k, s _at 1, theirs) }
       })
       core dict_put(m, f, all)
     })
-    world0: World(types: {}, names: {}, kinds: kinds, queries: {}, policies: {}, lib: false, stops: false)
-    shared: core dict_put(shares(things, testing), "settings", things filter(x -> x node kind = "object" && x node text = "settings") map(x -> x file folder))
+    world0: World(types: {}, names: {}, kinds: kinds, lent: lent, queries: {}, policies: {}, lib: false, stops: false) # no test: whether it stops is settled below
     policies: policy_things map(x -> {folder: x file folder, found: checking policies_of(x)})
     world1: world0 with {policies: policies reduce({}, (m, p) -> core dict_put(m, p folder, p found named))}
     outside: known objects reduce({}, (m, o) -> core dict_put(m, o, {how: if o = "db" { "db" } else { "global" }, id: o, kind: o, does: 0}))
@@ -156,7 +195,7 @@ projects {
     made: things map(x -> {
       d: def(x, world1, shared)
       # an operation outside { } sees what the lines around it see
-      if is_lone(x node) { d with {def: d def with {uses: all_but(everyone, things + named, x file folder)}} } else { d }
+      if is_lone(x node) { d with {def: d def with {uses: all_but(everyone, things + named, x file folder, lent)}} } else { d }
     })
     types: made reduce({}, (m, d) -> core dict_put(m, d def id, d def))
     query_dict: queries reduce({}, (m, q) -> core dict_put(m, (if q folder = "" { "" } else { q folder + "/" }) + q name, q))
@@ -169,16 +208,16 @@ projects {
     late: twice(items) + shared wrong + policies reduce([], (out, p) -> out + p found wrong) + policy_things reduce([], (out, x) -> out + checking unsound(x, world1)) + checking misplaced(things) + checking lost(items) + made reduce([], (out, d) -> out + d wrong) + stray(others, entrance) + stray_shares(things, entrance) + folder_twice(things, queries)
     if late size > 0 { failed(late) } else {
       stored: stores planned(world1 with {types: types}, read, queries)
-      start: World(types: types, names: own_names, kinds: kinds, queries: query_dict, policies: world1 policies, lib: false, stops: core shared("debug") = true)
+      start: World(types: types, names: spread(own_names, lent), kinds: kinds, lent: lent, queries: query_dict, policies: world1 policies, lib: false, stops: core shared("debug") = true)
       again: settled(start, everyone, made, named, 0, "")
       p: finished(again, everyone, made, named, others, queries, read, words, shared, testing)
       p with {wrong: stored wrong + p wrong, stores: stored list, makes: stored makes}
     }
   }
   # the names of the folder itself come first
-  all_but(everyone Dict, items List, folder String): {
-    mine: items filter(x -> x file folder = folder) reduce({}, (m, x) -> core dict_put(m, x node text, true))
-    core dict_keys(everyone) reduce({network: {how: "global", id: "network", kind: "network", does: 0}}, (m, w) -> if core dict_has(mine, w) { m } else { core dict_put(m, w, core dict_get(everyone, w)) })
+  all_but(everyone Dict, items List, folder String, lent Dict): {
+    mine: items filter(x -> x file folder = folder) reduce(core dict_get(lent, folder) names, (m, x) -> core dict_put(m, x node text, folder))
+    core dict_keys(clear_names(everyone, core dict_get(lent, folder) twins)) reduce({network: {how: "global", id: "network", kind: "network", does: 0}}, (m, w) -> if core dict_has(mine, w) { m } else { core dict_put(m, w, core dict_get(everyone, w)) })
   }
   target(s Dict): {how: "global", id: s id, kind: s kind, does: 0}
 
@@ -296,7 +335,7 @@ projects {
     when {
       typed != done -> {
         k: l written(typed)
-        if k = "" { {kind: "unknown", wrong: [l problem(n, if known instead(typed text) != "" { known instead(typed text) } else { typed text + " is not known here" })]} } else { {kind: k, wrong: []} }
+        if k = "" { {kind: "unknown", wrong: [l problem(n, if known instead(typed text) != "" { known instead(typed text) } else { l unseen(typed text) })]} } else { {kind: k, wrong: []} }
       }
       else -> {
         guess: conventions kind(core dict_get(l world kinds, l folder), n text)
@@ -357,11 +396,11 @@ projects {
       })})
     })
     next: world with {types: types}
-    names: named reduce(world names, (m, x) -> {
+    names: spread(named reduce(world names, (m, x) -> {
       p: named_line(next, everyone, x file, x node)
       inner: core dict_get(m, x file folder)
       core dict_put(m, x file folder, core dict_put(inner, x node text, {how: "global", id: id_of(x file folder, x node text), kind: if turn > 12 { "unknown" } else { p kind }, does: core bit_and(p does, 1)}))
-    })
+    }), world lent)
     now: state(types, names)
     if now = before || turn > 14 { world with {types: types, names: names} } else { settled(world with {types: types, names: names}, everyone, made, named, turn + 1, now) }
   }
@@ -406,7 +445,7 @@ projects {
   }
   outer(world World, everyone Dict, path String, folder String): {
     names: if core dict_has(world names, folder) { core dict_get(world names, folder) } else { {} }
-    all: core dict_keys(names) reduce(everyone, (m, k) -> core dict_put(m, k, core dict_get(names, k)))
+    all: both(clear_names(everyone, core dict_get(world lent, folder) twins), names)
     Lowerer(world: world with {names: core dict_put(world names, folder, all)}, file: path, folder: folder, cur: "", within: "", op: "")
   }
 

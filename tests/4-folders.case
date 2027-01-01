@@ -323,3 +323,259 @@ true
 --- ore test .
 index.test.ore line 2: an answer is the last line of a test, so an empty line is expected after it
 (exit 1)
+
+=== what index.ore holds can be used one folder up, and no further
+--- file shop/stock/index.ore
+rate: 3
+twice(n Number): n * 2
+tool {
+  half(n Number): n / 2
+}
+Box {
+  size Number
+  wide: size * 10
+}
+--- file shop/stock/inner.ore
+hidden: 1
+--- file shop/index.ore
+price: twice(rate) + (tool half 8) + Box(size: 1) wide
+--- file index.ore
+price
+--- ore .
+20
+--- file index.ore
+rate
+--- ore .
+index.ore line 1: rate is not known here
+(exit 2)
+--- file index.ore
+twice(4)
+--- ore .
+index.ore line 1: there is no operation twice here. One is written as in double(n Number): n * 2
+(exit 2)
+--- file index.ore
+tool half 8
+--- ore .
+index.ore line 1: tool is not known here
+(exit 2)
+--- file index.ore
+Box(size: 1)
+--- ore .
+index.ore line 1: Box is not known here
+(exit 2)
+--- file shop/index.ore
+price: hidden
+--- file index.ore
+price
+--- ore .
+shop/index.ore line 1: hidden is not known here
+(exit 2)
+
+=== what the index.ore of the app holds can be used in every folder
+--- file index.ore
+rate: 3
+twice(n Number): n * 2
+tool {
+  half(n Number): n / 2
+}
+Box {
+  size Number
+  wide: size * 10
+}
+a
+--- file a/index.ore
+a: b
+--- file a/b/index.ore
+b: c
+--- file a/b/c/index.ore
+c: twice(rate) + (tool half 8) + Box(size: 1) wide
+--- ore .
+20
+--- file more.ore
+hidden: 1
+--- file a/b/c/index.ore
+c: hidden
+--- ore .
+a/b/c/index.ore line 1: hidden is not known here
+(exit 2)
+
+=== a folder beside is not open
+--- file shop/index.ore
+rate: 3
+--- file mail/index.ore
+cost: rate + 1
+--- file index.ore
+cost
+--- ore .
+mail/index.ore line 1: rate is not known here
+(exit 2)
+
+=== the names of the folder itself come first
+--- file shop/index.ore
+rate: 3
+own: rate
+half(n Number): n / 2
+--- file index.ore
+rate: 5
+half(n Number): n / 20
+own
+rate
+half(20)
+--- ore .
+3
+5
+1
+
+=== a folder that is shown the same name from above and from below
+--- file index.ore
+rate: 5
+cost
+--- file a/index.ore
+cost: rate
+--- file a/b/index.ore
+rate: 3
+--- ore .
+a/index.ore line 1: two folders show rate: a/b, the app. Choose another name for one of them
+(exit 2)
+--- file a/index.ore
+rate: 4
+cost: rate
+--- ore .
+4
+
+=== two folders that show the same name
+--- file shop/index.ore
+rate: 3
+f(n Number): n * 2
+Box {
+  size Number
+}
+alone: 7
+--- file mail/index.ore
+rate: 4
+f(n Number): n * 3
+Box {
+  size Number
+}
+--- file desk/index.ore
+rate: 5
+--- file index.ore
+alone
+--- ore .
+7
+--- file index.ore
+rate
+f(2)
+Box(size: 1)
+b(x Box): 1
+--- ore .
+index.ore line 4: two folders show Box: mail, shop. Choose another name for one of them
+(exit 2)
+--- file index.ore
+rate
+f(2)
+Box(size: 1)
+x Box: 1
+--- ore .
+index.ore line 4: two folders show Box: mail, shop. Choose another name for one of them
+index.ore line 1: two folders show rate: desk, mail, shop. Choose another name for one of them
+index.ore line 2: two folders show f: mail, shop. Choose another name for one of them
+index.ore line 3: two folders show Box: mail, shop. Choose another name for one of them
+(exit 2)
+
+=== the name of the folder itself is meant also where another folder shares one like it
+--- file mail/index.ore
+Mail {
+  send() String
+}
+@share
+mail {
+  send: "shared"
+}
+--- file shop/index.ore
+mail: "of the shop"
+told(): mail
+--- file index.ore
+told()
+--- ore .
+"of the shop"
+--- file index.ore
+mail
+--- ore .
+index.ore line 1: two folders show mail: mail, shop. Choose another name for one of them
+(exit 2)
+--- file index.ore
+letter(): mail
+letter()
+--- ore .
+index.ore line 1: two folders show mail: mail, shop. Choose another name for one of them
+(exit 2)
+--- file index.ore
+desk {
+  @use(mail)
+  letter: mail send
+}
+desk letter
+--- ore .
+"shared"
+--- file shop/index.ore
+told(): mail send
+--- file index.ore
+told()
+mail send
+--- ore .
+"shared"
+"shared"
+--- file index.ore
+mail: "of the app"
+told()
+mail
+--- ore .
+shop/index.ore line 1: two folders show mail: mail, the app. Choose another name for one of them
+(exit 2)
+--- file shop/index.ore
+told(): "shop"
+--- ore .
+"shop"
+"of the app"
+
+=== what is shared is still asked for by its shared name, from any folder
+--- file shop/stock/index.ore
+Counter {
+  count() Number
+}
+@share(counter)
+realcounter {
+  count: 6
+  hidden: 7
+}
+rate: 3
+--- file mail/index.ore
+Mail {
+  total() Number
+}
+@share
+mail {
+  @use(counter)
+  total: counter count
+}
+--- file shop/index.ore
+both: rate + counter count
+--- file index.ore
+mail total
+both
+--- ore .
+6
+9
+--- file index.ore
+mail total
+--- file shop/index.ore
+n: realcounter count
+--- ore .
+shop/index.ore line 1: realcounter is not known here
+(exit 2)
+--- file shop/index.ore
+n: counter hidden
+--- ore .
+shop/index.ore line 1: a Counter does not know hidden. It knows: count
+(exit 2)

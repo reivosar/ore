@@ -1,0 +1,30 @@
+# A page for the guests of a small restaurant. Nothing here says what it looks like.
+# bin/ore examples/hana_kitchen, then open http://localhost:8000/hana_kitchen
+
+@policy {
+  name: not empty
+  people: 1 to 10
+}
+Booking {
+  day Date
+  people Number
+  name String
+}
+
+HanaKitchen {
+  welcome() String
+  book(booking) String
+}
+
+@share
+hana_kitchen {
+  @use(db)
+  welcome: "Dinner from six, every day. Tell us when you are coming, and we will keep a table."
+  book(booking): {
+    db bookings add booking
+    "See you on $(booking day), $(booking name)"
+  }
+}
+
+db tables
+page open hana_kitchen

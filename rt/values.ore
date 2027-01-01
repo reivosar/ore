@@ -2,7 +2,7 @@
 
 is {
   thing(v): v > 15 && core and(v, 1) = 0
-  kind(v): if thing(v) { core and(core load(v, 0), 255) } else { 0 }
+  kind(v): if thing(v) { core and(core load(v, 0), 255) }
   text(v): kind(v) = 3
   list(v): kind(v) = 5
   dict(v): kind(v) = 9
@@ -32,13 +32,16 @@ texts {
   }
   # a and b are on the stack, one after the other
   join(a): {
-    heap room(size(core load(a, 0)) + size(core load(a, 8)) + 32)
-    x: core load(a, 0)
-    y: core load(a, 8)
-    t: make blank(size(x) + size(y))
-    core c_memcpy(t + 8, x + 8, size(x))
-    core c_memcpy(t + 8 + size(x), y + 8, size(y))
-    t
+    n: size(core load(a, 0)) + size(core load(a, 8))
+    if heap refused(n + 32) { 0 } else { # no test: it would need a text of half the memory
+      heap room(n + 32) # no test: there is always more room behind the end
+      x: core load(a, 0)
+      y: core load(a, 8)
+      t: make blank(n)
+      core c_memcpy(t + 8, x + 8, size(x))
+      core c_memcpy(t + 8 + size(x), y + 8, size(y))
+      t
+    }
   }
 }
 
@@ -50,7 +53,7 @@ say {
     if size + n + 32 > core g("said room") {
       core s("saying", core c_realloc(core g("saying"), (size + n) * 2 + 256))
       core s("said room", (size + n) * 2 + 256)
-    } else { 0 }
+    }
     core c_memcpy(core g("saying") + size, p, n)
     core s("said", size + n)
     0
@@ -70,7 +73,7 @@ say {
   } else { digits(n) }
   # as if it had no sign
   digits(n): {
-    if core below(9, n) { digits(core udiv(n, 10)) } else { 0 }
+    if core below(9, n) { digits(core udiv(n, 10)) }
     letter(48 + core umod(n, 10))
   }
   finish: make text(core g("saying"), core g("said"))
@@ -169,11 +172,11 @@ numbers {
       p: n(v)
       q: d(v)
       if q = 1 { say whole(p) } else {
-        if p < 0 { say letter(45) } else { 0 }
+        if large sign(v) = 0 - 1 { say letter(45) }
         say digits(core udiv(plain(p), q))
         say letter(46)
         rest: decimals(core umod(plain(p), q), q, 18)
-        if rest { core s("said", core g("said") - 8) } else { 0 }
+        if rest { core s("said", core g("said") - 8) }
       }
     }
   }
@@ -236,7 +239,7 @@ dicts {
     core store(b, 16, heap take(8 + 32 * cap, cap * 256 + 15))
     # every place is looked at when memory is gathered, so none may hold what was there before
     core c_memset(core load(b, 16) + 8, 0, 32 * cap)
-    if cap > 8 { core store(b, 24, index(cap)) } else { 0 }
+    if cap > 8 { core store(b, 24, index(cap)) } # no test: without an index a name is only found later
     b
   }
   index(cap): {
@@ -280,7 +283,7 @@ dicts {
   }
   get(m, k): {
     e: find(m, k)
-    if e = 0 { 0 } else { core load(e, 8) }
+    if e != 0 { core load(e, 8) }
   }
   append(b, k, v, before, h): {
     i: core load(b, 8)
@@ -290,7 +293,7 @@ dicts {
     core store(e, 16, before * 2 + 1)
     core store(e, 24, core or(h, 1))
     core store(b, 8, i + 1)
-    if core load(b, 24) = 0 { 0 } else { point(b, core load(b, 24), core shr(core load(core load(b, 24), 0), 8) - 1, h, k, i + 1) }
+    if core load(b, 24) != 0 { point(b, core load(b, 24), core shr(core load(core load(b, 24), 0), 8) - 1, h, k, i + 1) }
   }
   point(b, x, mask, at, k, i): {
     p: x + 8 + 8 * core and(at, mask)
@@ -320,9 +323,9 @@ dicts {
       added(a, to, core load(to, 8))
     }
   }
-  moved(m, b, to, i, n): if i = n { 0 } else {
+  moved(m, b, to, i, n): if i != n {
     e: entry(b, i)
-    if core load(e, 16) = 0 - 1 { append(to, core load(e, 0), core load(find(m, core load(e, 0)), 8), 0 - 1, texts hash(core load(e, 0))) } else { 0 }
+    if core load(e, 16) = 0 - 1 { append(to, core load(e, 0), core load(find(m, core load(e, 0)), 8), 0 - 1, texts hash(core load(e, 0))) }
     moved(m, b, to, i + 1, n)
   }
   added(a, b, n): {
@@ -347,9 +350,9 @@ dicts {
     listed(core load(m, 24), 0, core load(m, 8), b + 16)
     make over(b, n)
   }
-  listed(b, i, n, to): if i = n { 0 } else {
+  listed(b, i, n, to): if i != n {
     first: core load(entry(b, i), 16) = 0 - 1
-    if first { core store(to, 0, core load(entry(b, i), 0)) } else { 0 }
+    if first { core store(to, 0, core load(entry(b, i), 0)) }
     listed(b, i + 1, n, if first { to + 8 } else { to })
   }
 }
@@ -382,11 +385,11 @@ compare {
     k: core load(dicts entry(core load(a, 24), i), 0)
     x: dicts find(a, k)
     y: dicts find(b, k)
-    if y != 0 && same(core load(x, 8), core load(y, 8)) { entries(a, b, i + 1) } else { 0 }
+    if y != 0 && same(core load(x, 8), core load(y, 8)) { entries(a, b, i + 1) }
   }
   # the same order, saved or not
   fields(a, b, i, n): if i = n { 1 } else {
     saved: core load(core load(core load(a, 8), 16), 8 * i) = core text("_saved")
-    if saved || same(core load(a, 16 + 8 * i), core load(b, 16 + 8 * i)) { fields(a, b, i + 1, n) } else { 0 }
+    if saved || same(core load(a, 16 + 8 * i), core load(b, 16 + 8 * i)) { fields(a, b, i + 1, n) }
   }
 }

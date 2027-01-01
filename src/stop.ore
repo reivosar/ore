@@ -58,7 +58,7 @@ stops {
     n: from size
     one: i -> irs at("catch", "", n, [irs of("list", "", [irs at("slot", "", i, [])]), irs at("slot", "", n, [])])
     all: irs of("list", "", lists numbers(0, n, []) map(i -> core run(one, i)))
-    IR(k: "block", s: "", i: 0, n: n + 1, d: 1, a: [all], l: (lists numbers(0, n, [])) reduce([], (l, i) -> (l add (from _at i)) add i), keys: [], line: 0)
+    IR(k: "block", s: "", i: 0, n: n + 1, d: 1, a: [all], l: (lists numbers(0, n, [])) reduce([], (l, i) -> (l add (from _at i)) add i), keys: [], line: 0) # no test: a block of ore has no line
   }
 
   # Asked before every line of an app that runs under ore debug.

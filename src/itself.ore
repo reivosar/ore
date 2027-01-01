@@ -2,12 +2,13 @@
 # All of it is started from the folder of ore.
 
 itself {
-  knows(a List): a size > 0 && ["--make", "--check", "--cover", "--break", "--notice", "--keep"] has a _at 0
+  knows(a List): a size > 0 && ["--make", "--check", "--narrow", "--cover", "--break", "--notice", "--keep"] has a _at 0
   start(a List): {
     given: lists part(a, 1, a size)
     a _at 0 when {
       "--make" -> if given size = 3 { make(given _at 0, given _at 1, given _at 2) } else { core failure("input", "write ore --make src rt and the new file") }
       "--check" -> if given size > 0 { check(given _at 0, lists part(given, 1, given size)) } else { core failure("input", "write ore --check and the ore to be checked") }
+      "--narrow" -> if given size = 1 { narrow(given _at 0) } else { core failure("input", "write ore --narrow and the ore to be checked") }
       "--break" -> breaks start(given)
       "--notice" -> breaks notice(given)
       "--keep" -> breaks keep
@@ -27,6 +28,26 @@ itself {
     ok: cases run(core real_path(ore), place, only, [])
     cases clear(place)
     if ok { done } else { main leave(1) }
+  }
+
+  # That ore makes one with hardly any memory, and all cases run against it. What happens only when the memory is full,
+  # which is rare otherwise, happens there all the time
+  narrow(ore String): {
+    place: cases room
+    for d in ["src", "rt"] { cases copy(d, place + "/" + d) }
+    made: made_narrow(core real_path(ore), place)
+    ok: made && cases run(place + "/narrow", place, [], [])
+    cases clear(place)
+    if ok { done } else { main leave(1) }
+  }
+  # src and rt are in the folder already
+  made_narrow(ore String, folder String): {
+    core file_write(folder + "/rt/rooms.ore", core file_read("tests/narrow.ore"))
+    x: programs start([ore, "--make", folder + "/src", folder + "/rt", folder + "/narrow"], ".", [], folder + "/narrowing")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 30000)
+    if end = done { programs stop(x) } else { done }
+    end = 0
   }
 
   # An ore with a mark in front of every line and branch does what make.sh does: it makes an ore, and runs all cases.
@@ -85,6 +106,8 @@ itself {
 #   --- serve .               start it, and leave it running
 #   --- ask GET /big          a request; below is the status and what comes back
 #   --- raw GET /big HTTP/1.1|Host: a      a request just as it is, with | between its lines. (65000 letters) is a text that long
+#   --- bare HEAD /big HTTP/1.1|Host: a     the status, how long the content is said to be, and all that came of it
+#   --- hold              someone comes, says nothing, and stays until the case ends
 #   --- zone America/New_York  where the clock is from here on. It is Asia/Tokyo before
 #   --- mirrors               two servers answer with the request they got; the settings MIRROR and OTHER say where
 #   --- wait 300              milliseconds
@@ -131,6 +154,8 @@ cases {
       {what: what, word: what _cut(0, at), rest: if at < what _size { what _cut(at + 1, what _size) } else { "" }, body: short(lists part(lines, heads _at i + 1, until) join "\n")}
     })
   }
+  # a row of more than 1000 x is told as (1234 x)
+  fewer(t String): if t _size > 1000 { t replace("xxxxxxxxxx+" pattern, w -> if w _size > 1000 { "(" + w _size text + " x)" } else { w }) } else { t }
   short(t String): if t ends "\n" { short(t _cut(0, t _size - 1)) } else { t }
 
   # Several at once. The answer says whether all of them passed
@@ -182,7 +207,7 @@ cases {
     core folder_make(place + "/app")
     port: free_port
     core set_cell("serves", done)
-    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo"] + settings, typed: "", found: found, mirrors: false, wrong: []}
+    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo"] + settings, typed: "", found: found, mirrors: false, held: [], wrong: []}
     r: { c parts reduce(s, (s, p) -> step(s, p)) wrong } | else(e) { [{what: "the case itself", want: "", got: e}] }
     if core cell("serves") = done { done } else { programs stop(core cell("serves")) }
     clear(place)
@@ -212,6 +237,7 @@ cases {
       core wait(numbers read(p rest))
       s
     }
+    "hold" -> s with {held: s held add core connect(s port)}
     "serve" -> {
       x: programs start([s ore] + words(p rest), s app, s settings, s place + "/said")
       core set_cell("serves", x)
@@ -262,15 +288,17 @@ cases {
       }
     }
     "ask" -> requests ask(s port, p rest) | else(e) { "no answer: " + e }
+    "bare" -> requests bare(s port, p rest) | else(e) { "no answer: " + e }
     "raw" -> requests raw(s port, p rest) | else(e) { "no answer: " + e }
+    "heads" -> requests heads(s port, p rest) | else(e) { "no answer: " + e }
     "editor" -> talker work(s, json read(p rest), short(s typed) split "\n")
     "said" -> core file_read(s place + "/said")
     else -> "the case has a part that is not known: " + p what
   }
   compared(s Dict, p Dict, got String): {
-    plain_one: short(plain(got)) replace(":" + s port text, ":(port)") replace(s app + "/", "")
+    plain_one: short(fewer(plain(got))) replace(":" + s port text, ":(port)") replace(s app + "/", "")
     shown: if s mirrors { plain_one replace(s found _at 0, "(mirror)") replace(s found _at 1, "(other)") } else { plain_one }
-    next: if ["said", "ask", "raw"] has p word { s } else { s with {typed: ""} }
+    next: if ["said", "ask", "raw", "heads"] has p word { s } else { s with {typed: ""} }
     if shown = p body || p body ends "(many)" && counted(shown, p body _cut(0, p body _size - 6)) { next } else { next with {wrong: s wrong add {what: p what, want: p body, got: shown}} }
   }
   # a number from 5 to 19
@@ -337,6 +365,27 @@ requests {
     core transmit(c, long((rest split "|") | join "\r\n") + "\r\n\r\n")
     told(c)
   }
+  # what a HEAD request gets: how long the content would be, and whatever comes of it
+  bare(port Number, rest String): {
+    c: core connect(port)
+    core transmit(c, (rest split "|" | join "\r\n") + "\r\nConnection: close\r\n\r\n")
+    all: to_the_end(c, "")
+    core close(c)
+    cut: core text_find(all, "\r\n\r\n", 0)
+    (all split " ") _at 1 + " " + (all captures ("Content-Length: ([0-9]+)" pattern)) _at 0 _at 0 + " " + all _cut(cut + 4, all _size)
+  }
+  to_the_end(c Number, got String): {
+    more: core receive(c)
+    if more = "" { got } else { to_the_end(c, got + more) }
+  }
+  # like raw, but what stands above the content is told, without its size
+  heads(port Number, rest String): {
+    c: core connect(port)
+    core transmit(c, (rest split "|" | join "\r\n") + "\r\n\r\n")
+    r: read(c)
+    core close(c)
+    [(r head split " ") _at 1] + (r fields filter(f -> f _at 0 != "content-length") map(f -> f _at 0 + ": " + f _at 1)) | join "\n"
+  }
   long(s String): {
     n: s captures ("\\(([0-9]+) letters\\)" pattern)
     if n size = 0 { s } else { s replace("($(n _at 0 _at 0) letters)", "a" repeat numbers read(n _at 0 _at 0)) }
@@ -361,7 +410,8 @@ requests {
   }
 }
 
-# Two servers that answer with the request they got. /to302/x sends on to /x, and /to302/http://... to that address
+# Two servers that answer with the request they got. /to302/x sends on to /x, and /to302/http://... to that address.
+# /bare/x does not say what the type of its answer is
 mirrors {
   made: [1, 2] map(i -> {
     l: core listen("127.0.0.1", 0)
@@ -381,7 +431,8 @@ mirrors {
     on: path captures("^/to([0-9]+)/(.*)\$" pattern)
     seen: r fields filter(f -> not (["host", "content-length", "user-agent"] has f _at 0) && f _at 1 != "*/*") map(f -> f _at 0 + ": " + f _at 1) | sort
     said: ([(r head split " ") _at 0 + " " + path] + seen + (if r content = "" { [] } else { [r content] })) join "\n"
-    if on size = 0 { send(c, "200 OK", "", said) } else { send(c, on _at 0 _at 0 + " On", "Location: " + (if on _at 0 _at 1 has ":" { on _at 0 _at 1 } else { "/" + on _at 0 _at 1 }) + "\r\n", "") }
+    plain: if path starts "/bare/" { "" } else { "Content-Type: text/plain\r\n" }
+    if on size = 0 { send(c, "200 OK", plain, said) } else { send(c, on _at 0 _at 0 + " On", plain + "Location: " + (if on _at 0 _at 1 has ":" { on _at 0 _at 1 } else { "/" + on _at 0 _at 1 }) + "\r\n", "") }
   }
-  send(c Number, status String, more String, said String): core transmit(c, "HTTP/1.0 " + status + "\r\n" + more + "Content-Type: text/plain\r\nContent-Length: " + said _size text + "\r\n\r\n" + said)
+  send(c Number, status String, more String, said String): core transmit(c, "HTTP/1.0 " + status + "\r\n" + more + "Content-Length: " + said _size text + "\r\n\r\n" + said)
 }

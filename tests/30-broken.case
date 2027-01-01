@@ -1,0 +1,712 @@
+=== long numbers are divided exactly, also where the first guess of a digit is too high
+--- type
+6748128446502486781413518057555089872472948373403523985774674953942821403894698731452975079452686072472667383447879104974049337076141012055322476025271141381636960245266934431894182683667173659381986504285745315868736995765461588432473858749456206119849151685810014141818532483261516098950821960922168 quotient 11118382800399074913588921844766339416840700049690001312882330426855095873880500344090450108078179653131898140593397222716990160429955507302447529709
+6748128446502486781413518057555089872472948373403523985774674953942821403894698731452975079452686072472667383447879104974049337076141012055322476025271141381636960245266934431894182683667173659381986504285745315868736995765461588432473858749456206119849151685810014141818532483261516098950821960922168 remainder 11118382800399074913588921844766339416840700049690001312882330426855095873880500344090450108078179653131898140593397222716990160429955507302447529709
+170141183539697394209058153162008952832 quotient 9223372041149743103
+170141183539697394209058153162008952832 remainder 9223372041149743103
+606934350763698701561916596104897294843998264643028216355849599342351290750915108366359468050350058197880253693518333203587372565138169576342375523586763 * 11118382800399074913588921844766339416840700049690001312882330426855095873880500344090450108078179653131898140593397222716990160429955507302447529709 + 9958488544810558996739802470633376427690029020092527161045515859965754404223722460922531207126281294747768932098012736200772353807219467889279280201 = 6748128446502486781413518057555089872472948373403523985774674953942821403894698731452975079452686072472667383447879104974049337076141012055322476025271141381636960245266934431894182683667173659381986504285745315868736995765461588432473858749456206119849151685810014141818532483261516098950821960922168
+"1.x5" number | else(e) { "no" }
+"12345678901234567890123.x5" number | else(e) { "no" }
+"12345678901234567890123." number | else(e) { "no" }
+--- ore
+606934350763698701561916596104897294843998264643028216355849599342351290750915108366359468050350058197880253693518333203587372565138169576342375523586763
+9958488544810558996739802470633376427690029020092527161045515859965754404223722460922531207126281294747768932098012736200772353807219467889279280201
+18446744073709551614
+8589934590
+true
+"no"
+"no"
+"no"
+
+=== a word that needs a value says so when there is none
+--- type
+[1] add
+[1] pad_left
+[1] pad_right
+[1] pair_with
+[1] shuffle
+[1] ask
+[1] map
+[1] filter
+[1] any
+[1] all
+[1] group
+[1] has
+[1] find
+[1] with
+[1] without
+[1] skip
+[1] cut
+[1] pieces
+[1] slices
+[1] repeat
+[1] captures
+[1] count_of
+[1] place_of
+[1] swap
+[1] split
+[1] starts
+[1] ends
+[1] replace
+[1] remainder
+[1] quotient
+[1] matches
+[1] shares
+[1] overlaps
+[1] in
+[1] roll
+[1] pick
+[1] reduce
+[1] put
+[1] add_to
+--- ore
+add takes one value, and something is missing
+pad_left takes one value, and something is missing
+pad_right takes one value, and something is missing
+pair_with takes one value, and something is missing
+shuffle takes one value, and something is missing
+ask takes one value, and something is missing
+map takes one value, and something is missing
+filter takes one value, and something is missing
+any takes one value, and something is missing
+all takes one value, and something is missing
+group takes one value, and something is missing
+has takes one value, and something is missing
+find takes one value, and something is missing
+with takes one value, and something is missing
+without takes one value, and something is missing
+skip takes one value, and something is missing
+cut takes 2 values, and something is missing
+pieces takes one value, and something is missing
+slices takes one value, and something is missing
+repeat takes one value, and something is missing
+captures takes one value, and something is missing
+count_of takes one value, and something is missing
+place_of takes one value, and something is missing
+swap takes 2 values, and something is missing
+split takes one value, and something is missing
+starts takes one value, and something is missing
+ends takes one value, and something is missing
+replace takes 2 values, and something is missing
+remainder takes one value, and something is missing
+quotient takes one value, and something is missing
+matches takes one value, and something is missing
+shares takes one value, and something is missing
+overlaps takes one value, and something is missing
+in takes one value, and something is missing
+roll takes one value, and something is missing
+pick takes one value, and something is missing
+reduce takes 2 values, and something is missing
+put takes 2 values, and something is missing
+add_to takes 2 values, and something is missing
+
+=== pieces of a text that are longer than a word of the processor
+--- type
+"abcdefghiabcdefghi" slices 9 | counts
+"abcdefghXabcdefghY" slices 9 | counts | size
+"0123456789abcdef0123456789abcdeF" slices 16 | counts | values | largest
+1 to 200000 | map(n -> "k$n") | counts | size
+1 to 60000 | map text | join | slices 12 | counts | values | sum
+(1 to 60000 | map text | join) slices 12 | unique | size
+--- ore
+{abcdefghi: 2, bcdefghia: 1, cdefghiab: 1, defghiabc: 1, efghiabcd: 1, fghiabcde: 1, ghiabcdef: 1, hiabcdefg: 1, iabcdefgh: 1}
+10
+1
+200000
+288883
+288883
+
+=== unique goes on well with many, and finds what is equal but not the same
+--- type
+1 to 200000 | map(n -> "k$(n remainder 1000)") | unique | size
+1 to 200000 | map(n -> n remainder 70000) | unique | size
+1 to 100000 | map(n -> 2026-01-01 + 1 day * (n remainder 3000)) | unique | size
+[3, 1, 3, 0.5, 0.5 near, 1 near, 1] unique
+[1, "1", 1, "1", true, done, true, done, [1], [1]] unique
+[10 ** 400, 10 ** 400 + 1, 10 ** 400] unique | size
+[1 second, 1000 ms, 2 seconds] unique
+[] unique
+--- ore
+1000
+70000
+3000
+[3, 1, 0.5]
+[1, "1", true, done, [1]]
+2
+[1 second, 2 seconds]
+[]
+
+=== the letters beside the alphabet are no letters, and a letter of several bytes is one letter
+--- type
+"a{b [c" matches ("\b\w" pattern)
+"aaab" matches ("(a*)*b" pattern)
+"abab" matches ("((a|b)*)*$" pattern) | first
+"xé" matches ("[é]" pattern)
+"あいう" matches ("[い]" pattern)
+"あいう" matches ("[^い]" pattern)
+"aéÿ߿ࠀ" matches ("[é-ࠀ]" pattern)
+--- ore
+["a", "b", "c"]
+["aaab"]
+"abab"
+["é"]
+["い"]
+["あ", "う"]
+["é", "ÿ", "߿", "ࠀ"]
+
+=== what an outer name means does not change from one thing to the next
+--- file index.ore
+Order {
+  price Number
+  name String
+}
+stock {
+  over(things List, limit Number): things | filter price > limit | map name
+  first_of(things List): things | map price
+  inner_first(things List, price Number): things | map price
+  same(x Optional[Order], y Optional[Order]): x = y
+  each_same(xs List, ys List): 1 to xs size | map(i -> same(xs at i, ys at i))
+}
+--- type
+stock over([Order(price: 1, name: "a"), Order(price: 5, name: "b"), Order(price: 7, name: "c")], 4)
+stock first_of [Order(price: 1, name: "a"), Order(price: 5, name: "b"), Order(price: 7, name: "c")]
+stock inner_first([Order(price: 1, name: "a"), Order(price: 5, name: "b"), Order(price: 7, name: "c")], 3)
+stock each_same([done, Order(price: 1, name: "a"), done, Order(price: 1, name: "a"), Order(price: 1, name: "a")], [Order(price: 1, name: "a"), done, Order(price: 1, name: "a"), Order(price: 1, name: "a"), Order(price: 2, name: "a")])
+--- ore
+["b", "c"]
+[1, 5, 7]
+[1, 5, 7]
+[false, false, false, true, false]
+
+=== the database takes "not" around two questions, and adds up what is very small
+--- file index.ore
+Order {
+  price Number
+  paid Bool
+}
+AZone {
+  name String
+}
+shop {
+  @use(db)
+  cheap(limit Number): db orders | filter(o -> not (o price > limit && o paid)) | map price
+  @use(db)
+  asked(limit Number): db orders | filter(o -> not (o price > limit && o paid)) | sql
+}
+--- file small.sql
+select sum(n) as n from (select 1e-19 as n union all select 2e-19)
+--- file endless.sql
+select 9e999 as n
+--- file left_out.sql
+select count(*) as n from orders where (/* if p > 2 { */ 2 > 1 and /* } */ 1 = 1)
+--- file first.sql
+select count(*) as n from orders where (/* if p > 2 { */ 5 > /* } */ 7)
+--- type
+db tables
+db orders add Order(price: 1, paid: true)
+db orders add Order(price: 9, paid: true)
+db orders add Order(price: 9, paid: false)
+shop cheap 5
+shop asked 5
+db a_zones add AZone(name: "Z") | name
+db a_zones | map name
+db small | map n
+db endless
+db left_out {p: 1} | map n
+db left_out {p: 3} | map n
+db first {p: 1} | map n
+db first {p: 3} | map n
+db orders add Order(price: 1e-300, paid: false) | price
+db orders | map price | smallest
+db orders | map price | smallest | root
+--- ore
+Order(price: 1, paid: true)
+Order(price: 9, paid: true)
+Order(price: 9, paid: false)
+[1, 9]
+"select * from orders where not ((\"price\" > ? and \"paid\" = 1))"
+"Z"
+["Z"]
+[3e-19]
+a number in the database is too large
+[3]
+[3]
+[3]
+[0]
+1e-300
+1e-300
+1e-150
+
+=== an interface with one operation is held against what comes in while running
+--- file index.ore
+Mail {
+  send(text String) String
+}
+post {
+  send(text String): "sent $text"
+}
+pigeon {
+  fly(text String): text
+}
+office {
+  tell(mail Mail): mail send "hi"
+}
+things: {post: post, pigeon: pigeon}
+--- type
+office tell (things find "post")
+office tell (things find "pigeon")
+--- ore
+"sent hi"
+mail should be a Mail, not pigeon
+
+=== what has failed is not tried again, and is told the same way after the memory was cleaned
+--- file index.ore
+bad: {
+  screen show "worked out"
+  "x" number
+}
+--- type
+bad
+1 to 3000000 | map(n -> "$n") | size
+1 to 3000000 | map(n -> "$n") | size
+bad
+--- ore
+worked out
+"x" is not a number
+  index.ore line 3: "x" number
+3000000
+3000000
+"x" is not a number
+  index.ore line 3: "x" number
+
+=== a text that got shorter ends where it ends, also in memory that was used before
+--- file notes.txt
+hello
+--- type
+1 to 3000000 | map(n -> "xxxxxxxxxxxxxxxx$n") | size
+1 to 3000000 | map(n -> "xxxxxxxxxxxxxxxx$n") | size
+1 to 3000000 | map(n -> "xxxxxxxxxxxxxxxx$n") | size
+1 to 30 | map(i -> files find (("X" repeat i) + "notes.txt" + ("X" repeat i) | replace("X", "")) | read | trim) | unique
+--- ore
+3000000
+3000000
+3000000
+["hello"]
+
+=== a CSV may have a letter of two bytes before one of one byte
+--- file e.csv
+name,n
+é,1
+ß;,2
+--- type
+files find "e.csv" | read | csv | map(r -> r name)
+--- ore
+["é", "ß;"]
+
+=== a policy is not written with is, and an operation may stand in the first line
+--- file index.ore
+joined(a String, b String): a + b
+screen show (joined "1" "2")
+--- file other.ore
+@policy {
+  name: is empty
+}
+Other {
+  name String
+}
+--- ore index.ore
+12
+--- ore other.ore
+other.ore line 2: the line should end before empty
+(exit 2)
+
+=== an operation that asks itself with two values is known from its first word on, also at the prompt
+--- type
+longer(n Number, s String): if n < 1 { s } else { longer (n - 1) (s + "x") }
+longer 3 "a"
+--- ore
+"axxx"
+
+=== only the same comparison again and again is told to be one
+--- file index.ore
+kind_of(x String): if x has "a" { 1 } else if x has "b" { 2 } else { 3 }
+--- file index.test.ore
+kind_of "a"
+1
+--- ore test
+note: index.ore line 1: 2 questions are asked in a row. Write one on each line, as in when { price = 0 -> "free", sold -> "gone", else -> "for sale" }
+1 passed, 0 failed, 1 note
+(exit 1)
+
+=== one who comes and says nothing keeps nobody waiting
+--- file index.ore
+big: 1 + 1
+api open big
+--- serve .
+--- hold
+--- hold
+--- ask GET /big
+200 2
+--- raw
+400 {"error":"this is not a request"}
+--- hold
+--- ask GET /big
+200 2
+
+=== what would take for ever, or more than the memory, is refused at once
+--- file a.ore
+m: "a" repeat 200000
+n: 10 ** 30
+{ m repeat 10 ** 9 } | else(e) { e }
+{ 1 to 10 ** 12 - 1 } | else(e) { e }
+{ (1 to 200000) map(i -> m) | join } | else(e) { e }
+{ m replace("a", m) } | else(e) { e }
+{ (m + m) slices 200000 } | else(e) { e }
+{ 2 ** n } | else(e) { e }
+{ 2 ** -n } | else(e) { e }
+{ 10 ** 10000001 } | else(e) { e }
+{ 1.5 decimals n } | else(e) { e }
+{ 1.5 decimals 100001 } | else(e) { e }
+{ (1.5 near) decimals n } | else(e) { e }
+1.5 decimals 100000 | size
+1 ** n
+0 ** n
+-1 ** (n + 1)
+1.5 round n
+-1.25 round 1100
+-1.25 round 1101
+1.5 near round n
+{ 15 round(-n) } | else(e) { e }
+--- ore a.ore
+"this is too long for the memory of this computer"
+"this is too long for the memory of this computer"
+"this is too long for the memory of this computer"
+"this is too long for the memory of this computer"
+"this is too long for the memory of this computer"
+"this number is too large"
+"this number is too large"
+"this number is too large"
+"a number has at most 100000 places, not 1000000000000000000000000000000"
+"a number has at most 100000 places, not 100001"
+"a number has at most 100000 places, not 1000000000000000000000000000000"
+100002
+1
+0
+-1
+1.5
+-1.25
+-1.25
+1.5
+"this number is too large"
+
+=== lists that are only parts of others are made again and again, and the memory stays small
+--- file index.ore
+work {
+  nothing_left(n Number, l List[Number]): if n = 0 { l } else { nothing_left(n - 1, [1, 2, 3] skip 9) }
+  firsts(n Number, all List[Number], l List[Number]): if n = 0 { l } else { firsts(n - 1, all, all cut(1, 2)) }
+}
+work nothing_left(3000000, [1])
+work firsts(1000000, [1, 2, 3], [1])
+--- ore .
+[]
+[1, 2]
+
+=== what every core has made is still there after the cores have worked again
+--- file index.ore
+work {
+  spin(n Number, s Number): if n = 0 { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
+  made(k Number): 1 to 200 | map(i -> [spin(5000, i) * 0 + i, "text $(i * k)"])
+  both: {
+    a: made(1)
+    b: made(1000)
+    wrong: 1 to 200 | filter(i -> (a at i) != [i, "text $i"] || (b at i) != [i, "text $(i * 1000)"])
+    wrong size
+  }
+}
+work both
+--- ore .
+0
+
+=== one who works for long keeps nobody waiting
+--- file index.ore
+work {
+  @use(clock, screen)
+  spin(n Number, s Number): if n = 0 { s } else { spin(n - 1, (s * 31 + n) remainder 1000003) }
+  long: {
+    r: spin(20000000, 1)
+    screen show "the long one $(r > 0)"
+  }
+  short: {
+    clock wait 50 ms
+    screen show "the short one"
+  }
+}
+@async work long
+work short
+--- ore .
+the short one
+the long one true
+
+=== where it failed: one of several that are worked out at the same time
+--- file index.ore
+stock {
+  @use(clock)
+  slow(n Number): {
+    clock wait 100 ms
+    1 / n
+  }
+  all_of(n Number): {
+    a: slow(1)
+    b: slow(n)
+    c: slow(2)
+    a + b + c
+  }
+}
+stock all_of 0
+--- ore .
+nothing can be divided by 0
+  index.ore line 5: 1 / n
+  index.ore line 9: b: slow(n)
+  index.ore line 11: a + b + c
+  index.ore line 14: stock all_of 0
+(exit 1)
+
+=== two dicts of the same size with other names
+--- file index.ore
+{a: 1} = {b: 1}
+{a: 1, b: 2} = {b: 2, a: 1}
+{a: 1, b: 2} = {a: 1, c: 2}
+--- ore .
+false
+true
+false
+
+=== a text that is longer than the memory was until then
+--- file index.ore
+("x" repeat 80000000) size
+--- ore .
+80000000
+
+=== a pattern that needs more states than are kept
+--- file index.ore
+letters(n Number, x Number, out List[String]): if n = 0 { out | join } else { letters(n - 1, (x * 1103515245 + 12345) remainder 2147483648, out add (if (x quotient 65536) remainder 2 = 0 { "a" } else { "b" })) }
+long: letters(20000, 7, [])
+found: long captures ("^([ab]*a[ab]{12})" pattern) | first | first
+lists: long characters
+end: 1 to 20 | filter(k -> (lists at (20001 - 12 - k)) = "a") | first
+found size = 20000 - end + 1
+--- ore .
+true
+
+=== numbers that look like places in the memory stay what they are while others are moved
+--- file index.ore
+big: "x" repeat 40000000
+go(n Number): if n = 0 { churn(20) } else { go(n - 16777216) + n }
+churn(n Number): if n = 0 { 0 } else { churn(n - 1) + ("y" repeat 1000000 | size) - 1000000 }
+big size
+go(1099511627776) = 16777216 * 65536 * 65537 / 2
+big size
+--- ore .
+40000000
+true
+40000000
+
+=== thousands of different pieces of a text, counted in two ways
+--- file index.ore
+text: 1 to 6000 | map(i -> "$((i * 7919) remainder 6007 + 1000)") | join
+pieces: text slices 4
+quick: text slices 4 | counts
+slow: pieces counts
+quick = slow
+quick size
+--- ore .
+true
+9589
+
+=== what has no price is left out of a sum
+--- file index.ore
+Thing {
+  name String
+  price Optional[Number]
+}
+db tables
+db transaction {
+  db things add Thing(name: "a", price: 2)
+  db things add Thing(name: "b")
+  db things add Thing(name: "c", price: 0.5)
+}
+db totals
+--- file totals.sql
+select sum(price) as total from things
+--- ore .
+Thing(name: "c", price: 0.5)
+total
+  2.5
+
+=== what a thing of an unknown type knows is told, down to names of one letter
+--- file index.ore
+@policy { name: not empty }
+Box {
+  name String
+  a: 1
+  bb: 2
+}
+all: [Box(name: "x"), 5] | reverse
+{ (all at 2) foo } | else(e) { e }
+--- ore .
+"Box does not know foo. It knows: name, a, bb"
+
+=== a HEAD request gets what stands above the content, and nothing else
+--- file index.ore
+hello: "hi"
+api open hello
+--- serve .
+--- bare GET /hello HTTP/1.1|Host: here
+200 4 "hi"
+--- bare HEAD /hello HTTP/1.1|Host: here
+200 4 
+
+=== an answer that does not say of what type it is
+--- mirrors
+--- file index.ore
+settings { mirror String }
+(settings mirror + "/bare/x") fetch
+--- ore .
+"GET /bare/x"
+
+=== long lines come in order, from their first letter to their last
+--- file index.ore
+screen show "first"
+screen show "begin" + ("x" repeat 65532) + "end"
+screen show "begin" + ("x" repeat 65500)
+screen show "begin" + ("x" repeat 40000)
+screen show "begin" + ("x" repeat 40000)
+screen show "last"
+--- ore .
+first
+begin(65532 x)end
+begin(65500 x)
+begin(40000 x)
+begin(40000 x)
+last
+
+=== an empty line goes out before ore waits
+--- file index.ore
+screen show ""
+clock wait 1 ms
+screen show "after"
+--- ore .
+
+after
+
+=== a program that makes nothing but numbers that are near
+--- file index.ore
+go(n Number, x Number): if n = 0 { x } else { go(n - 1, x * (1 near)) }
+go(5000000, 1.5 near)
+--- ore .
+1.5
+
+=== a program that makes nothing but records
+--- file index.ore
+Box {
+  a Number
+  b Number
+  c Number
+}
+go(n Number, x Box): if n = 0 { x } else { go(n - 1, Box(a: n, b: x a, c: 3)) }
+go(3000000, Box(a: 1, b: 2, c: 3))
+--- ore .
+Box(a: 1, b: 2, c: 3)
+
+=== a program that makes nothing but short lists
+--- file index.ore
+go(n Number, x List): if n = 0 { x } else { go(n - 1, [n, x first, 3]) }
+go(3000000, [1, 2, 3])
+--- ore .
+[1, 2, 3]
+
+=== every core adds to one list, and each gets its own
+--- file index.ore
+base: (["a"] add "b") add "c"
+spin(n Number, x Number): if n = 0 { x } else { spin(n - 1, (x * 7 + 1) remainder 1009) }
+work(mark String): 1 to 400 | map(i -> [spin(3000, i), (base add "$mark$i")] last)
+one: work "x"
+two: work "y"
+one size + two size
+one numbered | filter(l -> l item != ["a", "b", "c", "x$(l place)"])
+two numbered | filter(l -> l item != ["a", "b", "c", "y$(l place)"])
+base
+--- ore .
+800
+[]
+[]
+["a", "b", "c"]
+
+=== lists, dicts and mixed things that are there once
+--- file index.ore
+[{a: 1, b: 2}, {b: 2, a: 1}] unique size
+[1, "1", 1] unique
+[[1], [1], ["1"]] unique
+--- ore .
+1
+[1, "1"]
+[[1], ["1"]]
+
+=== an operation may be called open
+--- file index.ore
+door { open(who String): "come in, $who" }
+door open "Ann"
+--- ore .
+"come in, Ann"
+
+=== what is opened needs a name at the top
+--- file index.ore
+go(b Number): { api open b }
+go 3
+--- ore .
+index.ore line 1: api open takes a name that is given at the top
+(exit 2)
+
+=== an API whose operation only waits is asked with GET
+--- file index.ore
+Shop {
+  rest() String
+}
+@share
+shop {
+  @use(clock)
+  rest: {
+    clock wait 1 ms
+    "rested"
+  }
+}
+slow: {
+  clock wait 1 ms
+  "done"
+}
+api open slow
+api open shop
+--- serve .
+--- ask GET /shop/rest
+200 "rested"
+--- ask GET /slow
+200 "done"
+--- raw GET /a+b HTTP/1.1|Host: here|
+404 {"error":"/a+b is not found"}
+--- heads POST /slow HTTP/1.1|Host: here|Content-Length: many
+400
+x-content-type-options: nosniff
+content-type: application/json
+connection: close
+
+=== an API that is opened at the prompt
+--- type
+there: "http://127.0.0.1:" + (settings find "PORT") + "/hello"
+there fetch | else(e) { "closed" }
+hello: "hi"
+api open hello
+there fetch
+--- ore
+"closed"
+GET  http://localhost:(port)/hello
+"hi"

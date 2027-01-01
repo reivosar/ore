@@ -138,6 +138,7 @@ Lexer {
     }
   }
 
+  too_long: Token(kind: "num", text: "", n: 0, d: 1, line: 0, space: false) # no test: its text says what it is
   number(i Number, line Number, space Bool): when {
     dated(i) -> {
       t: src _cut(i, i + 10)
@@ -148,7 +149,7 @@ Lexer {
       long: number_end i
       if long - i > 18 || power(number_end i) > 0 {
         t: src _cut(i, long + power long) split "_" | join
-        {found: Token(kind: "num", text: t, n: 0, d: 1, line: line, space: space), to_place: long + power long}
+        {found: too_long with {text: t, line: line, space: space}, to_place: long + power long}
       } else {
         r: amount(i, 0, 1, 0, false, line)
         j: r to_place

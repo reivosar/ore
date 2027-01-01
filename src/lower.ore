@@ -103,6 +103,7 @@ World {
   types Dict      # id: Def
   names Dict      # folder: the names that can be used in it, each {how, id, kind, does}
   kinds Dict      # folder: the types that can be used in it, name: id
+  lent Dict       # folder: {names, twins}, what other folders show it (see from_others)
   queries Dict    # folder/name of a .sql file: its path
   policies Dict   # folder: what policies { } says there, name: its rules
   lib Bool
@@ -399,7 +400,7 @@ Lowerer {
     core bit_and(p does, 4) != 0 -> blame(p, k, mixed)
     last -> blame(p, k, too_early)
     else -> {
-      Lowerer(world: world, file: file, folder: folder, cur: cur, within: "", op: op) expr(Node(kind: "mark", text: "async", n: 0, d: 1, line: k line, kids: [k, k], next: 0), e)
+      Lowerer(world: world, file: file, folder: folder, cur: cur, within: "", op: op) expr(k with {kind: "mark", text: "async", kids: [k, k]}, e)
     }
   }
   # whoever asks this operation may do it inside a transaction, which is known only when it runs
@@ -418,7 +419,7 @@ Lowerer {
     v: expr(k kids _at 0, e)
     if k kids _count < 2 { v } else {
       want: written(k kids _at 1)
-      if want = "" { blame(v, k, if known instead(k kids _at 1 text) != "" { known instead(k kids _at 1 text) } else { k kids _at 1 text + " is not known here" }) } else { fitted(v, want, k, k text) with {kind: want} }
+      if want = "" { blame(v, k, if known instead(k kids _at 1 text) != "" { known instead(k kids _at 1 text) } else { unseen(k kids _at 1 text) }) } else { fitted(v, want, k, k text) with {kind: want} }
     }
   }
 
@@ -450,7 +451,9 @@ Lowerer {
       }
     }
   }
-  unknown(w String): if core dict_has(known kinds, w) || known objects has w { w + " has to be asked for: write @use(" + w + ")" } else if ["today", "now"] has w { "the clock knows " + w + ": write clock " + w } else { w + " is not known here" }
+  unknown(w String): if w = "network" || known objects has w { w + " has to be asked for: write @use(" + w + ")" } else if ["today", "now"] has w { "the clock knows " + w + ": write clock " + w } else { unseen w }
+  # two folders that show the same name leave nobody knowing which one is meant
+  unseen(w String): if not world lib && core dict_has(core dict_get(world lent, folder) twins, w) { core dict_get(core dict_get(world lent, folder) twins, w) } else { w + " is not known here" }
 
   self_ir(e Env): irs at("slot", "", core dict_get(e slots, "self"), [])
 
@@ -493,7 +496,8 @@ Lowerer {
   # the database is told which folder is asking
   target(t Dict): if t how = "db" { piece(irs of("new", "Database", [irs of("str", folder, [])]), "db") with {does: 16} } else { Piece(ir: irs of("global", t id, []), kind: t kind, does: t does, wrong: []) }
 
-  own_call(n Node, e Env): {
+  own_call(n Node, e Env): if world lib || in_object(n text) || core dict_has(core dict_get(world names, folder), n text) { asked_here(n, e) } else { bad(n, unseen(n text)) }
+  asked_here(n Node, e Env): {
     mine: in_object(n text)
     id: if mine { cur } else { core dict_get(core dict_get(world names, folder), n text) id }
     to: if mine { self_ir(e) } else { irs of("global", id, []) }
@@ -601,7 +605,7 @@ Lowerer {
         gather(all, irs of("send", w, irs_of(all)), "unknown")
       }
       w = "empty" && to kind starts "Optional[" -> gather([to], irs of("call", "checks.nothing", [irs of("global", "checks", []), to ir]), "Bool")
-      to kind = "api" && w = "open" -> opened(n, e)
+      w = "open" && (["api", "page"] has to kind) -> opened(n, to kind, e)
       to kind = "db" && w != "run" -> table(n, to, e)
       known signs has w && not (world has_def(to kind) && core dict_has(world def(to kind) ops, w)) -> {
         b0: expr(n kids _at 1, e)
@@ -754,10 +758,12 @@ Lowerer {
       d: world def(k)
       if not core dict_has(d ops, w) { done } else {
         s: core dict_get(d ops, w)
-        if d folder != folder && not (s promise) && k != cur { done } else { s }
+        if not open_to(d) && not (s promise) && k != cur { done } else { s }
       }
     }
   }
+  # whether all of it can be used in this folder, and not only what an interface lists
+  open_to(d Def): d folder = folder || projects near({name: (d file split "/") last, folder: d folder}, folder)
   # When only running shows what the thing is, a list and a text are still asked for their first and last
   of_any(r IR, w String, e Env): {
     x: irs at("slot", "", e about, [])
@@ -806,7 +812,7 @@ Lowerer {
   knows_text(k String): when {
     world has_def(k) -> {
       d: world def(k)
-      mine: d folder = folder
+      mine: open_to d
       words: (d attrs filter(a -> not (a starts "_"))) + (core dict_keys(d ops) filter(w -> not (w starts "_") && (mine || core dict_get(d ops, w) promise)))
       words join ", "
     }
@@ -891,7 +897,7 @@ Lowerer {
   make(n Node, e Env): {
     id: type_id(n text)
     when {
-      id = "" -> bad(n, n text + " is not known here")
+      id = "" -> bad(n, unseen(n text))
       not world has_def(id) -> made_by_ore(n, e)
       else -> {
         d: world def(id)
@@ -991,14 +997,14 @@ Lowerer {
   }
 
   # api open shop
-  opened(n Node, e Env): {
+  opened(n Node, what String, e Env): {
     x: n kids _at 1
-    if x kind != "word" { bad(n, "api open takes the name of an object or of a line") } else {
+    if x kind != "word" { bad(n, what + " open takes the name of an object or of a line") } else {
       found: named(x, e)
       when {
         found = done -> bad(x, unknown(x text))
         not world has_def(found kind) || not (found ir k = "global") -> {
-          if found ir k != "global" { bad(x, "api open takes a name that is given at the top") } else { open_ir(x text, "", found, []) }
+          if found ir k != "global" { bad(x, what + " open takes a name that is given at the top") } else { open_ir(what, x text, found, []) }
         }
         else -> {
           d: world def(found kind)
@@ -1007,29 +1013,53 @@ Lowerer {
             if world has_def(id) { world def(id) } else { done }
           }
           when {
-            d object && listed = done -> bad(x, "api open " + x text + " needs an interface: write " + conventions type_name(x text) + " { } with what can be asked")
-            not d object && not interface(found kind) -> open_ir(x text, "", found, [])
+            d object && listed = done -> bad(x, what + " open " + x text + " needs an interface: write " + conventions type_name(x text) + " { } with what can be asked")
+            not d object && not interface(found kind) -> open_ir(what, x text, found, [])
             else -> {
               lost: if d object { not_kept(found kind, listed id) } else { "" }
               real: if world has_def(found ir s) { world def(found ir s) } else { d }
-              p: open_ir(x text, listed id, found, dicts values(listed ops) map(s -> {
+              p: open_ir(what, x text, found, dicts values(listed ops) map(s -> {
                 o: if core dict_has(real ops, s word) { core dict_get(real ops, s word) } else { s }
-                [s word, s params, s kinds, core bit_and(o does, 2) != 0]
+                irs of("list", "", [irs of("str", s word, []), words_ir(s params), words_ir(s kinds), irs of(if core bit_and(o does, 2) != 0 { "true" } else { "false" }, "", [])] + (if what = "page" { [irs of("list", "", all_fields(real, s, e))] } else { [] }))
               }))
-              if lost = "" { p } else { blame(p, x, x text + " does not answer " + lost + " the way " + listed name + " lists it") }
+              unasked: if what = "page" { dicts values(listed ops) reduce([], (out, s) -> out + (s kinds filter(k -> stands_for_object(k)) map(k -> s word + " needs " + a_kind(k)))) } else { [] }
+              if unasked size > 0 { blame(p, x, unasked _at 0 + ", which nobody can write on a page") } else if lost = "" { p } else { blame(p, x, x text + " does not answer " + lost + " the way " + listed name + " lists it") }
             }
           }
         }
       }
     }
   }
-  open_ir(name String, listed String, found Piece, ops List): {
+  open_ir(what String, name String, found Piece, ops List): {
     path: if world has_def(found ir s) { world def(found ir s) folder } else { "" }
-    entries: ops map(o -> {
-      irs of("list", "", [irs of("str", o _at 0, []), irs of("list", "", o _at 1 map(x -> irs of("str", x, []))), irs of("list", "", o _at 2 map(x -> irs of("str", x, []))), irs of(if o _at 3 { "true" } else { "false" }, "", [])])
-    })
-    Piece(ir: irs of("call", "doors.open", [irs of("global", "doors", []), irs of("str", path, []), irs of("str", name, []), irs of("str", found ir s, []), irs of("list", "", entries)]), kind: "Done", does: 2, wrong: found wrong)
+    to: if what = "api" { "doors" } else { "pages" }
+    Piece(ir: irs of("call", to + ".open", [irs of("global", to, []), irs of("str", path, []), irs of("str", name, []), irs of("str", found ir s, []), irs of("list", "", ops)]), kind: "Done", does: 2, wrong: found wrong) # no test: for what changes something it does not matter whether it waits too
   }
+  words_ir(all List): irs of("list", "", all map(x -> irs of("str", x, [])))
+  stands_for_object(kind String): {
+    k: if kind starts "Optional[" { doors inner(kind) } else { kind }
+    world has_def(k) && (world def(k) object || interface(k))
+  }
+
+  # What a page asks for, so that an operation gets its values: [path, name, kind, rules, the types around it that can be left out]. A type is asked for by its attributes
+  all_fields(real Def, s Sig, e Env): (lists numbers(0, s params size, [])) reduce([], (out, i) -> out + fields(s params _at i, s params _at i, s kinds _at i, ruled_in(real, "_check_" + s word, s params _at i), [], [], e))
+  fields(path String, name String, kind String, rules List, around List, seen List, e Env): {
+    k: if kind starts "Optional[" { doors inner(kind) } else { kind }
+    if world has_def(k) && not (seen has k) {
+      d: world def(k)
+      more: if kind starts "Optional[" { around add path } else { around }
+      (lists numbers(0, d attrs size, [])) filter(i -> not (d attrs _at i starts "_")) reduce([], (out, i) -> out + fields(path + "." + d attrs _at i, d attrs _at i, d kinds _at i, ruled_in(d, "_check", d attrs _at i), more, seen add k, e))
+    } else {
+      each_one: projects node("list", "", rules map(r -> projects node("list", "", [projects node("str", r text, [], r line)] + r kids, r line)), 0) # no test: its line is never told
+      [irs of("list", "", [irs of("str", path, []), irs of("str", name, []), irs of("str", kind, []), expr(projects quiet_block(each_one), e) ir, words_ir(around)])]
+    }
+  }
+  # the rules for one name, as far as they can be known before there is a value. They stand in the operation that looks at them (see checking)
+  ruled_in(d Def, word String, name String): if not core dict_has(d ops, word) { [] } else {
+    items: core dict_get(d ops, word) node kids _at 1 kids _at 0 kids
+    items filter(r -> r text = name) reduce([], (out, r) -> out + (r kids filter(k -> k kind = "needs" && foreseen(k))))
+  }
+  foreseen(n Node): n kind != "word" && (n kids all(k -> foreseen(k)))
 }
 
 # A name decides its type: order is an Order, orders is a list of them.
@@ -1082,6 +1112,6 @@ conventions {
   # OrderItem is kept in order_items
   small(name String): {
     b: texts bytes(name)
-    core text_join((lists numbers(0, b _count, [])) map(i -> if b _at i >= 65 && b _at i <= 90 { (if i = 0 { "" } else { "_" }) + core text_of([b _at i + 32]) } else { core text_of([b _at i]) }))
+    core text_join((lists numbers(0, b _count, [])) map(i -> if ascii large(b _at i) { (if i = 0 { "" } else { "_" }) + core text_of([b _at i + 32]) } else { core text_of([b _at i]) }))
   }
 }

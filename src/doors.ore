@@ -188,13 +188,17 @@ doors {
 
   # api open. ops holds [word, names, kinds, whether it changes something]; a line that was opened has none.
   open(folder String, name String, id String, ops List): {
-    parts: if folder = "" { [] } else { folder split "/" }
-    path: "/" + (if parts size > 0 && parts last = name { parts } else { parts add name } | join "/")
+    path: path_of(folder, name)
     entries: if ops size = 0 { [{path: path, id: id, word: "", names: [], kinds: [], changes: false}] } else {
       ops map(o -> {path: path + "/" + o _at 0, id: id, word: o _at 0, names: o _at 1, kinds: o _at 2, changes: o _at 3})
     }
     core share("open", opened + entries)
     done
+  }
+  # the object shop in the folder shop is at /shop
+  path_of(folder String, name String): {
+    parts: if folder = "" { [] } else { folder split "/" }
+    "/" + (if parts size > 0 && parts last = name { parts } else { parts add name } | join "/")
   }
   opened: if core shared("open") = done { [] } else { core shared("open") }
 }
@@ -207,9 +211,13 @@ http {
   serve: {
     l: core listen(host, port)
     core share("serving", true)
-    for d in doors opened { core out((if d changes { "POST" } else { "GET " }) + " http://" + (if host = "127.0.0.1" { "localhost" } else { host }) + ":" + port text + d path + "\n") }
+    for p in pages opened { core out("PAGE " + outer_address + p path + "\n") }
+    for d in doors opened { core out((if d changes { "POST" } else { "GET " }) + " " + outer_address + d path + "\n") }
     waiting(l)
   }
+  outer_address: "http://" + (if host = "127.0.0.1" { "localhost" } else { host }) + ":" + port text
+  # whether anything was opened
+  wanted: doors opened size > 0 || pages opened size > 0
   waiting(l Number): {
     c: core accept(l) | else(e) { 0 - 1 }
     if c < 0 { core wait(10) } else { core task(() -> talk(c, "")) }
@@ -242,9 +250,9 @@ http {
           if core dict_has(fields, "expect") { core transmit(c, "HTTP/1.1 100 Continue\r\n\r\n") } else { done }
           all: body_of(c, [head _cut(cut + 4, head _size)], head _size - cut - 4, size)
           if all = done { done } else {
-            answer: reply(first _at 0, first _at 1, all _cut(0, size))
+            answer: answered({method: first _at 0, address: first _at 1, fields: fields, body: all _cut(0, size)})
             ends: core dict_has(fields, "connection") && core dict_get(fields, "connection") lower = "close" || first _at 2 = "HTTP/1.0"
-            send(c, answer _at 0, answer _at 1, answer _at 2, ends, first _at 0 = "HEAD")
+            send(c, answer _at 0, answer _at 1, "Content-Type: " + (if answer size > 3 { answer _at 3 } else { "application/json" }) + "\r\n" + answer _at 2, ends, first _at 0 = "HEAD")
             if ends { done } else { all _cut(size, all _size) }
           }
         }
@@ -252,7 +260,7 @@ http {
     }
   }
   refuse(c Number, status Number, text String): {
-    send(c, status, json write({error: text}), "", true, false)
+    send(c, status, json write({error: text}), "Content-Type: application/json\r\n", true, false)
     done
   }
   head_of(c Number, got String, from Number): when {
@@ -269,31 +277,39 @@ http {
       if more = "" { done } else { body_of(c, parts add more, n + more _size, size) }
     }
   }
-  names: {_200: "OK", _400: "Bad Request", _404: "Not Found", _405: "Method Not Allowed", _411: "Length Required", _413: "Content Too Large", _422: "Unprocessable Content", _431: "Request Header Fields Too Large", _500: "Internal Server Error"}
+  names: {_200: "OK", _303: "See Other", _400: "Bad Request", _403: "Forbidden", _404: "Not Found", _405: "Method Not Allowed", _411: "Length Required", _413: "Content Too Large", _422: "Unprocessable Content", _431: "Request Header Fields Too Large", _500: "Internal Server Error"}
   send(c Number, status Number, body String, extra String, ends Bool, bare Bool): {
-    core transmit(c, "HTTP/1.1 " + status text + " " + core dict_get(names, "_" + status text) + "\r\nContent-Type: application/json\r\nX-Content-Type-Options: nosniff\r\nContent-Length: " + body _size text + "\r\n" + extra + (if ends { "Connection: close\r\n" } else { "" }) + "\r\n" + (if bare { "" } else { body }))
+    core transmit(c, "HTTP/1.1 " + status text + " " + core dict_get(names, "_" + status text) + "\r\nX-Content-Type-Options: nosniff\r\nContent-Length: " + body _size text + "\r\n" + extra + (if ends { "Connection: close\r\n" } else { "" }) + "\r\n" + (if bare { "" } else { body }))
   }
 
-  # [status, content, more header lines]
-  reply(method String, address String, body String): {
-    ask: core text_find(address, "?", 0)
-    path: decoded(if ask < 0 { address } else { address _cut(0, ask) }, false) | else(e) { "" }
+  # [status, content, more header lines, type]. Without a type it is JSON
+  answered(r Dict): {
+    halves: r address split "?"
+    path: decoded(halves first, false) | else(e) { "" }
+    query: r address skip (halves first | size) + 1
     doors_here: doors opened filter(d -> d path = path)
+    page: { pages answer(r with {path: path, query: query}, doors_here size > 0) } | else(e) { [refused(r method + " " + path, "unexpected", e + trails surprising("unexpected", core trail()), []) status, "something went wrong", "", "text/plain"] } # no test: nothing is known that comes to this else
+    if page = done { reply(r method, path, query, r body, doors_here) } else { page }
+  }
+  reply(method String, path String, query String, body String, doors_here List): {
     if doors_here size = 0 { [404, json write({error: path + " is not found"}), ""] } else {
       d: doors_here _at 0
       wanted: if d changes { "POST" } else { "GET" }
       if method != wanted && not (wanted = "GET" && method = "HEAD") { [405, json write({error: "use " + wanted}), "Allow: " + wanted + "\r\n"] } else {
-        {
-          # what was wrong is known only where the request ran
-          r: core renew(core shared("again"), () -> { ["", ask_door(d, if ask < 0 { "" } else { address _cut(ask + 1, address _size) }, body)] } | else(e) { [core cell("kind"), e, core trail(), checks told(e)] })
-          if r _at 0 = "" { [200, json write(r _at 1), ""] } else {
-            stops unexpected(r _at 0, r _at 1)
-            refused(method + " " + path, r _at 0, r _at 1 + trails surprising(r _at 0, r _at 2), r _at 3)
-          }
-        } | else(e) { refused(method + " " + path, core cell("kind"), e + trails surprising(core cell("kind"), core trail()), []) }
+        r: safe(method + " " + path, () -> ask_door(d, query, body))
+        told: {error: r text}
+        [r status, json write(if r status = 200 { r value } else if r errors size = 0 { told } else { core dict_put(told, "errors", r errors) }), ""]
       }
     }
   }
+  # What was worked out, {status: 200, value}, or why not, {status, text, errors}. What was wrong is known only where the request ran
+  safe(what String, do Block): {
+    r: core renew(core shared("again"), () -> { ["", core run(do)] } | else(e) { [core cell("kind"), e, core trail(), checks told(e)] })
+    if r _at 0 = "" {{status: 200, value: r _at 1, text: "", errors: []}} else {
+      stops unexpected(r _at 0, r _at 1)
+      refused(what, r _at 0, r _at 1 + trails surprising(r _at 0, r _at 2), r _at 3)
+    }
+  } | else(e) { refused(what, core cell("kind"), e + trails surprising(core cell("kind"), core trail()), []) } # no test: nothing is known that comes here
   refused(what String, kind String, e String, all List): {
     status: kind when {
       "input" -> 400
@@ -303,8 +319,7 @@ http {
     }
     logs failed(what, e)
     # what nobody expected is written down here, and not told to the outside
-    told: {error: if status = 500 { "something went wrong" } else { e replace("\n", ", ") }}
-    [status, json write(if all size = 0 { told } else { core dict_put(told, "errors", all) }), ""]
+    {status: status, value: done, text: if status = 500 { "something went wrong" } else { e replace("\n", ", ") }, errors: all}
   }
   ask_door(d Dict, query String, body String): {
     core set_cell("written", "")
@@ -460,6 +475,9 @@ envelope {
 }
 
 api {
+}
+
+page {
 }
 
 network {

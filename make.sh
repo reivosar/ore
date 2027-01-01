@@ -9,6 +9,8 @@ bin/ore --make src rt "$new/ore"
 cmp "$new/again" "$new/third"
 # the ore that is known to work looks at the new one
 bin/ore --check "$new/again"
+# once more with hardly any memory, so that everything moves all the time
+bin/ore --narrow "$new/again"
 # what is new is broken on purpose. A mistake that no test notices, or a case that could never fail, ends this here
 bin/ore --break
 mv "$new/again" bin/ore

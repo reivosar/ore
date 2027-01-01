@@ -1,0 +1,12 @@
+# How much is made before it is worth looking for what is still in use. The tests put tests/narrow.ore in its place,
+# where that happens all the time.
+rooms {
+  # a heap spreads over at least so much. What is not touched costs nothing
+  least: 4294967296 # no test: it changes only how often the memory is cleaned
+  # it fits in the fast memory of the processor
+  young: 12582912 # no test: it changes only the time
+  # the cores share it
+  each_core: 1572864 # no test: it changes only the time
+  # how much there may be, when so much is still in use
+  full(live): live * 3 # no test: it changes only the time
+}
