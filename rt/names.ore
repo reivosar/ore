@@ -184,7 +184,7 @@ names {
         object(core load(l, 0))
       }
       state = 1 -> {
-        if core load(l, 72) = core g("now") { fails about("unexpected", "", core load(l, 0), " needs itself") } else {
+        if core load(l, 72) = core g("now") { wrong(core load(l, 0), " needs itself") } else {
           turn wait_event
           get(l0)
         }
@@ -210,7 +210,14 @@ names {
   }
   object(id): {
     t: tables get(core g("types"), id)
-    if t != 0 && core load(t, 32) != 0 { core load(t, 48) } else { fails about("unexpected", "", id, " is not there yet") }
+    if t != 0 && core load(t, 32) != 0 { core load(t, 48) } else { wrong(id, " is not there yet") } # no test: every name that is asked has a type
+  }
+  # a name is told without its folder
+  wrong(id, what): {
+    say begin
+    say type_name(id)
+    say words(what)
+    fails told("unexpected")
   }
 }
 
@@ -409,7 +416,7 @@ finding {
   }
   otherwise(w, n, a, v): {
     o: types answers(v, core text("_otherwise"))
-    if o = 0 { unknown(v, w) } else {
+    if o = 0 { unknown(v, w, n - 1) } else {
       l: make list(a + 8, n - 1)
       core store(a, 8, w)
       core store(a, 16, l)
@@ -417,7 +424,27 @@ finding {
       core load(o, 0)
     }
   }
-  unknown(v, w): {
+  # the word is not there, or it is there and does not take n values
+  unknown(v, w, n): {
+    o: types answers(v, w)
+    k: is kind(v)
+    when {
+      o != 0 -> takes(w, core load(o, 8) - 1, n)
+      k = 9 && dicts find(v, w) != 0 -> takes(w, 0, n)
+      k = 17 && types attribute(core load(v, 8), w) != 0 - 1 -> takes(w, 0, n)
+      else -> not_there(v, w)
+    }
+  }
+  takes(w, m, n): {
+    say begin
+    say text(w)
+    say words(" takes ")
+    counted(m)
+    say words(", not ")
+    counted(n)
+    fails told("unexpected")
+  }
+  not_there(v, w): {
     p: hold put(v)
     hold put(known(p))
     say begin

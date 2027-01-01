@@ -1,0 +1,685 @@
+=== an object says itself how many values its words take
+--- file index.ore
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+  rest: 5
+  find(a Number, b Number): a * b
+  twice(n Number): self marks(n, n)
+  nothing_more: two marks + one rest
+}
+two {
+  marks: 3
+  rest(n Number): n * 10
+}
+one marks(2, 3)
+one marks 2 3
+one size 4
+one rest + 1
+two rest 2 + 1
+one find(5, 6)
+one twice 4
+one nothing_more
+two marks
+two marks + 1
+[3, 4] size
+--- ore .
+5
+5
+4
+6
+30
+30
+8
+8
+3
+4
+2
+
+=== where a value is asked, what not everyone takes stands in ( )
+--- file index.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  size(n Number): n
+  add(a Number, b Number): a + b
+  map: 7
+  near_by(a Number, b Optional[Number]): a + (b | else 100)
+}
+Shelf { near_by: 1 }
+order_one: Order(price: 10)
+Team(marks: [1, 2]) marks sum
+order_one marks(2)
+order_one marks(2) + 1
+order_one marks(order_one price)
+order_one marks([1, 2, 3] size)
+order_one size(3)
+order_one add(1, 2)
+order_one map()
+order_one near_by(1)
+order_one near_by(1, 2)
+Shelf() near_by
+if Team(marks: [1]) marks = [1] { "y" } else { "n" }
+[3, 4] size
+[3, 4] add 5
+[1, 2] map(n -> n + 1)
+--- ore .
+3
+20
+21
+100
+30
+3
+3
+7
+101
+3
+1
+"y"
+2
+[3, 4, 5]
+[2, 3]
+
+=== the words of types go before those of objects, and it does not matter which is read first
+--- file a.ore
+desk { taxed(a Number, b Number): a + b }
+Order {
+  price Number
+  taxed(rate Number): price * rate
+}
+x: Order(price: 10)
+x taxed 2
+x taxed 2 + 1
+desk taxed(1, 2)
+--- ore a.ore
+20
+30
+3
+--- file b.ore
+Order {
+  price Number
+  taxed(rate Number): price * rate
+}
+desk { taxed(a Number, b Number): a + b }
+x: Order(price: 10)
+x taxed 2
+x taxed 2 + 1
+desk taxed(1, 2)
+--- ore b.ore
+20
+30
+3
+
+=== what is given in another number than is taken
+--- file a.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks 2
+--- ore a.ore
+a.ore line 13: marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+(exit 2)
+--- file b.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks
+--- ore b.ore
+b.ore line 13: marks takes one value here, which stands in ( ), as in marks(...)
+(exit 2)
+--- file c.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks()
+--- ore c.ore
+c.ore line 13: marks takes one value here, which stands in ( ), as in marks(...)
+(exit 2)
+--- file d.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks(1, 2, 3)
+--- ore d.ore
+d.ore line 13: marks is never asked with 3 values
+(exit 2)
+--- file e.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks order_one price
+--- ore e.ore
+e.ore line 13: marks takes one value here, which stands in ( ), as in marks(...)
+(exit 2)
+--- file f.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one map
+--- ore f.ore
+f.ore line 13: map takes one value, and something is missing. Where it takes none, it is written map()
+(exit 2)
+--- file g.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+one marks 1
+--- ore g.ore
+g.ore line 13: marks takes 2 values, and something is missing
+(exit 2)
+--- file h.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+one marks(1)
+--- ore h.ore
+h.ore line 13: marks takes 2 values, not 1
+(exit 2)
+--- file i.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+two marks 1
+--- ore i.ore
+i.ore line 13: marks takes no value
+(exit 2)
+--- file j.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+two marks(1)
+--- ore j.ore
+j.ore line 13: marks takes no value
+(exit 2)
+--- file k.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one price "x"
+--- ore k.ore
+k.ore line 13: price takes no value
+(exit 2)
+--- file l.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+two other
+--- ore l.ore
+l.ore line 13: a two does not know other. It knows: marks
+(exit 2)
+--- file m.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+one size
+--- ore m.ore
+m.ore line 13: size takes one value, and something is missing
+(exit 2)
+--- file n.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks 2026-01-01
+order_one marks Order
+--- ore n.ore
+n.ore line 13: marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+(exit 2)
+--- file o.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks (1)
+--- ore o.ore
+o.ore line 13: marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+(exit 2)
+--- file p.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks [1]
+--- ore p.ore
+p.ore line 13: marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+(exit 2)
+--- file q.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks "a $(1)"
+--- ore q.ore
+q.ore line 13: marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+(exit 2)
+--- file r.ore
+Team { marks List[Number] }
+Order {
+  price Number
+  marks(n Number): price * n
+  map: 7
+}
+one {
+  marks(a Number, b Number): a + b
+  size(n Number): n
+}
+two { marks: 3 }
+order_one: Order(price: 10)
+order_one marks 3 days
+--- ore r.ore
+r.ore line 13: marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+(exit 2)
+
+=== a word of ore that types give values, each in another number
+--- file index.ore
+Shelf { size(n Number): n }
+Box { size(a Number, b Number): a * b }
+Shelf() size(3)
+Box() size(3, 4)
+"abc" size
+--- ore .
+3
+12
+3
+--- file one.ore
+Shelf { size(n Number): n }
+Shelf() size 3
+--- ore one.ore
+one.ore line 2: size does not take the same everywhere, so what it takes stands in ( ), as in size(...)
+(exit 2)
+--- file two.ore
+Shelf { size(n Number): n }
+Box { size(a Number, b Number): a * b }
+Box() size()
+--- ore two.ore
+two.ore line 3: size takes 2 values here, which stands in ( ), as in size(...)
+(exit 2)
+
+=== what a folder does not show says nothing about names elsewhere
+--- file index.ore
+Shelf { marks(n Number): n + 1 }
+Box { marks: 1 }
+counter: Shelf()
+second: Shelf()
+counter marks(5)
+second marks(6)
+--- file shop/inner.ore
+counter { marks: 100 }
+--- file shop/index.ore
+Shop { marks() Number }
+@share
+shop { marks: counter marks }
+--- file shop/deep/index.ore
+Post { marks() Number }
+@share
+post { marks: 4 }
+second { marks: 100 }
+--- ore .
+6
+7
+
+=== at the prompt the real one is asked, and not the stand-in of the tests
+--- file index.ore
+Mail { send(text String) String }
+@share(mail)
+real_mail { send(text String): "real " + text }
+@share(mail, test)
+false_mail { send(text String): "false " + text }
+desk {
+  @use(mail)
+  tell: mail send "x"
+}
+--- type
+desk tell
+shop {
+  @use(mail)
+  tell: mail send "y"
+}
+shop tell
+--- ore
+"real x"
+"real y"
+
+=== what a value is shows only while it runs
+--- file index.ore
+A {
+  price Number
+  marks(n Number): price * n
+  deep(a Number, b Number): a + b
+  plain: 9
+}
+B {
+  name String
+  marks: 77
+  plain(n Number): n
+}
+C { name(n Number): n }
+pick_one(t String): when { t = "a" -> A(price: 2), t = "b" -> B(name: "x"), else -> t json }
+a: pick_one "a"
+b: pick_one "b"
+a marks(3)
+b marks
+{ a marks } | else(e) { e }
+{ b marks(3) } | else(e) { e }
+{ b name(3) } | else(e) { e }
+{ a plain(1) } | else(e) { e }
+{ b plain } | else(e) { e }
+{ a deep(1, 2) } | else(e) { e }
+[a, b] map(x -> { x marks } | else(e) { e })
+[a, b] map(x -> { x marks(1) } | else(e) { e })
+(pick_one "{\"marks\": 4}") marks
+{ (pick_one "{\"marks\": 4}") marks(1) } | else(e) { e }
+{ (pick_one "{\"mark\": 4}") marks(1) } | else(e) { e }
+--- ore .
+6
+77
+"marks takes one value, not no value"
+"marks takes no value, not one value"
+"name takes no value, not one value"
+"plain takes no value, not one value"
+"plain takes one value, not no value"
+3
+["marks takes one value, not no value", 77]
+[2, "marks takes no value, not one value"]
+4
+"marks takes no value, not one value"
+"Dict does not know marks. It knows: mark, add_to, empty, filter, find, has, keys, map, pairs, put, size, text, to_json, values, with, without"
+
+=== a name that is made nearby is not the object of that name
+--- file index.ore
+Shelf { marks(n Number): n + 1 }
+Box { marks: 1 }
+one { marks(a Number, b Number): a + b }
+desk {
+  look(one Shelf): one marks(5)
+  ask: one marks(5, 6)
+}
+desk look Shelf()
+desk ask
+[Shelf()] map(one -> one marks(7))
+--- ore .
+6
+11
+[8]
+
+=== every folder has its own objects
+--- file index.ore
+app_wide { marks(a Number): a }
+app_wide marks 1
+shop marks 1 2
+mail_box marks 3
+--- file shop/index.ore
+shop { marks(a Number, b Number): a + b + (counter marks) + (app_wide marks 1000) }
+--- file shop/counter.ore
+counter { marks: 100 }
+--- file mail/index.ore
+mail_box { marks(a Number): a + (counter marks(1, 1, 1)) }
+--- file mail/counter.ore
+counter { marks(a Number, b Number, c Number): a + b + c }
+--- ore .
+1
+1103
+6
+
+=== what is shared under the name of its interface
+--- file index.ore
+inner_desk tell 5
+--- file desk/index.ore
+inner_desk {
+  @use(mail)
+  tell(n Number): mail marks n + 1
+}
+Paper { marks: 0 }
+--- file post/index.ore
+Mail { marks(n Number) Number }
+@share(mail)
+smtp_mail { marks(n Number): n * 2 }
+--- ore .
+12
+
+=== the prompt knows how many values each object takes
+--- type
+one { marks(a Number, b Number): a + b }
+two { marks: 3 }
+Order { marks(n Number): n }
+one marks 1 2
+two marks
+Order() marks 4
+Order() marks(4)
+two { marks(n Number): n + 1 }
+two marks 5
+one marks(1, 2)
+--- ore
+3
+3
+marks does not take the same everywhere, so what it takes stands in ( ), as in marks(...)
+4
+6
+3
+
+=== at the prompt a name can become something else, after it was used too
+--- type
+x: 1
+x
+x: 2
+x
+desk { price: 3 }
+desk price
+desk { price: 4 }
+desk price
+x { price: 5 }
+x price
+desk: 6
+desk
+desk { price: 7 }
+desk price
+x: desk price + 1
+x
+--- ore
+1
+2
+3
+4
+5
+6
+7
+8
+
+=== ore tidy reads words that not everyone takes alike
+--- file a.ore
+one { marks(a Number, b Number): a + b }
+two { marks: 3 }
+one marks   1 2
+two   marks
+--- ore tidy a.ore
+a.ore is laid out
+--- ore a.ore
+3
+3
+
+=== a query with the name of an operation that takes none
+--- file recent.sql
+select 1 as x where 1 = /* n */ 1
+--- file index.ore
+paper { recent: 4 }
+Shelf { recent(a Number, b Number): a + b }
+db recent {n: 1} | size
+paper recent
+Shelf() recent(1, 2)
+--- ore .
+1
+4
+3
+--- file more/recent.sql
+select 1 as x where 1 = /* n */ 1
+--- file more/index.ore
+db recent {n: 1} 5
+--- ore more
+more/index.ore line 1: the line should end before a number
+(exit 2)
+
+=== what an attribute is called, and an object takes a value for
+--- file a.ore
+Order {
+  price Number
+}
+shop {
+  price(name String): name size
+}
+o: Order(price: 10)
+shop price "tea"
+o price
+o price "tea"
+--- ore a.ore
+a.ore line 10: price does not take the same everywhere, so what it takes stands in ( ), as in price(...)
+(exit 2)

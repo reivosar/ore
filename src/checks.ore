@@ -329,6 +329,7 @@ checking {
     k starts "Optional[" -> holding("optional", k, line)
     k starts "List[" -> holding("listof", k, line)
     k starts "Dict[" -> holding("dictof", k, line)
+    k starts "MultiDict[" -> holding("multidictof", doors inner(k), line)
     else -> projects node("typed", (k split "/") last, [], line)
   }
 

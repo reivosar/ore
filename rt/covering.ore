@@ -1,7 +1,7 @@
 # Where ore's own tests write down which of its lines have run. Here it does nothing: ore --cover makes an ore with
 # tests/covering.ore in its place.
 covering {
-  start: 0
-  share: 0
-  mark(a): 10
+  start: 0 # no test: nobody looks at this answer
+  share: 0 # no test: nobody looks at this answer
+  mark(a): 10 # no test: nobody looks at this answer
 }

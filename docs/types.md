@@ -29,13 +29,14 @@
 | `Dict[String, Number]` | `{apple: 120, pear: 80}` |
 | `Optional[Number]` | `1`, or nothing |
 | `List[List[Number]]` | `[[1, 2], [3]]` |
-| `Dict[String, List[Number]]` | `{ann: [1, 2]}` |
+| `MultiDict[String, Number]` | `{ann: [1, 2]}`: any number of values under each name |
 | `List[Optional[Number]]` | `[1, done, 3]` |
 
-- The key of a `Dict` is always a `String`. `List` and `Dict` alone hold anything.
-- `{ann: [1, 2]} add_to("ann", 3)` is `{ann: [1, 2, 3]}`. A name that is not there yet begins with that one.
-- In the database a list of records has a table of its own. A `Dict` and a list of lists are one column, written as JSON, and so they are in a web address.
-- Only `List`, `Dict`, and `Optional` hold other types.
+- The key of a `Dict` and of a `MultiDict` is always a `String`. `List` and `Dict` alone hold anything.
+- `add_to` puts one more under a name: `{ann: [1, 2]} add_to("ann", 3)` is `{ann: [1, 2, 3]}`. A name that is not there yet begins with that one.
+- A `MultiDict[String, Number]` is a `Dict[String, List[Number]]`, and each can be given where the other is asked for. Only `find` is different: for a name that is not there a `MultiDict` answers `[]`, and a `Dict` fails.
+- In the database a list of records has a table of its own. A `Dict`, a `MultiDict`, and a list of lists are one column, written as JSON, and so they are in a web address.
+- Only `List`, `Dict`, `MultiDict`, and `Optional` hold other types.
 
 ## What may be left out
 
@@ -78,7 +79,7 @@ Order {
 | `Number` | `round` `floor` `ceiling` `absolute` `quotient` `remainder` `root` `near` `decimals` `to` `sine` `cosine` `tangent` `arctangent` `exponential` `logarithm` `character` `text` `to_json` |
 | `String` | `size` `empty` `first` `last` `skip` `cut` `characters` `words` `lines` `pieces` `slices` `split` `has` `starts` `ends` `place_of` `count_of` `matches` `captures` `replace` `swap` `trim` `upper` `lower` `reverse` `repeat` `pad_left` `pad_right` `number` `code` `bytes` `date` `json` `csv` `to_json` `base64` `from_base64` `sha256` `pattern` |
 | `List` | `size` `empty` `at` `first` `last` `skip` `cut` `add` `+` `put` `pieces` `slices` `map` `filter` `any` `all` `reduce` `sort` `reverse` `unique` `group` `flat` `numbered` `pair_with` `has` `find` `place_of` `count_of` `counts` `sum` `average` `largest` `smallest` `join` `bytes` `to_json` `to_csv` |
-| `Dict` | `size` `empty` `keys` `values` `pairs` `has` `find` `put` `add_to` `with` `without` `map` `filter` `to_json` |
+| `Dict`, `MultiDict` | `size` `empty` `keys` `values` `pairs` `has` `find` `put` `add_to` `with` `without` `map` `filter` `to_json` |
 
 - `pieces 3` cuts into threes. `slices 3` takes three from every place.
 - `counts` tells how often each one is there. `numbered` gives each one its `place` and `item`.

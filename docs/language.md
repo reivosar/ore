@@ -22,7 +22,8 @@ taxed: price * 1.1
 - A word that takes a value takes the calculation to its right, and stops before a comparison, `&&`, and `||`: `title has "a" && price > 3` asks two things.
 - A word that takes a condition, such as `filter`, `any`, or `all`, takes everything up to `|` or a closing bracket.
 - A word that takes no value takes nothing: in `order price * 2`, `order price` comes first.
-- Two or more values go in parentheses right after the word: `sums between(1, 5)`. A word takes the same number of values everywhere in an app.
+- Two or more values go in parentheses right after the word: `sums between(1, 5)`. How many a word takes is said by the one who is asked.
+- An object is known by its name, so `shop price "tea"` and `desk price` can stand side by side. What type a value has shows only later. So where two types differ, what the word takes stands in parentheses: `order price(2)`. Forgetting that is reported before running.
 - What stands between `if` and its `{ }` is one question. `amount + 1 when { }` compares `amount + 1`.
 - `{ }` is a `Dict` when its last line is `name: value`, or when it is empty. Otherwise it holds steps, and the last one is the answer.
 - In `filter price > 1000`, `price` is the attribute of each item. If the items have none, it is the name from outside.

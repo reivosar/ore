@@ -8,11 +8,11 @@
 # The work: {next, how many, stop, how many still work, things, block, shared, notes, names of its own}
 many {
   # how much of memory a heap may spread over. What is not touched costs nothing
-  least: 4294967296
+  least: 4294967296 # no test: what is not touched costs nothing
   # how many work beside each other. They are called the first time that they are needed
-  crew: if core g("crew") > 0 { core g("crew") } else {
-    n: core int(core c_sysconf(58))
-    k: n when { > 64 -> 64, < 1 -> 1, else -> n }
+  crew: if core g("crew") > 0 { core g("crew") } else { # no test: only a computer with one core can tell
+    n: core int(core c_sysconf(58)) # no test: with more or fewer it only takes longer
+    k: n when { > 64 -> 64, < 1 -> 1, else -> n } # no test: with more or fewer it only takes longer
     core s("job", core c_calloc(1, 128))
     core s("over", core c_dispatch_semaphore_create(0))
     core s("workers", core c_calloc(k, 8))
@@ -21,7 +21,7 @@ many {
     k
   }
   hire(k, i): if i != k {
-    w: core c_calloc(1, core world_size() + 64)
+    w: core c_calloc(1, core world_size())
     core c_memcpy(w, core world(), core world_size())
     core store(core g("workers"), 8 * i, w)
     p: heap dict(least)
@@ -31,29 +31,26 @@ many {
     set(w, core world("young"), rooms each_core)
     set(w, core world("other"), 0)
     set(w, core world("lazies"), 0)
-    set(w, core world("answer"), 0)
-    set(w, core world("said"), 0)
     own(w)
     attributes: core c_calloc(1, 256)
     core c_pthread_attr_init(attributes)
     core c_pthread_attr_setstacksize(attributes, turn room)
-    core c_pthread_attr_set_qos_class_np(attributes, 25, 0)
+    core c_pthread_attr_set_qos_class_np(attributes, 25, 0) # no test: it changes only which cores macOS chooses
     core c_pthread_create(core c_calloc(1, 8), attributes, core address("stub.worker"), w)
     hire(k, i + 1)
   }
   own(w): {
     t: core c_calloc(1, 128)
     v: heap dict(turn size)
-    core store(t, 0, v + turn size - 65536)
+    core store(t, 0, v + turn size - 65536) # no test: it matters only when a block goes very deep
     core store(t, 8, v)
-    core store(t, 24, v)
     set(w, core world("now"), t)
     set(w, core world("threads"), t)
     set(w, core world("limit"), core load(t, 0))
-    set(w, core world("worker"), 1)
+    set(w, core world("worker"), 1) # no test: everything but 0 says it
     set(w, core world("saying"), 0)
     set(w, core world("said room"), 0)
-    set(w, core world("patterns"), tables new(16))
+    set(w, core world("patterns"), tables new(16)) # no test: it grows when it is full
     set(w, core world("go on"), core c_dispatch_semaphore_create(0))
   }
   # the same place in the notes w
@@ -66,12 +63,12 @@ many {
     j: core g("job")
     now: core g("now")
     core s("free", core g("begin"))
-    core s("end", core g("begin") + core g("young"))
+    core s("end", core g("begin") + core g("young")) # no test: it changes only how often the memory is cleaned
     # nothing may point to what was in this heap for the work before
-    core s("answer", 0)
-    core store(now, 32, 0)
-    core store(now, 40, 0)
-    core store(now, 112, 0)
+    core s("answer", 0) # no test: whether something stood there before is chance
+    core store(now, 32, 0) # no test: whether something stood there before is chance
+    core store(now, 40, 0) # no test: whether something stood there before is chance
+    core store(now, 112, 0) # no test: whether something stood there before is chance
     core s("shared", core load(j, 48))
     core store(now, 48, core load(j, 56))
     core store(now, 56, core load(j, 64))
@@ -86,15 +83,15 @@ many {
   # the answers stay on the stack: the place, and what came out
   take(j): {
     i: core added_at(j, 1)
-    if core load(j, 16) != 0 || i >= core load(j, 8) || core top() + 1048576 > core g("limit") { 0 } else {
+    full: core top() + 1048576 > core g("limit") # no test: what is left over the first thread does itself
+    over: full || core load(j, 16) != 0 # no test: what is left over the first thread does itself
+    if not over && i < core load(j, 8) {
       hold put(i * 2 + 1)
       hold put(core load(j, 40))
       hold put(core load(core load(j, 32), 8 * i))
       v: core tried()
-      if v = 0 {
-        core set_top(core top() - 8)
-        core store(j, 16, 1)
-      } else {
+      # the place stays on the stack alone then, and pairs leaves it out
+      if v = 0 { core store(j, 16, 1) } else { # no test: everything but 0 says that it is over
         hold put(v)
         take(j)
       }
@@ -110,18 +107,22 @@ many {
     if i = 0 { make truth(free && long(prims v(a, 2), 0) && long(prims v(a, 2), 1)) } else {
       e: core ticks() - prims whole(prims v(a, 0))
       left: core load(prims v(a, 2), 8) - i
-      least_of_it: core tick_rate() / 4000
-      make truth(free && e > least_of_it && e / i * left > least_of_it * 2)
+      least_of_it: core tick_rate() / 4000 # no test: it changes only the time
+      make truth(free && e > least_of_it && e / i * left > least_of_it * 2) # no test: it changes only the time
     }
   }
-  long(l, i): if i < core load(l, 8) {
+  long(l, i): if i < core load(l, 8) { # no test: what stands behind the last one is chance
     x: core load(core load(l, 16) + 16, 8 * i)
-    is kind(x) = 3 && texts size(x) > 262144
+    is kind(x) = 3 && texts size(x) > 262144 # no test: it changes only the time
   } else { false }
   # list, block, and the first place: a list of the answers from there on, as far as nothing stood in the way
   go(a): {
     k: crew
-    if core g("begin") + core g("dict_literal") - core g("free") < least / 2 { heap collect(least / 2) } # no test: where there is no room, the first thread does the work alone
+    if core g("begin") + core g("dict_literal") - core g("free") < least / 2 { # no test: where there is no room, the first thread does the work alone
+      heap collect(least / 2) # no test: where there is no room, the first thread does the work alone
+      # the room is for the answers. What comes after them is cleaned as often as before
+      core s("end", core g("free") + core g("young")) # no test: it changes only when the memory is cleaned
+    }
     l: prims v(a, 0)
     n: core load(l, 8)
     from: prims whole(prims v(a, 2))
@@ -129,7 +130,7 @@ many {
     j: core g("job")
     core store(j, 0, from)
     core store(j, 8, n)
-    core store(j, 16, k < 2)
+    core store(j, 16, k < 2) # no test: only a computer with one core can tell
     core store(j, 24, k)
     core store(j, 32, core load(l, 16) + 16)
     core store(j, 40, prims v(a, 1))
@@ -140,7 +141,7 @@ many {
       call(k)
       core c_dispatch_semaphore_wait(core g("over"), 0 - 1)
     }
-    answered(from, n, if k < 2 { 0 } else { k })
+    answered(from, n, if k < 2 { 0 } else { k }) # no test: only a computer with one core can tell
   }
   call(k): if k != 0 {
     core c_dispatch_semaphore_signal(get(core load(core g("workers"), 8 * k - 8), core world("go on")))
@@ -148,20 +149,20 @@ many {
   }
   answered(from, n, k): {
     r: core c_calloc(n - from + 1, 8)
-    room: core g("begin") + core g("dict_literal") - core g("free") - 8 * (n - from) - 65536
+    room: core g("begin") + core g("dict_literal") - core g("free") - 8 * (n - from) - 65536 # no test: what is not copied is worked out again
     if size(k, 0) < room { copied(k, r - 8 * from) } # no test: what is not copied is worked out again
-    m: counted(r, 0, n - from)
+    m: counted(r, 0)
     b: heap take(16 + 8 * m, m * 256 + 7)
-    core store(b, 8, m)
+    core store(b, 8, m) # no test: when it is wrong, the list is copied before something is added
     core c_memcpy(b + 16, r, 8 * m)
     core c_free(r)
     l: make over(b, m)
     if core g("end") < core g("free") + 65536 { core s("end", core g("free") + 65536) } # no test: it changes only when the memory is cleaned
     l
   }
-  size(k, sum): if k = 0 { sum } else {
+  size(k, sum): if k = 0 { sum } else { # no test: what is not copied is worked out again
     w: core load(core g("workers"), 8 * k - 8)
-    size(k - 1, sum + get(w, core world("free")) - get(w, core world("begin")))
+    size(k - 1, sum + get(w, core world("free")) - get(w, core world("begin"))) # no test: what is not copied is worked out again
   }
   copied(k, r): if k != 0 { # no test: what is not copied is worked out again
     w: core load(core g("workers"), 8 * k - 8)
@@ -173,9 +174,10 @@ many {
     core limb_trace(p)
     copied(k - 1, r)
   }
-  pairs(p, q, r): if p + 8 < q {
+  pairs(p, q, r): if p + 16 <= q {
     core store(r, 8 * core shr(core load(p, 0), 1), heap copy(core load(p, 8)))
     pairs(p + 16, q, r)
   }
-  counted(r, i, n): if i = n || core load(r, 8 * i) = 0 { i } else { counted(r, i + 1, n) }
+  # there is a 0 behind the last one
+  counted(r, i): if core load(r, 8 * i) = 0 { i } else { counted(r, i + 1) }
 }

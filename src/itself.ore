@@ -2,7 +2,7 @@
 # All of it is started from the folder of ore.
 
 itself {
-  knows(a List): a size > 0 && ["--make", "--check", "--narrow", "--cover", "--break", "--notice", "--keep"] has a _at 0
+  knows(a List): a size > 0 && ["--make", "--check", "--narrow", "--cover", "--break", "--notice", "--keep", "--neighbours"] has a _at 0
   start(a List): {
     given: lists part(a, 1, a size)
     a _at 0 when {
@@ -12,6 +12,7 @@ itself {
       "--break" -> breaks start(given)
       "--notice" -> breaks notice(given)
       "--keep" -> breaks keep
+      "--neighbours" -> neighbours start(given _at 0, given _at 1)
       else -> cover(given)
     }
   }
@@ -25,7 +26,8 @@ itself {
   }
   check(ore String, only List): {
     place: cases room
-    ok: cases run(core real_path(ore), place, only, [])
+    fine: only size > 0 || neighbours fine(core real_path(ore), place)
+    ok: cases run(core real_path(ore), place, only, []) && fine
     cases clear(place)
     if ok { done } else { main leave(1) }
   }
@@ -56,7 +58,7 @@ itself {
     place: cases room
     core file_write(place + "/marks", images zeros(65536))
     places: marked(place)
-    marks: ["ORE_MARKS=$place/marks"]
+    marks: ["ORE_MARKS=$place/marks", "TMPDIR=$place"]
     both: [["--make", "src", "rt", place + "/again"], ["--check", place + "/ore"]] map(w -> programs start([place + "/ore"] + w, ".", marks, place + "/said " + w _at 0))
     for x in both { programs type(x, "") }
     ends: both map(x -> programs wait_for(x, core now() + 300000))
@@ -107,6 +109,7 @@ itself {
 #   --- ask GET /big          a request; below is the status and what comes back
 #   --- raw GET /big HTTP/1.1|Host: a      a request just as it is, with | between its lines. (65000 letters) is a text that long
 #   --- bare HEAD /big HTTP/1.1|Host: a     the status, how long the content is said to be, and all that came of it
+#   --- gone GET /big         a request from someone who does not stay for the answer
 #   --- hold              someone comes, says nothing, and stays until the case ends
 #   --- zone America/New_York  where the clock is from here on. It is Asia/Tokyo before
 #   --- mirrors               two servers answer with the request they got; the settings MIRROR and OTHER say where
@@ -207,7 +210,7 @@ cases {
     core folder_make(place + "/app")
     port: free_port
     core set_cell("serves", done)
-    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo"] + settings, typed: "", found: found, mirrors: false, held: [], wrong: []}
+    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo", "HOME=$place"] + settings, typed: "", found: found, mirrors: false, held: [], wrong: []}
     r: { c parts reduce(s, (s, p) -> step(s, p)) wrong } | else(e) { [{what: "the case itself", want: "", got: e}] }
     if core cell("serves") = done { done } else { programs stop(core cell("serves")) }
     clear(place)
@@ -235,6 +238,12 @@ cases {
     "zone" -> s with {settings: s settings filter(x -> not (x starts "TZ=")) add ("TZ=" + p rest)}
     "wait" -> {
       core wait(numbers read(p rest))
+      s
+    }
+    "gone" -> {
+      c: core connect(s port)
+      core transmit(c, p rest + " HTTP/1.1\r\nHost: a\r\n\r\n")
+      core close(c)
       s
     }
     "hold" -> s with {held: s held add core connect(s port)}
@@ -346,6 +355,113 @@ programs {
   guard(x Dict): {
     core wait(60000)
     stop(x)
+  }
+}
+
+# No app can start a program, so no case shows whether ore does that right. ore --neighbours and a folder looks at it with programs of macOS
+neighbours {
+  fine(ore String, folder String): {
+    core folder_make(folder + "/neighbours")
+    x: programs start([ore, "--neighbours", folder + "/neighbours", ore], ".", [], folder + "/neighbours/said")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 20000)
+    if end = done { programs stop(x) } else { done }
+    core out(core file_read(folder + "/neighbours/said"))
+    end = 0
+  }
+  start(folder String, ore String): {
+    wrong: (looks(core real_path(folder), ore) + crews looks) filter(x -> x _at 1 != x _at 2)
+    for x in wrong { core out("FAILED  " + x _at 0 + ": wanted " + shower text_of(x _at 1) + ", got " + shower text_of(x _at 2) + "\n") }
+    if wrong size = 0 { done } else { main leave(1) }
+  }
+  # [what is looked at, what is right, what came]
+  looks(folder String, ore String): {
+    place: core listen("127.0.0.1", 0)
+    core close(place)
+    for i in [1, 2, 3] { ran(folder, ["/bin/ls"], [], "") }
+    # two tasks that need what the other one is working on
+    core file_write(folder + "/stuck.ore", "a: {\n  clock wait 0.05 seconds\n  b\n}\nb: {\n  clock wait 0.05 seconds\n  a\n}\ndesk {\n  first_one: a\n  second_one: b\n}\n@async desk first_one\n@async desk second_one\n")
+    open: core listen("127.0.0.1", 0)
+    port: core port_of(open)
+    sleeps: programs start(["/bin/sleep", "30"], folder, [], folder + "/slept")
+    still: programs wait_for(sleeps, 0)
+    # ls itself opens 3 and 4
+    first: [
+      ["its settings are all it gets", [0, "A=1\nB=2\n"], ran(folder, ["/usr/bin/env"], ["A=1", "B=2"], "")],
+      ["it runs in its folder", [0, folder + "\n"], ran(folder, ["/bin/pwd", "-P"], [], "")],
+      ["it reads what is typed", [0, "abc\n"], ran(folder, ["/bin/cat"], [], "abc\n")],
+      ["what goes wrong is in the file too", [1, "cat: none: No such file or directory\n"], ran(folder, ["/bin/cat", "none"], [], "")],
+      ["it ends with a number", [7, ""], ran(folder, ["/bin/sh", "-c", "exit 7"], [], "")],
+      ["nothing else that is open gets there", [0, "0\n1\n2\n3\n4\n"], ran(folder, ["/bin/ls", "/dev/fd"], [], "")],
+      ["everyone may read the file, and one may write", [0, "644\n"], ran(folder, ["/usr/bin/stat", "-f", "%Lp", folder + "/came"], [], "")],
+      ["what ore cannot do is the last line", [1, "write ore --make src rt and the new file\n"], ran(folder, [ore, "--make"], [], "")],
+      ["a connection that is gone stops it, unless it says something else", [0 - 13, ""], ran(folder, ["/bin/sh", "-c", "kill -PIPE $$; echo here"], [], "")],
+      ["what can never go on ends", [1, "everything waits for something else\n"], ran(folder, [ore, "stuck.ore"], [], "")],
+      ["nothing of the ones before stays open", place, open],
+      ["a number, and where to write", 2, core program_start(["/bin/ls"], folder, [], folder + "/listed") size],
+      ["to stop it has no answer", done, core program_stop(sleeps number)],
+      ["a folder has none either", [done, done], [core folder_make(folder + "/made"), core folder_make(folder + "/made")]],
+      ["it still runs", done, still],
+      ["it is stopped", 0 - 9, programs stop(sleeps)],
+      ["a program that is not there", "/bin/none cannot be started", { ran(folder, ["/bin/none"], [], "") } | else(e) { e }]
+    ]
+    core close(core connect(port))
+    core close(open)
+    first + [
+      ["a folder is for everyone to look into", [0, "755\n"], ran(folder, ["/usr/bin/stat", "-f", "%Lp", folder + "/made"], [], "")],
+      ["a folder in none", folder + "/none/made is not found", { core folder_make(folder + "/none/made") } | else(e) { e }],
+      ["nobody is there any more", "nobody listens there", { core connect(port) } | else(e) { e }]
+    ]
+  }
+  # [what it ended with, what it said]
+  ran(folder String, typed List, settings List, text String): {
+    x: programs start(typed, folder, settings, folder + "/came")
+    programs type(x, text)
+    end: programs wait_for(x, core now() + 5000)
+    [end, core file_read(folder + "/came")]
+  }
+}
+
+# What all cores do at the same time is done again by one when something stood in the way. So no case shows whether it worked,
+# and here the cores are looked at alone: [what is looked at, what is right, what came]
+crews {
+  count: 20000
+  looks: {
+    l: lists numbers(0, count, [])
+    near_end: count - 3
+    stopped: core many(l, x -> if x = 3000 { core failure("input", "no") } else { x * 2 }, 0)
+    again: core many(l, x -> x + near_end, 0)
+    inside: core many(l, x -> core many_worth(0, 1, l), 0)
+    texts: lists numbers(0, 3000, []) map(i -> "text " + i text)
+    long_one: "a" repeat 262145
+    other: core task(() -> core wait(30))
+    busy: core many_worth(0, 1, l)
+    core settle(other)
+    [
+      looked("all of it is done", l, x -> [x, x * 2, "n" + x text], 0),
+      looked("from a place on", l, x -> x + 1, 15000),
+      looked("only the last one", l, x -> x + 1, count - 1),
+      looked("large numbers", l, x -> 2 ** 70 + x, 0),
+      looked("patterns of its own", texts, t -> t replace("[0-9]+" pattern, "x"), 0),
+      looked("numbers that are written", l, x -> (x / 7) text, 0),
+      ["what is failed at is left, and what there is before it is right", [true, true], [stopped size <= 3000, stopped = (lists part(l, 0, stopped size) map(x -> x * 2))]],
+      ["it goes on after that", [count, near_end, count - 1 + near_end], [again size, again _at 0, again last]],
+      ["whoever works already asks nobody else", [count, false], [inside size, inside any(x -> x)]],
+      ["nor does ore while it does something else", false, busy],
+      ["it is worth it when much is left", true, core many_worth(0, 1, l)],
+      ["it is not when it has only begun", false, core many_worth(core ticks() + 1000000000, 1, l)],
+      ["nor when nothing is left", false, core many_worth(0, count, l)],
+      ["two long texts are worth it", true, core many_worth(0, 0, [long_one, long_one])],
+      ["the second one is short", false, core many_worth(0, 0, [long_one, "a"])],
+      ["the first one is short", false, core many_worth(0, 0, ["a", long_one])],
+      ["there is no second one", false, core many_worth(0, 0, [long_one])],
+      ["lists are not texts", false, core many_worth(0, 0, [l, l])]
+    ]
+  }
+  looked(what String, l List, do Block, from Number): {
+    right: lists numbers(from, l size, []) reduce([], (out, i) -> out add core run(do, l _at i))
+    came: core many(l, do, from)
+    [what, [right size, true], [came size, came = right]]
   }
 }
 

@@ -17,10 +17,13 @@ Shape {
   block Bool
   public Bool
   others List
+  ways List     # how else it is asked by other types and objects of the app
+  firm Bool     # it comes from a type, and not from an object
 }
 
 shapes {
-  none: Shape(takes: 0, least: 0, block: false, public: false, others: [])
+  none: taking(0, 0, false) # no test: how few there may be matters only where something is taken
+  taking(n Number, least Number, block Bool): Shape(takes: n, least: least, block: block, public: false, others: [], ways: [], firm: false) # no test: whoever reads firm has set it before
   # the words that a list of tokens makes, added to the ones known before
   collect(t List, words Dict): gather(t, 0, words)
   gather(t List, i Number, words Dict): {
@@ -65,9 +68,19 @@ shapes {
     if t _at i kind != "(" { none } else {
       c: brackets closing(t, i)
       last: if t _at (c - 1) kind = "]" { t _at (c - 2) } else { t _at (c - 1) }
-      takes: if c = i + 1 { 0 } else { 1 + commas(t, i + 1, c, 0, 0) }
-      Shape(takes: takes, least: if takes = 0 { 0 } else { needed(t, i + 1, c, 0, 1, false, 0) }, block: last kind = "type" && last text = "Block", public: false, others: [])
+      # what is in front of the first type is its name
+      taking(given(t, i), needed(t, i + 2, c, 0, 1, false, 0), last kind = "type" && last text = "Block")
     }
+  }
+  # the one of its ways that takes n values, or done
+  chosen(s Shape, n Number): {
+    all: [s] + s ways
+    fitting: (all filter(x -> x takes = n)) + (all filter(x -> x least <= n && n < x takes)) # no test: what takes exactly n comes first anyway
+    if fitting size > 0 { fitting _at 0 } else { done }
+  }
+  given(t List, i Number): {
+    c: brackets closing(t, i)
+    if c = i + 1 { 0 } else { 1 + commas(t, i + 1, c, 0, 0) }
   }
   # how many values there have to be: the place of the last one that is not Optional[ ]
   needed(t List, i Number, end Number, depth Number, n Number, free Bool, out Number): {
@@ -270,10 +283,12 @@ Reader {
       else -> holding("optional", i + 2)
     }
     holds(i, "List") -> holding("listof", i + 2)
-    holds(i, "Dict") -> {
-      if at(i + 2, "type") && t _at (i + 2) text = "String" && at(i + 3, ",") { holding("dictof", i + 4) } else { wrong(i, "a Dict is written with the type of its keys, which is String, and the type of its values, as in Dict[String, Number]") }
+    holds(i, "Dict") || holds(i, "MultiDict") -> {
+      name: t _at i text
+      if at(i + 2, "type") && t _at (i + 2) text = "String" && at(i + 3, ",") { holding(if name = "Dict" { "dictof" } else { "multidictof" }, i + 4) } else { wrong(i, "a $name is written with the type of its keys, which is String, and the type of its values, as in $name[String, Number]") }
     }
-    at(i, "type") && at(i + 1, "[") -> wrong(i, if known instead(t _at i text) != "" { known instead(t _at i text) } else { t _at i text + " takes no type in [ ]. Only List, Dict, and Optional do" })
+    at(i, "type") && at(i + 1, "[") -> wrong(i, if known instead(t _at i text) != "" { known instead(t _at i text) } else { t _at i text + " takes no type in [ ]. Only List, Dict, MultiDict, and Optional do" })
+    at(i, "type") && t _at i text = "MultiDict" -> wrong(i, "MultiDict needs its types in [ ], as in MultiDict[String, Number]")
     at(i, "type") && t _at i text = "Optional" -> wrong(i, "Optional needs the type in [ ], as in Optional[String]")
     at(i, "[") && at(i + 1, "[") -> wrong(i, "a list of lists is written List[List[" + t _at (i + 2) text + "]]")
     at(i, "[") -> wrong(i, "a list of " + t _at (i + 1) text + " is written List[" + t _at (i + 1) text + "]")
@@ -282,9 +297,10 @@ Reader {
   # what stands in [ ]. The innermost name is kept in text
   holding(kind String, i Number): {
     one: t _at (i - 2) text + " takes one type in [ ], as in " + t _at (i - 2) text + "[String]"
-    if at(i, "]") { wrong(i, if kind = "dictof" { "what the Dict holds is missing, as in Dict[String, Number]" } else { one }) } else { done }
+    dict: if kind = "dictof" { "Dict" } else { if kind = "multidictof" { "MultiDict" } else { "" } }
+    if at(i, "]") { wrong(i, if dict != "" { "what the $dict holds is missing, as in $dict[String, Number]" } else { one }) } else { done }
     x: typ i
-    if at(x next, ",") && kind != "dictof" { wrong(i, one) } else { need(x next, "]") }
+    if at(x next, ",") && dict = "" { wrong(i, one) } else { need(x next, "]") }
     node(kind, x text, [x], x next + 1)
   }
 
@@ -659,30 +675,53 @@ Reader {
     node("transaction", "", [to, b], b next) with {line: t _at i line}
   } else {
     x: t _at i
-    s: if core dict_has(words, x text) { core dict_get(words, x text) } else { shapes none }
+    s: asked_of(to, x text)
     a: arguments(i + 1, x text, s)
+    # a value that nobody takes stands behind it
+    if a next = i + 1 && core dict_has(words, x text) && (["num", "dur", "date", "str", "weave", "type", "(", "["] has t _at (i + 1) kind) {
+      wrong(i, if s ways size > 0 { x text + " does not take the same everywhere, so what it takes stands in ( ), as in " + x text + "(...)" } else { x text + " takes no value" })
+    } else { done }
     node("send", x text, [to] + a kids, a next) with {line: x line}
+  }
+  # An object says itself how many values its word takes. What a value is shows only later, so there the whole app is asked
+  asked_of(to Node, w String): {
+    it: if to kind = "word" && not core dict_has(near, to text) { to text + " " + w } else { "" }
+    when {
+      core dict_has(words, it) -> core dict_get(words, it)
+      core dict_has(words, w) -> core dict_get(words, w)
+      else -> shapes none
+    }
   }
   arguments(i Number, w String, s Shape): {
     tight: at(i, "(") && not (t _at i space)
+    if tight && s ways size > 0 { one_way(i, w, s, shapes given(t, i)) } else { taken(i, w, s, tight) }
+  }
+  # the n values in the ( ) say which of its ways is meant
+  one_way(i Number, w String, s Shape, n Number): {
+    way: shapes chosen(s, n)
     when {
-      tight && s block && named_old(i + 1) -> wrong(i, w + " takes what to do with -> in the ( ), as in " + w + (if s takes > 1 { "(0, (all, n) -> all + n)" } else { "(n -> n * 2)" }))
-      tight && (s takes > 0 || s others _count > 0) -> {
-        a: apart listed(i + 1, ")", [])
-        n: a kids _count
-        when {
-          n < s takes && n >= s least && not (s others has n) -> a with {kids: a kids + absent(s takes - n, i)}
-          n != s takes && not (s others has n) -> wrong(i, w + " takes " + values(s takes) + ", not " + n text)
-          s block && n = s takes -> {
-            b: about(a kids _at (n - 1))
-            if w = "map" && not lib && counts_up(b) { wrong(i + 1, keeps) } else { done }
-            a with {kids: lists part(a kids, 0, n - 1) add b}
-          }
-          else -> a
-        }
-      }
-      else -> loose(i, w, s, 0, [])
+      way = done -> wrong(i, w + " is never asked with " + values(n))
+      n = 0 -> node("args", "", [], i + 2)
+      else -> taken(i, w, way, true)
     }
+  }
+  taken(i Number, w String, s Shape, tight Bool): when {
+    tight && s block && named_old(i + 1) -> wrong(i, w + " takes what to do with -> in the ( ), as in " + w + (if s takes > 1 { "(0, (all, n) -> all + n)" } else { "(n -> n * 2)" }))
+    tight && (s takes > 0 || s others _count > 0) -> {
+      a: apart listed(i + 1, ")", [])
+      n: a kids _count
+      when {
+        n < s takes && n >= s least && not (s others has n) -> a with {kids: a kids + absent(s takes - n, i)}
+        n != s takes && not (s others has n) -> wrong(i, w + " takes " + values(s takes) + ", not " + n text)
+        s block && n = s takes -> {
+          b: about(a kids _at (n - 1))
+          if w = "map" && not lib && counts_up(b) { wrong(i + 1, keeps) } else { done }
+          a with {kids: lists part(a kids, 0, n - 1) add b}
+        }
+        else -> a
+      }
+    }
+    else -> loose(i, w, s, 0, [])
   }
   # n) { or sum: 0, n) {, as it was written before
   named_old(i Number): at(i, "word") && ([",", ")", ":"] has t _at (i + 1) kind) && at(brackets closing(t, i - 1) + 1, "{") && not asks
@@ -715,7 +754,9 @@ Reader {
   loose(i Number, w String, s Shape, k Number, out List): when {
     k = s takes -> node("args", "", out, i)
     not starts(i, k < s least) -> {
-      if k >= s least { node("args", "", out + absent(s takes - k, i), i) } else { wrong(i, w + " takes " + values(s takes) + ", and something is missing") }
+      if k >= s least { node("args", "", out + absent(s takes - k, i), i) } else {
+        wrong(i, w + " takes " + values(s takes) + ", and something is missing" + (if s ways any(x -> x takes = 0) { ". Where it takes none, it is written $w()" } else { "" }))
+      }
     }
     else -> {
       e: when {

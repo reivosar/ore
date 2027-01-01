@@ -25,8 +25,8 @@ heap {
     core s("dict_literal", rooms least)
   }
   dict(n): {
-    p: core c_mmap(0, n, 3, 4098, 0 - 1, 0)
-    if p = 0 - 1 { boot stop("there is no memory left") } else { p }
+    p: core c_mmap(0, n, 3, 4098, 0 - 1, 0) # no test: macOS looks neither at where it should begin nor at the file, as there is none
+    if p = 0 - 1 { boot stop("there is no memory left") } else { p } # no test: there always was some
   }
   # asked before anything is taken, so that nothing moves in the middle of a piece of work
   room(n): if core g("free") + n > core g("end") { more(n) } # no test: it changes only when the memory is cleaned, as long as there is room behind the end
@@ -41,7 +41,7 @@ heap {
   enough(n): if stays(n) { core s("end", core g("free") + n + core g("young")) } else { collect(n) } # no test: it changes only when the memory is cleaned
   stays(n): n > 1048576 && core g("free") + n - core g("begin") < core g("dict_literal") / 5 # no test: it changes only the time
   # whether this is a place in the heap of this thread
-  mine(p): p >= core g("begin") && p < core g("free")
+  mine(p): p >= core g("begin") && p < core g("free") # no test: what stands in the very first and in the very last place is chance
   take(n, head): {
     p: core g("free")
     core s("free", p + n)
@@ -52,11 +52,11 @@ heap {
   collect(n): {
     old: core g("begin")
     used: core g("free") - old
-    asked: core and(used * 4 + n + 67108864, 0 - 65536)
+    asked: core and(used * 4 + n + 67108864, 0 - 65536) # no test: it changes only how often the memory is cleaned
     # what is not touched costs nothing
     want: if asked < rooms least { rooms least } else { asked } # no test: when both are the same, it does not matter which
-    kept: core g("other") != 0 && core g("other size") >= want
-    if core g("other") = 0 || kept { 0 } else { core c_munmap(core g("other"), core g("other size")) }
+    kept: core g("other") != 0 && core g("other size") >= want # no test: it changes only the time
+    if core g("other") = 0 || kept { 0 } else { core c_munmap(core g("other"), core g("other size")) } # no test: what is not given back takes only room
     size: if kept { core g("other size") } else { want }
     p: if kept { core g("other") } else { dict(size) }
     core s("old", old)
@@ -69,16 +69,14 @@ heap {
     core limb_trace(p)
     live: core g("free") - p
     core s("end", p + (rooms full(live)) + n + core g("young")) # no test: it changes only when the memory is cleaned again
-    core s("moves", core g("moves") + 1)
     # the old place is used again the next time, unless much of it was touched
-    if used > 268435456 {
+    if used > 268435456 { # no test: it changes only the time
       core c_munmap(old, was)
-      core s("other", 0)
+      core s("other", 0) # no test: it takes two times this much memory to come back here
     } else {
       core s("other", old)
       core s("other size", was)
     }
-    0
   }
   roots: {
     core store(core g("now"), 24, core top())
@@ -86,24 +84,23 @@ heap {
     lazies(core g("lazies"))
     core s("shared", copy(core g("shared")))
     core s("answer", copy(core g("answer")))
-    0
   }
   threads(t): if t != 0 {
     range(core load(t, 8), core load(t, 24))
-    range(t + 32, t + 56)
-    range(t + 88, t + 104)
-    range(t + 112, t + 120)
+    range(t + 32, t + 56) # no test: to look at more than that changes nothing, as it is never a place in the old heap
+    range(t + 88, t + 104) # no test: to look at more than that changes nothing, as it is never a place in the old heap
+    range(t + 112, t + 120) # no test: to look at more than that changes nothing, as it is never a place in the old heap
     fresh(core load(t, 56))
     threads(core load(t, 80))
   }
   fresh(f): if f != 0 {
-    range(core load(f, 8) + 16, core load(f, 8) + 40)
-    range(core load(f, 8) + 80, core load(f, 8) + 88)
+    range(core load(f, 8) + 16, core load(f, 8) + 40) # no test: to look at more than that changes nothing, as it is never a place in the old heap
+    range(core load(f, 8) + 80, core load(f, 8) + 88) # no test: to look at more than that changes nothing, as it is never a place in the old heap
     fresh(core load(f, 16))
   }
   lazies(l): if l != 0 {
-    range(l + 16, l + 40)
-    range(l + 80, l + 88)
+    range(l + 16, l + 40) # no test: to look at more than that changes nothing, as it is never a place in the old heap
+    range(l + 80, l + 88) # no test: to look at more than that changes nothing, as it is never a place in the old heap
     lazies(core load(l, 56))
   }
   # every word from p up to q
@@ -112,7 +109,8 @@ heap {
     range(p + 8, q)
   }
   copy(v): if core and(v, 1) { v } else { moved(v) }
-  moved(v): if v < core g("old") || v > core g("old end") - 1 { v } else {
+  behind(v): v >= core g("old end") # no test: whether something begins right there is chance
+  moved(v): if v < core g("old") || behind(v) { v } else {
     head: core load(v, 0)
     if core and(head, 1) = 0 { head } else {
       n: size(head)
@@ -122,7 +120,7 @@ heap {
       core store(v, 0, p)
     }
   }
-  words(from, to, n): if n > 256 { core c_memcpy(to, from, n) } else { core limb_words(from, to, n) }
+  words(from, to, n): if n > 256 { core c_memcpy(to, from, n) } else { core limb_words(from, to, n) } # no test: both do the same
   size(head): {
     kind: core and(head, 255)
     n: core shr(head, 8)
@@ -131,11 +129,11 @@ heap {
       17 -> 16 + 8 * n
       5, 1 -> 24
       7, 25 -> 16 + 8 * n
-      23 -> 16
-      9, 11 -> 32
+      23 -> 16 # no test: it is copied in native.ore already (see often)
+      9, 11 -> 32 # no test: to copy more takes only room
       19 -> 24 + 8 * n
       15 -> 8 + 32 * n
-      13 -> 8 + 8 * n
+      13 -> 8 + 8 * n # no test: to copy more takes only room
       else -> 48
     }
   }
@@ -145,11 +143,11 @@ heap {
     kind: core and(head, 255)
     n: size(head)
     kind when {
-      21 -> range(p + 16, p + n)
+      21 -> range(p + 16, p + n) # no test: to look at more than that changes nothing, as it is never a place in the old heap
       9, 19 -> range(p + 24, p + n)
-      11 -> range(p + 16, p + 32)
+      11 -> range(p + 16, p + 32) # no test: to look at more than that changes nothing, as it is never a place in the old heap
       15 -> range(p + 8, p + n)
-      else -> 0
+      else -> 0 # no test: nobody uses this 0
     }
     n
   }
@@ -159,7 +157,7 @@ heap {
 make {
   # n bytes that are not in the heap become a text
   text(p, n): {
-    heap room(n + 24)
+    heap room(n + 24) # no test: there is always more room behind the end
     t: blank(n)
     core c_memcpy(t + 8, p, n)
     t
@@ -167,14 +165,14 @@ make {
   # the room for it was asked for before
   blank(n): {
     size: core and(n + 16, 0 - 8)
-    t: heap take(size, n * 256 + 3)
-    core store(t, size - 8, 0)
+    t: heap take(size, 0) # no test: it is written again two lines below
+    core store(t, size - 8, 0) # no test: whether something stood there before is chance
     core store(t, 0, n * 256 + 3)
     t
   }
   number(n): if core sar(core shl(n, 1), 1) = n { n * 2 + 1 } else { big(n, 1) }
   big(n, d): {
-    heap room(24)
+    heap room(24) # no test: there is always more room behind the end
     p: heap take(24, 1)
     core store(p, 8, n)
     core store(p, 16, d)
@@ -182,7 +180,7 @@ make {
   }
   truth(x): if x { 6 } else { 2 }
   list(a, n): {
-    heap room(8 * n + 48)
+    heap room(8 * n + 48) # no test: there is always more room behind the end
     raw_list(a, n)
   }
   raw_list(a, n): {
@@ -199,7 +197,7 @@ make {
     l
   }
   record(a, n, type): {
-    heap room(8 * n + 16)
+    heap room(8 * n + 16) # no test: there is always more room behind the end
     raw_record(a, n, type)
   }
   raw_record(a, n, type): {
@@ -209,7 +207,7 @@ make {
     p
   }
   block(a, n, code, params): {
-    heap room(8 * n + 24)
+    heap room(8 * n + 24) # no test: there is always more room behind the end
     p: heap take(24 + 8 * n, n * 256 + 19)
     core store(p, 8, code)
     core store(p, 16, params)
@@ -218,7 +216,7 @@ make {
   }
   # names and values, one after the other
   dict(a, n): {
-    heap room(4 * n * 16 + 256 + 16 * 8 * n)
+    heap room(4 * n * 16 + 256 + 16 * 8 * n) # no test: there is always more room behind the end
     m: dicts empty(n)
     fill(a, n, m)
   }

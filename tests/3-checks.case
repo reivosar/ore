@@ -87,19 +87,6 @@ index.ore line 2: page has to be asked for: write @use(page)
 index.ore line 3: ids is not known here
 (exit 2)
 
-=== a word takes the same everywhere
---- file index.ore
-Order {
-  price Number
-  taxed: price * 1.1
-}
-shop {
-  taxed(item String): item
-}
---- ore .
-index.ore line 6: taxed takes no value elsewhere, and a word takes the same everywhere. Choose another name
-(exit 2)
-
 === what cannot be read
 --- file index.ore
 a: [1, 2

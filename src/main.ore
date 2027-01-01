@@ -313,24 +313,24 @@ prompt {
   take(s Dict, text String): {
     tokens: told(() -> Lexer(file: "", src: text) tokens)
     stop(projects private(tokens, ""))
-    words: projects user_words(tokens, 0, "", {words: s words, wrong: []})
-    stop(words wrong)
+    things: projects things(tokens)
+    words: projects own_words(things, projects user_words(things, s words))
     known: (s read reduce([], (out, r) -> if r file folder = "" || projects near(r file, "") { out + r nodes } else { out }) + s mine) filter(x -> projects is_lone(x node)) reduce({}, (m, x) -> core dict_put(m, x node text, projects takes(x node)))
-    nodes: told(() -> projects reader("", tokens, words words, known) program) filter(n -> n kind != "gap") map(n -> projects unmarked(n, []))
+    nodes: told(() -> projects reader("", tokens, words, known) program) filter(n -> n kind != "gap") map(n -> projects unmarked(n, []))
     names: nodes filter(x -> ["typedef", "object", "named"] has x node kind) map(x -> x node text)
     older: s mine filter(x -> not (names has x node text))
     mine: older + (nodes filter(x -> ["typedef", "object", "named"] has x node kind))
     # a name that is given again at the prompt takes the place of the old one
     read: s read map(r -> if r file folder = "" { {file: r file, nodes: r nodes filter(x -> not (mine any(y -> y node text = x node text))), wrong: []} } else { r })
     lines: nodes filter(x -> not (["typedef", "object", "named"] has x node kind))
-    p: projects joined(read add {file: file, nodes: mine + lines, wrong: []}, s queries, words words, false, "index.ore")
+    p: projects joined(read add {file: file, nodes: mine + lines, wrong: []}, s queries, words, false, "index.ore")
     stop(p wrong)
     # a policy is a part of every type that follows it
     news: (if names has "policies" { mine map(x -> x node text) } else { names }) map(n -> "/" + n)
     machine load(Unit(types: p unit types filter(t -> t id = "/_lines" || news has t id), names: p unit names filter(n -> news has n id)))
     main shared(p)
     stop(main unset(p, false) map(w -> {text: "settings: " + w}))
-    next: {read: s read, mine: mine, queries: s queries, words: words words, line: text, answer: ""}
+    next: {read: s read, mine: mine, queries: s queries, words: words, line: text, answer: ""}
     p lines filter(l -> l type != "" || news has l word) | reduce(next, (state, l) -> one(state, l))
   }
   one(state Dict, l Dict): {

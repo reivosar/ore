@@ -11,7 +11,7 @@ doors {
       want starts "Optional[" -> kind = "Done" || right(thing, inner(want))
       want starts "List[" && (kind = "List" || kind = "Table" && want has "Dict[") -> thing all(y -> right(y, inner(want)))
       want starts "List[" -> kind = "Table"
-      want starts "Dict[" -> kind = "Dict" && (core dict_keys(thing) all(k -> right(core dict_get(thing, k), inner(want))))
+      want has "Dict[" -> kind = "Dict" && (core dict_keys(thing) all(k -> right(core dict_get(thing, k), inner(want))))
       core text_find(want, "/", 0) >= 0 && core text_find(kind, "/", 0) >= 0 -> answers(kind, want)
       else -> false
     }
@@ -38,8 +38,10 @@ doors {
       else -> wrong(thing, want, name)
     }
   }
-  # what stands in the brackets of List[Number] or Optional[Number], and what a Dict[String, Number] holds
+  # what stands in the brackets of List[Number] or Optional[Number], and what a Dict[String, Number] holds for each name.
+  # A MultiDict[String, Number] holds a List[Number] for each
   inner(want String): when {
+    want starts "MultiDict[" -> "List[" + want _cut(18, want _size)
     want starts "Dict[" -> want _cut(13, want _size - 1)
     want = "Dict" -> "unknown"
     else -> want _cut(core text_find(want, "[", 0) + 1, want _size - 1)
@@ -54,7 +56,7 @@ doors {
     want = "Number" -> read_as(text, want, name)
     want = "Bool" -> text when { "true" -> true, "false" -> false, else -> wrong(text, want, name) }
     # what holds more than plain values is written as JSON
-    want starts "Dict" || want starts "List[" && inner(want) has "[" -> {
+    want starts "Dict" || want starts "MultiDict[" || want starts "List[" && inner(want) has "[" -> {
       thing: { json read(text) } | else(e) { wrong(text, want, name) }
       turned(thing, want, name, false)
     }
@@ -63,7 +65,7 @@ doors {
   }
   from_dict(dict Dict, want String, name String): when {
     want starts "List[" -> wrong(dict, want, name)
-    want starts "Dict[" -> values(dict, inner(want))
+    want starts "Dict[" || want starts "MultiDict[" -> values(dict, inner(want))
     want = "Money" -> if core dict_has(dict, "amount") && core dict_has(dict, "currency") { money_of(dict) } else { wrong(dict, want, name) }
     core text_find(want, "/", 0) >= 0 && core attributes(want) size > 0 -> record(dict, want)
     else -> wrong(dict, want, name)

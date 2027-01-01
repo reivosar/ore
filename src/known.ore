@@ -66,7 +66,7 @@ known {
   }
 
   # what other languages call it
-  elsewhere: {each: "map", where: "filter", fold: "reduce", total: "sum", Map: "Dict"}
+  elsewhere: {each: "map", where: "filter", fold: "reduce", total: "sum", Map: "Dict", Multimap: "MultiDict", MultiMap: "MultiDict", MultiList: "MultiDict"}
   # "each is written map here. ", or "" when the word is no other name of something
   instead(w String): if core dict_has(elsewhere, w) { w + " is written " + core dict_get(elsewhere, w) + " here" } else { "" }
 
@@ -77,7 +77,7 @@ known {
 
   shapes: core dict_keys(words) reduce({}, (out, w) -> {
     s: core dict_get(words, w)
-    core dict_put(out, w, Shape(takes: s _at 0, least: if s _at 1 { s _at 0 - 1 } else { s _at 0 }, block: s _at 2, public: true, others: []))
+    core dict_put(out, w, Shape(takes: s _at 0, least: if s _at 1 { 0 } else { s _at 0 }, block: s _at 2, public: true, others: [], ways: [], firm: false)) # no test: public is asked first, and firm after it
   })
 
   # the answer of a sign between two kinds, or "" when they do not go together

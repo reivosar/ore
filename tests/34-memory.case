@@ -1,0 +1,238 @@
+=== what is still in use stays as it is while much else is made and forgotten
+--- file one.txt
+what the first file holds, which is more than a few letters
+--- file index.ore
+Order {
+  name String
+  price Number
+}
+desk {
+  @use(files)
+  @use(clock)
+  junk(n Number): (1 to 3000) reduce({last: "", sum: 0}, (all, x) -> {last: "junk $x $n", sum: all sum + 1}) | sum
+  numbers: {
+    large: 2 ** 1000 + 7
+    near_one: 0.1 near
+    part: 2 ** 300 / 3 ** 200
+    a: junk 1
+    b: junk 2
+    [large - 2 ** 1000, near_one * 10, part * 3 ** 200 = 2 ** 300, a + b]
+  }
+  names: {
+    many: (1 to 200) reduce({}, (all, n) -> all put("name $n", "value $n"))
+    a: junk 3
+    more: many put("name 7", "seven")
+    b: junk 4
+    [many find "name 7", more find "name 7", many find "name 200", more size, many keys last, a + b]
+  }
+  # what waits is a task of its own
+  slow(n Number): {
+    clock wait 0.02 seconds
+    "the answer of a task, which is a long text: $(n * 1000)"
+  }
+  wrong(n Number): {
+    clock wait 0.01 seconds
+    fail "what a task failed at, number $n"
+  }
+  tasks: {
+    before: junk 15
+    one: (files find "one.txt") read
+    two: slow 2
+    a: junk 5
+    b: junk 6
+    c: slow 3
+    # the answer is there before it is asked for
+    d: slow 4
+    clock wait 0.06 seconds
+    e: junk 16
+    [one, two, c, d, before + a + b + e]
+  }
+  wrong_tasks(left Number): if left = 0 { [] } else {
+    said: {
+      one: slow left
+      two: wrong(left)
+      a: junk left
+      one + two + a text
+    } | else(e) { e }
+    b: junk left
+    [said, b] + wrong_tasks(left - 1)
+  }
+  records: {
+    o: Order(name: "the name of an order that is long enough", price: 12)
+    before: "what stands in a block"
+    a: junk 7
+    told: [1, 2] map(n -> before + " $n " + o name)
+    b: junk 8
+    [told, o with {price: 13} | price, a + b]
+  }
+  failed: {
+    a: { fail "what went wrong is a text of its own, number " + (junk 9) text } | else(e) { e }
+    b: junk 10
+    [a, b]
+  }
+}
+desk numbers
+desk names
+desk tasks
+desk wrong_tasks 5 | size
+desk wrong_tasks 3
+desk records
+desk failed
+--- ore .
+[7, 1, true, 6000]
+["value 7", "seven", "value 200", 200, "name 200", 6000]
+"what the first file holds, which is more than a few letters\n"
+"the answer of a task, which is a long text: 2000"
+"the answer of a task, which is a long text: 3000"
+"the answer of a task, which is a long text: 4000"
+12000
+10
+"what a task failed at, number 3"
+3000
+"what a task failed at, number 2"
+3000
+"what a task failed at, number 1"
+3000
+["what stands in a block 1 the name of an order that is long enough", "what stands in a block 2 the name of an order that is long enough"]
+13
+6000
+["what went wrong is a text of its own, number 3000", 3000]
+
+=== a request keeps the names that it has worked out while much else is made
+--- file word.txt
+a row
+--- file index.ore
+Desk {
+  rows_twice(n Number) String
+  wrong_twice(n Number) String
+  wrong_last() String
+}
+# what is read from a file is worked out again for each request
+word: (files find "word.txt") read | trim
+rows: (1 to 300) map(n -> "$word is a text of its own, with the number $n")
+bad: (files find "a file with a long name that is not there $(word size).txt") read
+# what is unexpected is told with the way to it
+worse: 1 / (word size - 5)
+@share
+desk {
+  @use(clock)
+  junk(n Number): (1 to 3000) reduce({last: "", sum: 0}, (all, x) -> {last: "junk $x $n", sum: all sum + 1}) | sum
+  slow(n Number): {
+    clock wait 0.01 seconds
+    "slow $n"
+  }
+  rows_twice(n Number): {
+    a: rows last
+    one: slow 1
+    two: slow 2
+    told: one + two
+    b: junk(n)
+    a + " " + (b text) + " " + (rows first) + told
+  }
+  wrong_twice(n Number): {
+    a: { bad } | else(e) { e }
+    b: junk(n)
+    c: { bad } | else(e) { e }
+    a + " " + (b text) + " " + c
+  }
+  wrong_last: {
+    a: { worse } | else(e) { e }
+    b: junk 4
+    a + worse text + b text
+  }
+}
+api open desk
+--- serve .
+--- ask GET /desk/rows_twice?n=1
+200 "a row is a text of its own, with the number 300 3000 a row is a text of its own, with the number 1slow 1slow 2"
+--- ask GET /desk/rows_twice?n=2
+200 "a row is a text of its own, with the number 300 3000 a row is a text of its own, with the number 1slow 1slow 2"
+--- ask GET /desk/wrong_twice?n=3
+200 "a file with a long name that is not there 5.txt is not found 3000 a file with a long name that is not there 5.txt is not found"
+--- ask GET /desk/wrong_last
+500 {"error":"something went wrong"}
+--- said
+GET  http://localhost:(port)/desk/rows_twice
+GET  http://localhost:(port)/desk/wrong_twice
+GET  http://localhost:(port)/desk/wrong_last
+(time)  GET /desk/wrong_last failed: nothing can be divided by 0
+  index.ore line 11: worse: 1 / (word size - 5)
+  index.ore line 35: a: { worse } | else(e) { e }
+
+=== a request that waits does not keep the others
+--- file index.ore
+Desk {
+  slow() String
+  fast() String
+  missing() String
+  wrong() String
+  round() Number
+}
+a: b + 1
+b: a + 1
+@share
+desk {
+  @use(files)
+  @use(clock)
+  slow: {
+    clock wait 1 second
+    files write("slow.txt", "done")
+    "slow"
+  }
+  fast: { (files find "slow.txt") read } | else(e) { "not yet" }
+  later(name String): {
+    clock wait 0.01 seconds
+    (files find name) read
+  }
+  missing: {
+    x: later "none.txt"
+    y: later "none either.txt"
+    x + y
+  }
+  not_right: {
+    clock wait 0.01 seconds
+    fail "not right"
+  }
+  wrong: {
+    x: not_right
+    y: not_right
+    x + y
+  }
+  round: a
+}
+api open desk
+--- serve .
+--- gone POST /desk/slow
+--- wait 100
+--- ask GET /desk/fast
+200 "not yet"
+--- ask GET /desk/missing
+404 {"error":"none.txt is not found"}
+--- ask GET /desk/wrong
+422 {"error":"not right"}
+--- ask GET /desk/round
+500 {"error":"something went wrong"}
+--- said
+POST http://localhost:(port)/desk/slow
+GET  http://localhost:(port)/desk/fast
+GET  http://localhost:(port)/desk/missing
+GET  http://localhost:(port)/desk/wrong
+GET  http://localhost:(port)/desk/round
+(time)  GET /desk/missing failed: none.txt is not found
+(time)  GET /desk/wrong failed: not right
+(time)  GET /desk/round failed: a needs itself
+  index.ore line 9: b: a + 1
+  index.ore line 8: a: b + 1
+  index.ore line 38: round: a
+
+=== all cores ask for a name that a test has worked out again
+--- file index.ore
+rows: (1 to 300) map(n -> "a row with the number $n")
+--- file index.test.ore
+rows last
+"a row with the number 300"
+
+(1 to 50000) map(n -> (rows last) size + n) | sum
+1251275000
+--- ore test
+2 passed, 0 failed

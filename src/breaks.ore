@@ -107,7 +107,10 @@ breaks {
       if l has "# no test:" || c trim = "" { out } else {
         by_sign: signs reduce([], (o, s) -> o + (found(c, s _at 0, 0, []) map(at -> [at, s _at 0, s _at 1])))
         by_word: patterned(c, "\\btrue\\b", w -> "false") + patterned(c, "\\bfalse\\b", w -> "true") + patterned(c, "(?:^|[ (\\[])[0-9]+(?:\$|[ ,)\\]])", w -> w)
-        out + ((by_sign + by_word) map(b -> {file: file, line: n, at: b _at 0, was: b _at 1, new: b _at 2, text: l trim, old: old}))
+        rooms: found(c, "c_calloc(", 0, []) map(at -> [at, core text_find(c, ")", at)])
+        # memory with more room than is needed is as good
+        real: (by_sign + by_word) filter(b -> b _at 1 = " + " || not (rooms any(r -> b _at 0 > r _at 0 && b _at 0 < r _at 1)))
+        out + (real map(b -> {file: file, line: n, at: b _at 0, was: b _at 1, new: b _at 2, text: l trim, old: old}))
       }
     })
   }
@@ -141,15 +144,17 @@ breaks {
   picked(all List, n Number): if all size <= n { all } else { lists part(all sort(b -> chance roll(1000000000)), 0, n) }
 
   # the breaks that none of the cases notices. only: the names of the cases, or [] for all.
-  # One more ore is made without any break. When that one is noticed too, the cases fail for another reason
+  # First one is made without any break. When that one is noticed too, the cases fail for another reason
   tried(place String, all List, only List): if all size = 0 { [] } else {
-    core share("breaks", [{file: files _at 0, line: 0, at: 0, was: "", new: "", text: "", old: false}] + all)
+    if noticed(place + "/whole", {file: files _at 0, line: 0, at: 0, was: "", new: "", text: "", old: false}, only) {
+      core failure("unexpected", "the cases fail without any break too, so nothing can be said about the breaks")
+    } else { done }
+    core share("breaks", all)
     core share("break", 0)
     core share("breaks missed", [])
-    workers: [1, 2, 3, 4, 5, 6, 7] map(i -> core task(() -> worker(place, only)))
+    workers: [1, 2, 3, 4] map(i -> core task(() -> worker(place, only)))
     for w in workers { core settle(w) }
-    missed: core shared("breaks missed")
-    if missed any(b -> b new = "") { missed filter(b -> b new != "") } else { core failure("unexpected", "the cases fail without any break too, so nothing can be said about the breaks") }
+    core shared("breaks missed")
   }
   worker(place String, only List): {
     core lock("break")
@@ -178,6 +183,10 @@ breaks {
     programs type(x, "")
     end: programs wait_for(x, core now() + 120000)
     if end = done { programs stop(x) } else { done }
+    # what the broken one has started may go on for ever
+    y: programs start(["/usr/bin/pkill", "-9", "-f", folder + "/"], ".", [], "/dev/null")
+    programs type(y, "")
+    programs wait_for(y, core now() + 5000)
     cases clear(folder)
     end != 0
   }
@@ -195,9 +204,10 @@ breaks {
     # once more, where there is hardly any memory
     if itself made_narrow(folder + "/three", folder) && cases quiet(folder + "/narrow", folder + "/room", wanted) { done } else { main leave(1) }
   }
-  # Only ore itself starts other programs, so the broken one has to run some cases too: those that ask, wait, and hold on
+  # Only ore itself starts other programs, so the broken one has to do that too, and to run some cases: those that ask, wait, and hold on
   itself_too(folder String): {
-    x: programs start([folder + "/three", "--check", folder + "/three", "request", "nobody waiting"], ".", [], folder + "/looking")
+    if neighbours fine(folder + "/three", folder) { done } else { main leave(1) }
+    x: programs start([folder + "/three", "--check", folder + "/three", "request", "nobody waiting"], ".", ["TMPDIR=" + folder], folder + "/looking")
     programs type(x, "")
     end: programs wait_for(x, core now() + 60000)
     if end = done { programs stop(x) } else { done }

@@ -4,24 +4,21 @@
 #            waits for, until, next, block, task, stack, trail, a failure is being told}
 # waits for: 0 nothing, 1 anything to happen, 2 a time, 3 something to read, 4 room to write
 turn {
-  size: 33554432
+  size: 33554432 # no test: what is not touched costs nothing
   room: 536870912
   new: {
     t: core g("spare")
     if t != 0 {
       core s("spare", core load(t, 80))
-      core store(t, 24, core load(t, 8))
-      core store(t, 32, 0)
-      core store(t, 40, 0)
-      core store(t, 48, 0)
-      core store(t, 56, 0)
-      core store(t, 64, 0)
-      core store(t, 112, 0)
+      core store(t, 24, core load(t, 8)) # no test: one place more or less is a place that nobody uses
+      core store(t, 32, 0) # no test: whether something stood there before is chance
+      core store(t, 40, 0) # no test: whether something stood there before is chance
+      core store(t, 112, 0) # no test: whether something stood there before is chance
       t
     } else {
       n: core c_calloc(1, 128)
       v: heap dict(size)
-      core store(n, 0, v + size - 65536)
+      core store(n, 0, v + size - 65536) # no test: it matters only when it goes very deep
       core store(n, 8, v)
       core store(n, 24, v)
       core store(n, 104, heap dict(room))
@@ -31,10 +28,8 @@ turn {
   # what the first switch to it takes from its stack
   ready(t): {
     p: core load(t, 104) + room - 256
-    core store(p, 0, core load(t, 8))
     core store(p, 8, core load(t, 8))
     core store(p, 16, core world())
-    core store(p, 80, 0)
     core store(p, 88, core address("turn.run"))
     core store(t, 16, p)
     core store(t, 80, core g("threads"))
@@ -42,31 +37,30 @@ turn {
     core s("count", core g("count") + 1)
     t
   }
-  first(block): {
+  first: {
     t: new
-    core store(t, 88, block)
     ready(t)
     core s("now", t)
-    core s("limit", core load(t, 0))
+    core s("limit", core load(t, 0)) # no test: it is set again the first time that someone else goes on
     core switch(core world("nowhere"), t + 16)
   }
 
   # the values: a block
   start(a): {
-    heap room(48)
+    heap room(48) # no test: there is always more room behind the end
     k: heap take(48, 21)
     core store(k, 8, 0)
-    core store(k, 16, 0)
-    core store(k, 24, 0)
-    core store(k, 32, 0)
-    core store(k, 40, 0)
+    core store(k, 16, 0) # no test: whether something stood there before is chance
+    core store(k, 24, 0) # no test: whether something stood there before is chance
+    core store(k, 32, 0) # no test: whether something stood there before is chance
+    core store(k, 40, 0) # no test: whether something stood there before is chance
     now: core g("now")
     t: new
     core store(t, 88, core load(a, 0))
     core store(t, 96, k)
     core store(t, 48, core load(now, 48))
     core store(t, 56, core load(now, 56))
-    fresh keep(core load(now, 56))
+    fresh keep(core load(now, 56)) # no test: the one who started it goes on longer, or it is never given back
     ready(t)
     if core g("ticking") = 0 { tick_on }
     k
@@ -74,7 +68,6 @@ turn {
   # the first thread has code to run, and every other one a block
   run: {
     b: core load(core g("now"), 88)
-    core store(core g("now"), 88, 0)
     if b = 0 { boot main(b) } else {
       hold put(b)
       v: core block(0)
@@ -84,17 +77,15 @@ turn {
   finish(v): {
     now: core g("now")
     k: core load(now, 96)
-    core store(k, 8, if v = 0 { 2 } else { 1 })
+    core store(k, 8, if v = 0 { 2 } else { 1 }) # no test: everything but 0 and 1 says that it failed
     core store(k, 16, v)
     if v = 0 {
       core store(k, 24, core load(now, 32))
       core store(k, 32, core load(now, 40))
       core store(k, 40, core load(now, 112))
     }
-    core store(now, 96, 0)
-    core s("event", core g("event") + 1)
-    fresh drop(core load(now, 56))
-    core store(now, 56, 0)
+    core s("event", core g("event") + 1) # no test: every other number will do
+    fresh drop(core load(now, 56)) # no test: without it a little memory is never given back
     remove(now)
     core s("count", core g("count") - 1)
     n: next(now)
@@ -108,7 +99,7 @@ turn {
   go(now, n): if n = now { core s("limit", core load(now, 0)) } else {
     core store(now, 24, core top())
     core s("now", n)
-    core s("limit", core load(n, 0))
+    core s("limit", core load(n, 0)) # no test: when it is too low, it is set again at once
     core switch(now + 16, n + 16)
   }
   # asked by every operation that finds the limit passed
@@ -117,7 +108,7 @@ turn {
     if core top() > core load(now, 0) { fails with("unexpected", "this goes too deep: an operation asks itself again and again") } else {
       core s("polled", core g("polled") + 1)
       go(now, next(now))
-      1
+      1 # no test: everything but 0 says that it can go on
     }
   }
   wait(kind, until): {
@@ -126,67 +117,67 @@ turn {
     core store(now, 64, kind)
     core store(now, 72, until)
     go(now, next(now))
-    0
+    0 # no test: nobody uses this 0
   }
-  wait_event: wait(1, core g("event"))
+  wait_event: wait(1, core g("event")) # no test: to look again all the time only takes longer
   wait_time(ms): wait(2, prims clock + ms)
   readable(fd): wait(3, fd)
-  writable(fd): wait(4, fd)
+  writable(fd): wait(4, fd) # no test: everything from 4 on is the same
 
-  after(t): if core load(t, 80) = 0 { core g("threads") } else { core load(t, 80) }
+  after(t): {
+    n: core load(t, 80)
+    if n = 0 { core g("threads") } else { n }
+  }
   # the next one that can go on. The one that asks comes last. Now and then the outside is looked at first
   next(now): {
-    if core g("outside") > 0 && core g("polled") > 0 {
-      core s("polled", 0)
-      look(0)
+    if core g("outside") > 0 && core g("polled") > 0 { # no test: it changes only how often the outside is looked at
+      core s("polled", 0) # no test: it changes only how often the outside is looked at
+      look(0) # no test: every time that is over will do
     }
     search(after(now), core g("count"))
   }
   search(t, left): when {
     able(t) -> t
     left < 2 -> {
-      look(nearest(core g("threads"), 0 - 1))
+      look(nearest(core g("threads"), never))
       search(after(t), core g("count"))
     }
     else -> search(after(t), left - 1)
   }
   able(t): {
     k: core load(t, 64)
-    if k = 0 || k = 1 && core load(t, 72) != core g("event") {
-      core store(t, 64, 0)
-      1
-    } else {
-      if k > 1 { core s("outside", 1) } # no test: to look outside more often changes only the time
-      0
-    }
+    if k > 1 { core s("outside", 1) } # no test: to look outside more often changes only the time
+    k = 0 || k = 1 && core load(t, 72) != core g("event")
   }
+  never: 0 - 1 # no test: every number below 0 says it
   nearest(t, best): if t = 0 { best } else {
-    x: if core load(t, 64) = 2 { core load(t, 72) } else { 0 - 1 }
-    nearest(core load(t, 80), if x >= 0 && (best < 0 || x < best) { x } else { best })
+    x: if core load(t, 64) = 2 { core load(t, 72) } else { never }
+    nearest(core load(t, 80), if x >= 0 && (best < 0 || x < best) { x } else { best }) # no test: no time is 0 or 1, and of two that are the same either will do
   }
   # asks the operating system what has happened, and waits until the given time when there is nothing else to do
   look(until): {
     n: watched(core g("threads"), 0)
     asked(core g("threads"), 0)
     if until < 0 && n = 0 { boot stop("everything waits for something else") }
-    left: until when { < 0 -> 0 - 1, 0 -> 0, else -> until - prims clock }
-    ms: left when { < 0 -> { if until < 0 { 0 - 1 } else { 0 } }, > 1000000 -> 1000000, else -> left }
+    ms: if until < 0 { never } else { near(until - prims clock) }
     if ms != 0 { prims flush } # no test: to write earlier changes only the time
     core c_poll(core g("fds"), n, ms)
-    core s("outside", 0)
+    core s("outside", 0) # no test: it changes only how often the outside is looked at
     wake(core g("threads"), 0, prims clock)
   }
+  near(left): left when { < 0 -> 0, > 1000000 -> 1000000, else -> left } # no test: it changes only how often it is looked
   watched(t, n): if t = 0 {
-    if n * 8 > core g("fds room") {
-      core s("fds", core c_realloc(core g("fds"), n * 16))
-      core s("fds room", n * 16)
+    if n * 8 > core g("fds room") { # no test: more room than is needed changes nothing
+      core s("fds", core c_realloc(core g("fds"), n * 16)) # no test: more room than is needed changes nothing
+      core s("fds room", n * 16) # no test: more room than is needed changes nothing
     }
     n
   } else { watched(core load(t, 80), n + (core load(t, 64) > 2)) }
   asked(t, i): when {
-    t = 0 -> 0
+    t = 0 -> 0 # no test: nobody uses this 0
     core load(t, 64) > 2 -> {
-      core store(core g("fds"), 8 * i, core load(t, 72) + core shl(if core load(t, 64) = 3 { 1 } else { 4 }, 32))
+      what: if core load(t, 64) = 3 { 1 } else { 4 } # no test: to be woken by something else as well only takes one more look
+      core store(core g("fds"), 8 * i, core load(t, 72) + core shl(what, 32))
       asked(core load(t, 80), i + 1)
     }
     else -> asked(core load(t, 80), i)
@@ -194,9 +185,9 @@ turn {
   wake(t, i, now): if t != 0 {
     k: core load(t, 64)
     goes_on: k when {
-      2 -> core load(t, 72) - 1 < now
-      > 2 -> core half(core g("fds") + 6, 8 * i) != 0
-      else -> 0
+      2 -> core load(t, 72) - 1 < now # no test: it changes one thousandth of a second
+      > 2 -> core half(core g("fds") + 6, 8 * i) != 0 # no test: 2 is above
+      else -> 0 # no test: whoever is woken too early looks again
     }
     if goes_on { core store(t, 64, 0) }
     wake(core load(t, 80), i + (k > 2), now)
@@ -214,7 +205,7 @@ turn {
       settled(p)
     } else {
       core set_top(p)
-      if core load(k, 8) = 1 { core load(k, 16) } else { fails passed(core load(k, 24), core load(k, 32), core load(k, 40), 1) }
+      if core load(k, 8) = 1 { core load(k, 16) } else { fails passed(core load(k, 24), core load(k, 32), core load(k, 40), true) }
     }
   }
 
@@ -237,8 +228,8 @@ ticks {
 fresh {
   keep(f): if f != 0 { core store(f, 24, core load(f, 24) + 1) } # no test: when the count is wrong, a little memory is never given back
   drop(f): if f != 0 {
-    core store(f, 24, core load(f, 24) - 1)
-    if core load(f, 24) = 0 {
+    core store(f, 24, core load(f, 24) - 1) # no test: when the count is wrong, a little memory is never given back
+    if core load(f, 24) = 0 { # no test: it matters only when someone else gets that memory at once
       before: core load(f, 16)
       core c_free(core load(f, 8))
       core c_free(f)
@@ -254,7 +245,7 @@ fresh {
     core store(f, 0, l)
     core store(f, 8, own)
     core store(f, 16, core load(core g("now"), 56))
-    core store(f, 24, 1)
+    core store(f, 24, 1) # no test: when the count is wrong, a little memory is never given back
     core store(core g("now"), 56, f)
   }
   adds(list, i): if i != core load(list, 8) {

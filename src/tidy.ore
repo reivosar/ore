@@ -269,6 +269,8 @@ tidying {
   }
   # } or })
   ends_block(line List, i Number): line _at i kind = "}" || i > 0 && line _at i kind = ")" && line _at (i - 1) kind = "}"
+  # String, Number in Dict[String, Number] stays together
+  of_types(line List, i Number): i > 0 && (["Dict", "MultiDict"] has line _at (i - 1) text) # no test: no line begins with a type and [
   # the places where a line can be cut at this depth, the best way first
   ways(line List, depths List, d Number, top Bool, room Number): {
     here: lists numbers(1, line size, []) filter(i -> depths _at i = d)
@@ -276,7 +278,7 @@ tidying {
     pipes: here filter(i -> line _at i kind = "|" && not (ends_block(line, i - 1) && before_else(line, i)))
     whole: lists numbers(0, line size, []) filter(i -> depths _at i = d && opens(line _at i) && closer(depths, line, i, i + 1) > i + 1)
     steps: whole filter(i -> line _at i kind = "{" && not names_values(line, i, top))
-    groups: whole filter(i -> not (steps has i || is_word(line _at (i - (if i > 0 { 1 } else { 0 })), "Dict")) && commas(line, depths, i) size > 0)
+    groups: whole filter(i -> not (steps has i || of_types(line, i)) && commas(line, depths, i) size > 0)
     first_of([
       pipes,
       steps reduce([], (out, i) -> ((out add (i + 1)) + items(line, depths, i)) add closer(depths, line, i, i + 1)),
@@ -286,7 +288,7 @@ tidying {
         i: widest_of(line, depths, groups)
         (([i + 1]) + (if plain(line, depths, i) { [] } else { commas(line, depths, i) })) add closer(depths, line, i, i + 1)
       },
-      separate(line, here filter(i -> line _at (i - 1) kind = ","), room),
+      separate(line, here filter(i -> line _at (i - 1) kind = "," && not of_types(line, i - 3)), room),
       in_group(line, depths, here filter(i -> adds(line, i)))
     ], 0)
   }
@@ -453,13 +455,13 @@ tidying {
     folder: core file_info(path) _at 3
     found: if folder { projects walk(if path ends "/" { path _cut(0, path _size - 1) } else { path }, "") } else { {ore: [{path: path, folder: "", name: (path split "/") last}], sql: []} }
     c: projects cut_files(found, true)
-    old: c files map(f -> {file: f file, src: core file_read(f file path), read: if f wrong size > 0 { {value: [], wrong: f wrong} } else { tree(f file, f tokens, c words words) }})
-    wrong: c words wrong + old reduce([], (out, f) -> out + f read wrong)
+    old: c files map(f -> {file: f file, src: core file_read(f file path), read: if f wrong size > 0 { {value: [], wrong: f wrong} } else { tree(f file, f tokens, core dict_get(c words, f file folder)) }})
+    wrong: old reduce([], (out, f) -> out + f read wrong)
     if wrong size > 0 { {wrong: wrong, changed: []} } else {
       new: old map(f -> {
         parts: f file name ends ".test.ore"
         text: if f src trim = "" { f src } else { tidy(f src, parts) }
-        f with {text: text, safe: text = f src || kept(f, text, parts, c words words)}
+        f with {text: text, safe: kept(f, text, parts, core dict_get(c words, f file folder))}
       })
       lost: new filter(f -> not f safe)
       changed: new filter(f -> f safe && f text != f src)

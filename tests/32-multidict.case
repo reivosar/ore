@@ -1,0 +1,392 @@
+=== a MultiDict holds any number of values under each name
+--- file index.ore
+scores MultiDict[String, Number]: {ann: [1, 2]}
+scores add_to("bob", 5)
+scores add_to("ann", 3) | find "ann"
+scores find "ann"
+scores find "tom"
+scores find "tom" | sum
+scores add_to("tom", 7) | find "ben"
+scores without "ann" | find "ann"
+scores filter((name, all) -> all size > 2) | find "ann"
+scores with {eve: [9]} | find "eve"
+scores with {eve: [9]} | find "tom"
+scores put("ann", []) | find "tom"
+scores values | flat | sum
+scores keys
+scores has "tom"
+scores size
+scores ann
+scores map((name, all) -> "$name $(all sum)")
+scores = {ann: [1, 2]}
+none MultiDict[String, Number]: {}
+none find "ann"
+none
+--- ore .
+{ann: [1, 2], bob: [5]}
+[1, 2, 3]
+[1, 2]
+[]
+0
+[]
+[]
+[]
+[9]
+[]
+[]
+3
+["ann"]
+false
+1
+[1, 2]
+["ann 3"]
+true
+[]
+{}
+
+=== a Dict of lists and a MultiDict can stand for each other, and only find is different
+--- file index.ore
+Order {
+  shop String
+  price Number
+}
+shop {
+  by_shop(orders) MultiDict[String, Number]: orders reduce({}, (all, o) -> all add_to(o shop, o price))
+  plain(all Dict[String, List[Number]]): all find "salt" | else(e) { e }
+  many(all MultiDict[String, Number]): all find "salt"
+  maybe(all Optional[MultiDict[String, Number]]): all | else { {} } | size
+  grown(all MultiDict[String, Number], name String) MultiDict[String, Number]: all add_to(name, 1)
+  each(all List[MultiDict[String, Number]]): all map(m -> m find "a" | size)
+}
+all: shop by_shop [Order(shop: "tea", price: 3), Order(shop: "rice", price: 2), Order(shop: "tea", price: 4)]
+all
+all find "tea"
+all find "salt"
+shop plain all
+shop many {tea: [1]}
+shop many all
+shop maybe
+shop maybe all
+shop grown(all, "salt")
+shop each [{a: [1, 2]}, {b: [1]}]
+if all size > 0 { all } else { {tea: [1]} } | find "salt"
+--- ore .
+{tea: [3, 4], rice: [2]}
+[3, 4]
+[]
+"salt is not found"
+[]
+[]
+0
+2
+{tea: [3, 4], rice: [2], salt: [1]}
+[2, 0]
+[]
+
+=== what does not fit a MultiDict is told before running
+--- file a.ore
+a { b(all MultiDict[String, Number]): all size }
+a b {ann: 1}
+--- ore a.ore
+a.ore line 2: all should be a MultiDict[String, Number], not a Dict[String, Number]
+(exit 2)
+--- file b.ore
+a { b(all MultiDict[String, Number]): all size }
+a b {ann: ["x"]}
+--- ore b.ore
+b.ore line 2: all should be a MultiDict[String, Number], not a Dict[String, List[String]]
+(exit 2)
+--- file c.ore
+a { b(all MultiDict[String, Number]): all size }
+a b 3
+--- ore c.ore
+c.ore line 2: all should be a MultiDict[String, Number], not a Number
+(exit 2)
+--- file d.ore
+m MultiDict: {a: [1]}
+--- ore d.ore
+d.ore line 1: MultiDict needs its types in [ ], as in MultiDict[String, Number]
+(exit 2)
+--- file e.ore
+m MultiDict[Number]: {a: [1]}
+--- ore e.ore
+e.ore line 1: a MultiDict is written with the type of its keys, which is String, and the type of its values, as in MultiDict[String, Number]
+(exit 2)
+--- file f.ore
+m MultiDict[Number, String]: {a: [1]}
+--- ore f.ore
+f.ore line 1: a MultiDict is written with the type of its keys, which is String, and the type of its values, as in MultiDict[String, Number]
+(exit 2)
+--- file g.ore
+m Multimap[String, Number]: {a: [1]}
+--- ore g.ore
+g.ore line 1: Multimap is written MultiDict here
+(exit 2)
+--- file h.ore
+m MultiDict[String, Nope]: {a: [1]}
+--- ore h.ore
+h.ore line 1: Nope is not known here
+(exit 2)
+--- file i.ore
+m MultiDict[String, Number]: {a: [1]}
+m find 3
+--- ore i.ore
+a String is needed here, not a Number
+  i.ore line 2: m find 3
+(exit 1)
+--- file j.ore
+m MultiDict[String, ]: {a: [1]}
+--- ore j.ore
+j.ore line 1: what the MultiDict holds is missing, as in MultiDict[String, Number]
+(exit 2)
+--- file k.ore
+m MultiDict[String, Number]: {a: [1]}
+m put("b", 3) | find "c"
+--- ore k.ore
+k.ore line 2: what is added should be a list of Number, not a Number
+(exit 2)
+--- file l.ore
+m MultiDict[String, Number]: {a: [1]}
+m add_to("a", "x") | find "c"
+--- ore l.ore
+l.ore line 2: what is added should be a Number, not a String
+(exit 2)
+--- file m.ore
+m MultiDict[String, Number]: {a: [1]}
+a { b(l String): l size }
+a b (m find "a")
+--- ore m.ore
+m.ore line 3: l should be a String, not a list of Number
+(exit 2)
+--- file o.ore
+m MultiDict[String, Number]: {a: [1]}
+m with {b: 3}
+--- ore o.ore
+o.ore line 2: what is added should be a MultiDict[String, Number], not a Dict[String, Number]
+(exit 2)
+--- file p.ore
+m MultiDict[String, Number]: {a: [1]}
+m put("b", "[2]" json) | find "c"
+m add_to("b", "3" json) | find "b"
+m with ("{\"b\": [4]}" json) | find "c"
+m put("b")
+--- ore p.ore
+p.ore line 5: put takes 2 values, not 1
+(exit 2)
+--- file q.ore
+m MultiDict[String, Number]: {a: [1]}
+m put("b", "[2]" json) | find "c"
+m add_to("b", "3" json) | find "b"
+m with ("{\"b\": [4]}" json) | find "c"
+m add_to("b", "\"x\"" json) | else(e) { e }
+m put("b", "3" json) | else(e) { e }
+m with ("{\"b\": 4}" json) | else(e) { e }
+--- ore q.ore
+[]
+[3]
+[]
+"what is added should be a Number, not \"x\""
+"what is added should be a list of Number, not 3"
+"b should be a list of Number, not 4"
+--- file r.ore
+a { b(all MultiDict[String, Number]): all size }
+a b [[1]]
+--- ore r.ore
+r.ore line 2: all should be a MultiDict[String, Number], not a list of List[Number]
+(exit 2)
+--- file s.ore
+m MultiDict[String, Number]: {a: [1]}
+m map((name, all) -> all upper)
+--- ore s.ore
+s.ore line 2: a list of Number does not know upper. It knows: skip, cut, pieces, slices, put, place_of, count_of, counts, numbered, pair_with, flat, average, bytes, to_json, to_csv, size, empty, at, first, last, add, filter, any, all, map, reduce, sort, reverse, sum, largest, smallest, group, unique, has, find, join, delete, text
+(exit 2)
+--- file t.ore
+m MultiDict[String, Number]: {a: [1]}
+m add_to("a")
+--- ore t.ore
+t.ore line 2: add_to takes 2 values, not 1
+(exit 2)
+--- file n.ore
+a { b(l List[Number]): l size }
+m MultiDict[String, Number]: {a: [1]}
+a b m
+--- ore n.ore
+n.ore line 3: l should be a list of Number, not a MultiDict
+(exit 2)
+
+=== a MultiDict from outside is looked at, name by name
+--- file index.ore
+m MultiDict[String, Number]: "{\"a\": [1, 2]}" json
+m find "b"
+bad(t String) MultiDict[String, Number]: t json
+bad "{\"a\": 1}" | else(e) { e }
+bad "{\"a\": [\"x\"]}" | else(e) { e }
+bad "[1]" | else(e) { e }
+m to_json
+--- ore .
+[]
+"a should be a list of Number, not 1"
+"a should be a Number, not \"x\""
+"the answer of bad should be a MultiDict[String, Number], not [1]"
+"{\"a\":[1,2]}"
+
+=== a MultiDict in the database, over HTTP, and from the terminal
+--- file index.ore
+Team {
+  name String
+  marks MultiDict[String, Number]
+}
+Board {
+  put_up(team) Number
+  points(marks MultiDict[String, Number]) Number
+}
+@share
+board {
+  @use(db)
+  put_up(team): {
+    db teams add team
+    (db teams | first) marks find "nobody" | size
+  }
+  points(marks MultiDict[String, Number]): (marks find "ann" | sum) + (marks find "bob" | sum)
+}
+db tables
+api open board
+--- serve .
+--- ask POST /board/put_up {"team": {"name": "a", "marks": {"ann": [1, 2]}}}
+200 0
+--- ask POST /board/put_up {"team": {"name": "a", "marks": {"ann": 1}}}
+400 {"error":"ann should be a list of Number, not 1","errors":[{"fields":["team.marks.ann"],"message":"ann should be a list of Number, not 1"}]}
+--- ask GET /board/points?marks={"ann":[3,4]}
+200 7
+--- ore . board points '{ann: [1, 2], bob: [5]}'
+8
+--- ore . board points '{ann: 1}'
+ann should be a list of Number, not 1
+(exit 1)
+
+=== tidy leaves the types in [ ] of a MultiDict alone
+--- file a.ore
+m   MultiDict[String,Number]: {a: [1]}
+m find "a"
+--- ore tidy a.ore
+a.ore is laid out
+--- ore tidy a.ore
+everything is tidy
+--- file see.ore
+screen show ((files find "a.ore") read)
+--- ore see.ore
+m MultiDict[String, Number]: {a: [1]}
+m find "a"
+
+--- file long.ore
+shop {
+  counted(first_ones MultiDict[String, Number], the_second_ones MultiDict[String, Number], others MultiDict[String, Number]) MultiDict[String, Number]: first_ones with the_second_ones with others
+}
+--- ore tidy long.ore
+long.ore is laid out
+--- file see.ore
+screen show ((files find "long.ore") read)
+--- ore see.ore
+shop {
+  counted(
+    first_ones MultiDict[String, Number],
+    the_second_ones MultiDict[String, Number],
+    others MultiDict[String, Number]
+  ) MultiDict[String, Number]: first_ones with the_second_ones with others
+}
+
+=== a MultiDict keeps its rule for all values
+--- always
+(l List[String], n Number) -> l reduce({}, (m, x) -> m add_to(x, n)) keys = l unique
+
+=== an empty Dict is an answer for an interface that lists a Dict
+--- file index.ore
+Shop {
+  prices() Dict[String, Number]
+  sizes() MultiDict[String, Number]
+  rest() Dict
+}
+@share
+shop {
+  prices: {}
+  sizes: {}
+  rest: {a: 1}
+}
+api open shop
+--- serve .
+--- ask GET /shop/prices
+200 {}
+--- ask GET /shop/sizes
+200 {}
+--- ask GET /shop/rest
+200 {"a":1}
+
+=== a list in the database holds what its type says
+--- file wrong.sql
+update notes set marks = '["1"]'
+--- file index.ore
+Note { marks List[Number] }
+db tables
+db notes add Note(marks: [1, 2]) | marks
+db wrong
+db notes | map marks | else(e) { e }
+--- ore .
+[1, 2]
+[]
+"marks should be a Number, not \"1\""
+
+=== a list in a web address holds what its type says
+--- file index.ore
+Sums { all(marks List[Number]) Number }
+@share
+sums { all(marks List[Number]): marks sum }
+api open sums
+--- ore . sums all 1,2
+3
+--- serve .
+--- ask GET /sums/all?marks=1,2
+200 3
+--- ask GET /sums/all?marks=1,x
+400 {"error":"marks should be a Number, not \"x\"","errors":[{"fields":["marks"],"message":"marks should be a Number, not \"x\""}]}
+
+=== names and values are needed for a query
+--- file find.sql
+select /* a */ 1 as x
+--- file index.ore
+db find [1]
+--- ore .
+index.ore line 1: find takes names and values in { }
+(exit 2)
+--- file ok/find.sql
+select /* a */ 1 as x
+--- file ok/index.ore
+given(t String): t json
+db find (given "{\"a\": 3}") | map(r -> r x)
+--- ore ok
+[3]
+
+=== a long line is not cut in the types of a Dict
+--- file long.ore
+shop {
+  the_prices_of_everything_that_is_here_today(one_name String) MultiDict[String, Number]: everything_that_is_known_about_them
+  the_prices_of_everything_that_is_here_today_2(one_name String) Dict[String, Number]: everything_that_is_known_about_them_all
+  everything_that_is_known_about_them: {}
+  everything_that_is_known_about_them_all: {}
+}
+["the first of two rather long texts that have no place on one line", "the second of two rather long texts that have no place on one line, and this one is longer"]
+--- ore tidy long.ore
+long.ore is laid out
+--- file see.ore
+screen show ((files find "long.ore") read)
+--- ore see.ore
+shop {
+  the_prices_of_everything_that_is_here_today(one_name String) MultiDict[String, Number]: everything_that_is_known_about_them
+  the_prices_of_everything_that_is_here_today_2(one_name String) Dict[String, Number]: everything_that_is_known_about_them_all
+  everything_that_is_known_about_them: {}
+  everything_that_is_known_about_them_all: {}
+}
+
+[
+  "the first of two rather long texts that have no place on one line",
+  "the second of two rather long texts that have no place on one line, and this one is longer"
+]

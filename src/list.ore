@@ -267,4 +267,6 @@ records {
 # A Dict answers with its own names first, so ore's source asks from outside.
 dicts {
   values(m Dict): core dict_keys(m) map(k -> core dict_get(m, k))
+  # what find answers in a MultiDict: nothing under a name is an empty list
+  many(m Dict, name String): if m has name { core dict_get(m, name) } else { [] }
 }

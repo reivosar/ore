@@ -158,7 +158,7 @@ f.ore line 1: List takes one type in [ ], as in List[String]
 --- file g.ore
 a { b(rows Number[String]): rows }
 --- ore g.ore
-g.ore line 1: Number takes no type in [ ]. Only List, Dict, and Optional do
+g.ore line 1: Number takes no type in [ ]. Only List, Dict, MultiDict, and Optional do
 (exit 2)
 --- file h.ore
 a { b(rows Dict[String, List[Nope]]): rows }

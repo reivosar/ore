@@ -335,7 +335,7 @@ stops {
     ops: if d = done { [] } else { dicts values(d ops) }
     names: if core dict_has(l world names, l folder) { dicts values(core dict_get(l world names, l folder)) } else { [] }
     lones: names filter(t -> t how = "lone") map(t -> dicts values(l world def(t id) ops) _at 0)
-    own: (lones + ops) reduce({}, (m, s) -> core dict_put(m, s word, Shape(takes: s params size, least: main needed(s kinds, s kinds size), block: false, public: false, others: [])))
+    own: (lones + ops) reduce({}, (m, s) -> core dict_put(m, s word, shapes taking(s params size, main needed(s kinds, s kinds size), false)))
     r: Reader(file: "", t: tokens, words: core shared("stop words"), own: own, near: {}, lib: false, asks: false) knowing(e names)
     nodes: prompt told(() -> r program)
     if nodes size = 1 && not (["typedef", "object", "named", "mark"] has nodes _at 0 kind) { nodes _at 0 } else {

@@ -45,37 +45,34 @@ projects {
     build(path, {ore: [{path: path, folder: "", name: name}], sql: []}, testing, name)
   }
 
-  # the words of every file, and what each of them means in the whole app
+  # the words of every file, and how many values each of them takes, as it is seen from each folder
   cut_files(files Dict, testing Bool): {
     chosen: files ore filter(f -> testing || not (f name ends ".test.ore"))
     read: chosen map(f -> {
       r: tried(() -> Lexer(file: f path, src: core file_read(f path)) tokens, [])
       {file: f, tokens: r value, wrong: r wrong + private(r value, f path)}
     })
-    asked: files sql reduce(known shapes, (m, q) -> core dict_put(m, q name, Shape(takes: 1, least: 0, block: false, public: true, others: [])))
-    {files: read, words: read reduce({words: asked, wrong: []}, (s, c) -> user_words(c tokens, 0, c file path, s))}
+    asked: files sql reduce(known shapes, (m, q) -> core dict_put(m, q name, shapes taking(1, 0, false) with {public: true}))
+    all: read map(c -> {file: c file, things: things(c tokens)})
+    words: user_words(all reduce([], (out, c) -> out + c things), asked)
+    {files: read, words: read map(c -> c file folder) | unique | reduce({"": seen_from("", all, words)}, (m, f) -> core dict_put(m, f, seen_from(f, all, words)))}
   }
   build(root String, files Dict, testing Bool, entrance String): {
     all: cut_files(files, testing)
-    words: all words
+    words: folder -> if core dict_has(all words, folder) { core dict_get(all words, folder) } else { core dict_get(all words, "") }
     # an operation outside { } is known in its whole folder
     lones: all files filter(c -> c wrong size = 0 && not (c file name ends ".test.ore")) reduce({}, (m, c) -> {
       old: if core dict_has(m, c file folder) { core dict_get(m, c file folder) } else { {} }
-      core dict_put(m, c file folder, reader(c file path, c tokens, words words, old) lones(0, old))
+      core dict_put(m, c file folder, reader(c file path, c tokens, {}, old) lones(0, old))
     })
-    shown_lones: folder -> all files filter(c -> c wrong size = 0 && near(c file, folder)) reduce({}, (m, c) -> reader(c file path, c tokens, words words, m) lones(0, m))
+    shown_lones: folder -> all files filter(c -> c wrong size = 0 && near(c file, folder)) reduce({}, (m, c) -> reader(c file path, c tokens, {}, m) lones(0, m))
     read: all files map(c -> {
-      r: if c wrong size > 0 { {value: [], wrong: []} } else { tried(() -> reader(c file path, c tokens, words words, both(core run(shown_lones, c file folder), if core dict_has(lones, c file folder) { core dict_get(lones, c file folder) } else { {} })) program, []) }
+      r: if c wrong size > 0 { {value: [], wrong: []} } else { tried(() -> reader(c file path, c tokens, core run(words, c file folder), both(core run(shown_lones, c file folder), if core dict_has(lones, c file folder) { core dict_get(lones, c file folder) } else { {} })) program, []) }
       {file: c file, nodes: r value map(n -> unmarked(n, [])), wrong: c wrong + r wrong}
     })
-    queries: files sql map(q -> query(q, words words))
-    early: words wrong + read reduce([], (out, r) -> out + r wrong) + queries reduce([], (out, q) -> out + q wrong)
-    # a word that is read in two ways makes other lines look wrong too, so it is told alone
-    when {
-      words wrong size > 0 -> failed(words wrong)
-      early size > 0 -> failed(early)
-      else -> joined(read, queries, words words, testing, entrance)
-    }
+    queries: files sql map(q -> query(q, core run(words, q folder)))
+    early: read reduce([], (out, r) -> out + r wrong) + queries reduce([], (out, q) -> out + q wrong)
+    if early size > 0 { failed(early) } else { joined(read, queries, core run(words, ""), testing, entrance) }
   }
   reader(path String, t List, words Dict, own Dict): Reader(file: path, t: t, words: words, own: own, near: {}, lib: false, asks: false)
   is_lone(n Node): n kind = "object" && n n = 1
@@ -113,38 +110,50 @@ projects {
   # the values that the operation in it takes, once its marks are off
   takes(n Node): {
     kinds: unmarked(n kids _at 0, []) node kids _at 0 kids map(q -> if q kids size = 0 { "" } else { if q kids _at 0 kind = "optional" { "Optional[" } else { q kids _at 0 text } })
-    Shape(takes: kinds size, least: main needed(kinds, kinds size), block: kinds size > 0 && kinds last = "Block", public: false, others: [])
+    shapes taking(kinds size, main needed(kinds, kinds size), kinds last = "Block")
   }
   private(t List, file String): t filter(x -> x kind = "word" && x text starts "_") map(x -> mistake(file, x line, x text + ": names that begin with _ belong to ore"))
   empty_world: World(types: {}, names: {}, kinds: {}, lent: {}, queries: {}, policies: {}, lib: false, stops: false) # no test: nobody asks a program that is wrong
   failed(wrong List): Program(world: empty_world, outer: {}, words: {}, unit: Unit(types: [], names: []), lines: [], tests: [], wrong: wrong, again: [], shares: [], read: [], queries: [], stores: [], makes: false)
 
-  # how many values each word of the app takes. A word means the same everywhere.
-  user_words(t List, i Number, file String, s Dict): {
-    if i + 1 >= t _count { s } else {
+  # the types and objects of a file, each with its words. lent is the name that @share(mail) gives the one that follows
+  things(t List): things_from(t, 0, "", false, [])
+  things_from(t List, i Number, lent String, shared Bool, out List): when {
+    i = t _count -> out
+    shapes begins(t, i) -> {
       x: t _at i
-      if shapes begins(t, i) {
-        end: brackets closing(t, i + 1)
-        # the names in policies { } are not asked of anything
-        words: if x text = "policies" { [] } else { shapes heads(t, i + 2, end) }
-        user_words(t, end + 1, file, words reduce(s, (m, h) -> one_word(m, h _at 0, h _at 1, file, h _at 2)))
-      } else { user_words(t, i + 1, file, s) }
+      end: brackets closing(t, i + 1)
+      # the names in policies { } are not asked of anything
+      heads: if x text = "policies" { [] } else { shapes heads(t, i + 2, end) }
+      things_from(t, end, "", false, out add {names: if lent = "" { [x text] } else { [x text, lent] }, type: x kind = "type", shared: shared, heads: heads})
     }
+    t _at i kind = "@" && t _at (i + 1) text = "share" -> things_from(t, i + 2, if t _at (i + 2) kind = "(" { t _at (i + 3) text } else { "" }, true, out) # no test: the end of the line comes first, and it is no name
+    else -> things_from(t, i + 1, lent, shared, out)
   }
-  one_word(s Dict, w String, shape Shape, file String, line Number): {
-    clash: old -> {words: s words, wrong: s wrong add {file: file, line: line, text: w + " takes " + values_text(old) + " elsewhere, and a word takes the same everywhere. Choose another name"}}
+  # How many values each word takes when a value is asked. What ore says itself comes first, then the types, then the objects.
+  # Where two of them differ, what the word takes stands in ( )
+  user_words(all List, words Dict): [true, false] reduce(words, (m0, type) -> {
+    all filter(x -> x type = type) | reduce(m0, (m, x) -> x heads reduce(m, (o, h) -> core dict_put(o, h _at 0, joined_way(o, h _at 0, h _at 1 with {firm: type}))))
+  })
+  joined_way(words Dict, w String, new Shape): {
+    old: when {
+      core dict_has(words, w) -> core dict_get(words, w)
+      built_in(w) -> shapes none
+      else -> new
+    }
     when {
-      known signs has w -> s
-      core dict_has(s words, w) -> {
-        old: core dict_get(s words, w)
-        if old takes = shape takes || shape takes = 0 && can_be_alone(old) { s } else { core run(clash, old takes) }
-      }
-      shape takes > 0 && built_in(w) -> core run(clash, 0)
-      else -> {words: core dict_put(s words, w, shape), wrong: s wrong}
+      old takes = new takes || old ways any(x -> x takes = new takes) -> old
+      old public || old ways size > 0 || old firm && not new firm -> old with {ways: old ways add new}
+      else -> shapes none with {ways: [old, new], firm: new firm}
     }
   }
-  # a word of ore that is also known without a value, as in orders first
-  can_be_alone(shape Shape): shape public && shape least = 0
+  # the same words, and those of each object that the folder sees, as in "shop price"
+  seen_from(folder String, all List, words Dict): {
+    far: all filter(c -> c file folder != folder) map(c -> c things filter(x -> x shared || near(c file, folder)))
+    mine: all filter(c -> c file folder = folder) map(c -> c things)
+    (far + mine) reduce(words, (m, l) -> own_words(l, m))
+  }
+  own_words(things List, words Dict): things filter(x -> not x type) | reduce(words, (m, x) -> x names reduce(m, (o, name) -> x heads reduce(o, (p, h) -> core dict_put(p, name + " " + h _at 0, h _at 1))))
   values_text(n Number): n when { 0 -> "no value", 1 -> "one value", else -> n text + " values" }
   built_in(w String): core dict_keys(known kinds) any(k -> core dict_has(core dict_get(known kinds, k), w))
 

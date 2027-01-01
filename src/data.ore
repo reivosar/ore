@@ -167,14 +167,14 @@ kept {
     thing = done -> if kind = "unknown" || kind starts "Optional[" { thing } else { core failure("notfound", "there is nothing in " + what) }
     kind starts "Optional[" -> read(thing, doors inner(kind), what)
     kind = "Bool" -> thing = 1 || thing = true
-    (kind starts "List[" || kind starts "Dict") && core type_of(thing) = "String" -> doors turned(json read(thing), kind, what, false)
+    (kind starts "List[" || kind starts "Dict" || kind starts "MultiDict[") && core type_of(thing) = "String" -> doors turned(json read(thing), kind, what, false)
     else -> doors turned(thing, kind, what, false)
   }
   # a list of records has a table of its own. Anything else that holds more is one column, written as JSON
   scalar(kind String): when {
     kind starts "Optional[" -> scalar(doors inner(kind))
     kind starts "List[" -> doors inner(kind) has "[" || scalar(doors inner(kind))
-    kind starts "Dict[" -> true
+    kind starts "Dict[" || kind starts "MultiDict[" -> true
     else -> core text_find(kind, "/", 0) < 0
   }
 }

@@ -26,6 +26,9 @@ prices Dict[String, Number]: {apple: 120, pear: 80}
 prices apple
 weeks List[List[Number]]: [[3, 5], [8]]
 weeks | map sum
+scores MultiDict[String, Number]: {ann: [1, 2]}
+scores add_to("ann", 3) | find "ann"
+scores find "tom"
 
 # the types that are there from the start
 bill: Money(amount: 1000, currency: "JPY")

@@ -302,13 +302,18 @@ Lowerer {
     a = "never" -> b
     b = "List[never]" && a starts "List[" -> a
     a = "List[never]" && b starts "List[" -> b
-    a starts "Dict" && b starts "Dict" -> when {
+    is_dict(a) && is_dict(b) -> when {
       a = "Dict[String, never]" -> b
       b = "Dict[String, never]" -> a
+      # the one with the longer name is the MultiDict
+      doors inner(a) = doors inner(b) -> if a starts "Dict" { b } else { a }
       else -> "Dict"
     }
     else -> "unknown"
   }
+  # A MultiDict is a Dict with a list for each name. Only its type is another one, and what find answers for a name that is not there
+  is_dict(k String): k starts "Dict" || is_multi(k)
+  is_multi(k String): k starts "MultiDict["
   # the kind of a Dict that holds this. A Dict in it is only a Dict, so that one that holds itself has an end
   dict_of(kind String): if ["unknown", "absent", "Done"] has kind { "Dict" } else { "Dict[String, " + loose(kind) + "]" }
   loose(k String): when {
@@ -325,6 +330,7 @@ Lowerer {
     k starts "Optional[" -> "an Optional[" + bare(doors inner(k)) + "]"
     k starts "Table[" -> "a table"
     k starts "Dict[" -> "a Dict"
+    is_multi(k) -> "a MultiDict"
     else -> {
       name: bare(k)
       when {
@@ -336,8 +342,8 @@ Lowerer {
   }
   bare(k String): if k = "unknown" { "something" } else { shower type_name(k) }
   # a Dict is told with what it holds only next to a Dict of something else
-  wanted(k String): if k starts "Dict[" { "a " + bare(k) } else { a_kind(k) }
-  given_as(k String, want String): if want starts "Dict[" && k starts "Dict[" { wanted(k) } else { a_kind(k) }
+  wanted(k String): if k starts "Dict[" || is_multi(k) { "a " + bare(k) } else { a_kind(k) }
+  given_as(k String, want String): if is_dict(want) && want != "Dict" && is_dict(k) { wanted(k) } else { a_kind(k) }
 
   choose(n Node, e Env): {
     q: expr(n kids _at 0, e)
@@ -443,7 +449,10 @@ Lowerer {
         }
         else -> {
           found: named(n, e)
-          if e item = "unknown" || e item starts "Dict" { piece(of_any(irs at("item", w, e about, if found = done { [] } else { [found ir] }), w, e), "unknown") with {does: if found = done { 0 } else { found does }} } else {
+          if e item = "unknown" || is_dict(e item) {
+            does: if found = done { 0 } else { found does } # no test: when it is taken for something that waits, it only takes longer
+            piece(of_any(irs at("item", w, e about, if found = done { [] } else { [found ir] }), w, e), "unknown") with {does: does}
+          } else {
             a: answer_of(e item, w)
             if a = done { if found = done { bad(n, a_kind(e item) + " has no " + w + ". It has: " + knows_text(e item)) } else { found } } else { Piece(ir: irs of("send", w, [irs at("slot", "", e about, [])] + (if alone(e item, w) { [irs of("done", "", [])] } else { [] })), kind: a _at 0, does: a _at 1, wrong: []) }
           }
@@ -535,7 +544,7 @@ Lowerer {
     k = "unknown" -> false
     want starts "Optional[" -> k = "absent" || fits(if k starts "Optional[" { doors inner(k) } else { k }, doors inner(want))
     want starts "List[" -> (k starts "List[" || k starts "Table[") && holds(doors inner(k), doors inner(want))
-    want starts "Dict" -> k starts "Dict" && (want = "Dict" || holds(doors inner(k), doors inner(want)))
+    is_dict(want) -> is_dict(k) && (want = "Dict" || holds(doors inner(k), doors inner(want)))
     world has_def(want) && world has_def(k) -> interface(want) && not_kept(k, want) = ""
     else -> false
   }
@@ -546,7 +555,7 @@ Lowerer {
     k = "unknown" || want = "unknown" -> true
     want starts "Optional[" -> could(if k starts "Optional[" { doors inner(k) } else { k }, doors inner(want))
     want starts "List[" && (k starts "List[" || k starts "Table[") -> could(doors inner(k), doors inner(want))
-    want starts "Dict" && k starts "Dict" -> could(doors inner(k), doors inner(want))
+    is_dict(want) && is_dict(k) -> could(doors inner(k), doors inner(want))
     else -> fits(k, want)
   }
   interface(id String): { d: world def(id)
@@ -655,6 +664,7 @@ Lowerer {
     given: if all _count = 1 && n kids _at 1 kind = "word" && n kids _at 1 text = "done" { 0 } else { all _count }
     when {
       s != done -> when {
+        given = 0 && s params _count > 0 && all _count = 0 -> blame(p, n, w + " takes " + count_text(s params _count) + " here, which stands in ( ), as in " + w + "(...)")
         s params _count != given && s params _count != all _count -> blame(p, n, w + " takes " + count_text(s params _count) + ", not " + given text)
         s params _count = 0 -> p with {kind: s kind, does: acts both(p does, s does)}
         else -> {
@@ -664,7 +674,7 @@ Lowerer {
       }
       k = "unknown" || k = "never" -> p with {does: acts both(p does, guess(w))}
       # what is not a word of every Dict is a name in this one
-      k starts "Dict" && not core dict_has(core dict_get(known kinds, "Dict"), w) -> {
+      is_dict(k) && not core dict_has(core dict_get(known kinds, "Dict"), w) -> {
         if all _count > 0 || k = "Dict[String, never]" { p } else { p with {kind: doors inner(k)} }
       }
       else -> {
@@ -680,6 +690,8 @@ Lowerer {
           q: p with {kind: kind, does: acts both(p does, a _at 1)}
           when {
             w = "add" && all _count = 1 && k starts "List[" -> q with {kind: list_with(k, item, all _at 0 kind)}
+            is_multi(k) && w = "find" && all _count = 1 -> q with {ir: irs of("call", "dicts.many", [irs of("global", "dicts", []), to ir, all _at 0 ir])}
+            is_multi(k) && core dict_has(into, w) && all _count = core dict_get(into, w) -> into_multi(q, k, w, to, all, n)
             k starts "Dict[" && w = "put" && all _count = 2 -> q with {kind: dict_with(k, all _at 1 kind)}
             k starts "Dict[" && w = "add_to" && all _count = 2 -> added_to(q, k, all _at 1 kind, n)
             k starts "Dict[" && w = "with" && all _count = 1 -> q with {kind: same_kind(k, all _at 0 kind) when { "unknown" -> "Dict", else -> same_kind(k, all _at 0 kind) }}
@@ -695,6 +707,15 @@ Lowerer {
         }
       }
     }
+  }
+  # What is added to a MultiDict has to fit it. Otherwise it would be a Dict from there on, and find would do something else
+  into: {put: 2, add_to: 2, with: 1}
+  into_multi(p Piece, k String, w String, to Piece, all List, n Node): {
+    inner: doors inner(k)
+    want: w when { "put" -> inner, "add_to" -> doors inner(inner), else -> k }
+    f: fitted((all last) with {wrong: []}, want, n, "what is added")
+    before: irs_of(lists part(all, 0, all _count - 1))
+    p with {ir: p ir with {a: ([to ir] + before) add (f ir)}, kind: k, wrong: p wrong + f wrong}
   }
   # the kind of a list once something is added to it
   list_with(list String, item String, added String): when {
@@ -738,7 +759,7 @@ Lowerer {
   }
   # what the names of a block stand for
   block_kinds(k String, w String, item String, start String): when {
-    k starts "Dict" && (w = "map" || w = "filter") -> ["String", if k = "Dict[String, never]" { "unknown" } else { doors inner(k) }]
+    is_dict(k) && (w = "map" || w = "filter") -> ["String", if k = "Dict[String, never]" { "unknown" } else { doors inner(k) }]
     w = "reduce" -> [if ["List[unknown]", "List[never]", "Dict"] has loose(start) { "unknown" } else { loose(start) }, item]
     else -> [item]
   }
@@ -787,7 +808,11 @@ Lowerer {
     }
     k starts "List[" -> built_in("List", w, doors inner(k))
     k starts "Table[" -> built_in("Table", w, doors inner(k))
-    k starts "Dict" -> built_in("Dict", w, doors inner(k))
+    is_dict(k) -> {
+      a: built_in("Dict", w, doors inner(k))
+      # what is left of a MultiDict is one
+      if a != done && is_multi(k) && a _at 0 starts "Dict[" { [k, a _at 1] } else { a }
+    }
     core dict_has(known kinds, k) -> built_in(k, w, "unknown")
     else -> done
   }
@@ -818,7 +843,7 @@ Lowerer {
     }
     k starts "List[" -> core dict_keys(core dict_get(known kinds, "List")) join ", "
     k starts "Table[" -> core dict_keys(core dict_get(known kinds, "Table")) join ", "
-    k starts "Dict" -> core dict_keys(core dict_get(known kinds, "Dict")) join ", "
+    is_dict(k) -> core dict_keys(core dict_get(known kinds, "Dict")) join ", "
     core dict_has(known kinds, k) -> core dict_keys(core dict_get(known kinds, k)) join ", "
     else -> "nothing"
   }
@@ -877,6 +902,7 @@ Lowerer {
         item = "" || item = "unknown" && t kind = "optional" -> item
         t kind = "optional" -> "Optional[$item]"
         t kind = "listof" -> "List[$item]"
+        t kind = "multidictof" -> "MultiDict[String, $item]"
         else -> dict_kind(item)
       }
     }
@@ -988,7 +1014,7 @@ Lowerer {
       lost: if names = done { [] } else { q needs filter(x -> not (names has x) && not (q may has x)) }
       p: Piece(ir: irs of("call", if q changes { "queries.change" } else { "queries.ask" }, [irs of("global", "queries", []), to ir, irs of("str", path, []), given ir, irs of("str", kind, [])]), kind: "List[" + (if kind = "" { "Dict" } else { kind }) + "]", does: acts both(v does, if q changes { 22 } else { 16 }), wrong: given wrong)
       when {
-        not (given kind starts "Dict") && given kind != "unknown" -> blame(p, n, n text + " takes names and values in { }")
+        not is_dict(given kind) && given kind != "unknown" -> blame(p, n, n text + " takes names and values in { }")
         strange _count > 0 -> blame(p, n, n text + ".sql does not use " + strange _at 0)
         lost _count > 0 -> blame(p, n, n text + ".sql needs " + lost _at 0)
         else -> p

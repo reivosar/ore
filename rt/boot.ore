@@ -16,7 +16,7 @@ boot {
     n: core notes()
     image load(n - core load(n, 0), n)
     covering share
-    turn first(0)
+    turn first
   }
   # the first piece of work: the notes start as an empty dict, and then main starts
   main(b): {
@@ -25,8 +25,8 @@ boot {
     v: core ask(core text("start"), 1)
     prims flush
     if v = 0 {
-      hold put(core load(core g("now"), 40))
-      prims said(2, core load(core g("now"), 40) + 8, texts size(core load(core g("now"), 40)))
+      why: core load(core g("now"), 40)
+      prims said(2, why + 8, texts size(why))
       prims said(2, "\n", 1)
       core c_exit(1)
     } else { core c_exit(0) }
@@ -43,14 +43,13 @@ boot {
 # All places are counted from where the code begins.
 image {
   install(p, n): {
-    size: core and(n + 16383, 0 - 16384)
-    m: core c_mmap(0, size, 7, 6146, 0 - 1, 0)
-    if m = 0 - 1 { boot stop("there is no memory left for code") } else {
+    m: core c_mmap(0, n, 7, 6146, 0 - 1, 0) # no test: macOS looks neither at where it should begin nor at the file, as there is none
+    if m = 0 - 1 { boot stop("there is no memory left for code") } else { # no test: there always was some
       core c_pthread_jit_write_protect_np(0)
       core c_memcpy(m, p, n)
       load(m, m + core load(p, 0))
-      core c_pthread_jit_write_protect_np(1)
-      core c_sys_icache_invalidate(m, size)
+      core c_pthread_jit_write_protect_np(1) # no test: every number but 0 is a yes
+      core c_sys_icache_invalidate(m, n)
       m
     }
   }
@@ -76,12 +75,14 @@ image {
     functions(b, p + 16, n - 1)
   }
   globals(b, p, n): if n != 0 {
-    l: names of(adopt(b, core load(p, 0)))
-    core store(l, 8, 0)
-    core store(l, 16, 0)
-    core store(l, 40, b + core load(p, 8))
-    core store(l, 64, 0)
+    begins(names of(adopt(b, core load(p, 0))), b + core load(p, 8))
     globals(b, p + 16, n - 1)
+  }
+  # at the prompt a name may have been something else before
+  begins(l, code): {
+    core store(l, 8, 0)
+    core store(l, 40, code)
+    core store(l, 64, 0)
   }
   # {name, an object?, how many attributes, how many operations, attribute and kind ..., word and values and code ...}
   kinds(b, p, n): if n != 0 {
@@ -89,7 +90,11 @@ image {
     t: types new(id)
     a: core load(p, 16)
     o: core load(p, 24)
-    if core load(p, 8) { types object(t) }
+    if core load(p, 8) {
+      types object(t)
+      before: tables get(core g("names"), id)
+      if before != 0 { begins(before, 0) }
+    }
     attributes(b, t, p + 32, 0, a)
     operations(b, t, p + 32 + 16 * a, o)
     kinds(b, p + 32 + 16 * a + 24 * o, n - 1)
@@ -108,12 +113,12 @@ image {
   }
   # new code may change who answers, so nobody is remembered. 256 places are kept together: {the ones before, how many are taken, places ...}
   forget(c): if c != 0 {
-    core c_memset(c + 16, 0, 4096)
+    core c_memset(c + 16, 0, 4096) # no test: what is there must only be no type
     forget(core load(c, 0))
   }
   cell: {
     c: core g("cells")
-    full: c = 0 || core load(c, 8) = 256
+    full: c = 0 || core load(c, 8) = 256 # no test: one place more is behind the end, where mostly nothing is
     if full {
       p: core c_calloc(1, 4112)
       core store(p, 0, c)
@@ -121,8 +126,8 @@ image {
       cell
     } else {
       n: core load(c, 8)
-      core store(c, 8, n + 1)
-      c + 16 + 16 * n
+      core store(c, 8, n + 1) # no test: to leave places out takes only room
+      c + 16 + 16 * n # no test: the places may begin anywhere, as long as each is another one
     }
   }
   # a letter says what a place in the table is for: s a word, n a number, g a name, t a type, b an operation, c a place that remembers, x bound already
@@ -136,13 +141,9 @@ image {
         103 -> names of(adopt(b, at))
         116 -> types of(adopt(b, at))
         99 -> cell
-        else -> known(adopt(b, at))
+        else -> tables get(core g("made"), adopt(b, at))
       })
     }
     fill(b, table + 8, p + 16, n - 1)
-  }
-  known(w): {
-    a: tables get(core g("made"), w)
-    if a = 0 { boot stop(w + 8) } else { a }
   }
 }

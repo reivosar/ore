@@ -710,3 +710,20 @@ there fetch
 "closed"
 GET  http://localhost:(port)/hello
 "hi"
+
+=== someone who leaves before the answer is there does not stop the server
+--- file index.ore
+Letters {
+  long_one(size Number) String
+}
+@share
+letters {
+  long_one(size Number): "a" repeat size
+}
+api open letters
+--- serve .
+--- gone GET /letters/long_one?size=3000000
+--- gone GET /letters/long_one?size=3000000
+--- wait 300
+--- ask GET /letters/long_one?size=3
+200 "aaa"

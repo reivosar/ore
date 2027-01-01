@@ -8,12 +8,13 @@ shower {
 
   # a type the way it is written: List[/shop/Order] is List[Order]
   type_name(k String): {
-    around: ["List[", "Optional[", "Dict["] filter(x -> k starts x)
+    around: ["List[", "Optional[", "Dict[", "MultiDict["] filter(x -> k starts x)
     if around size = 0 { plain_name(k) } else {
-      item: type_name(doors inner(k))
+      item: type_name(if k starts "MultiDict[" { doors inner(doors inner(k)) } else { doors inner(k) })
       known: not (["unknown", "never"] has item)
       around first when {
         "Dict[" -> if known { "Dict[String, $item]" } else { "Dict" }
+        "MultiDict[" -> "MultiDict[String, $item]"
         "List[" -> if known { "List[$item]" } else { "List" }
         else -> "Optional[$item]"
       }
