@@ -437,9 +437,11 @@ tables {
   unchanged(t Table, full Dict, now Dict): for k in core dict_keys(full) {
     v: core dict_get(full, k)
     w: core dict_get(now, k)
-    if exactly(v) && exactly(w) && v != w { core failure("unexpected", "$v cannot be kept exactly in $k of the table $(t _name), which makes $w of it") } else { done }
+    if core type_of(v) = "Number" && exactly(w) && other(v, w) { core failure("unexpected", "$v cannot be kept exactly in $k of the table $(t _name), which makes $w of it") } else { done }
   }
   exactly(v): core type_of(v) = "Number" && not core is_near(v)
+  # a near number may lose its last digits, which are not right anyway
+  other(v Number, w Number): if core is_near(v) { (v - w) absolute > v absolute / 1000000 } else { v != w }
   values_of(t Table, one, names List): {
     if core type_of(one) = "Dict" {
       if t _kind != "" { values_of(t, doors turned(one, t _kind, "what is added", false), names) } else { core dict_keys(one) reduce({}, (m, k) -> core dict_put(m, k, kept value(core dict_get(one, k)))) }
@@ -553,14 +555,19 @@ queries {
   value(given Dict, name String): if core dict_has(given, name) { core dict_get(given, name) } else { core failure("input", checks wording("missing", {name: name})) }
   # an Optional value that is not there counts as not given
   given(given Dict, name String): core dict_has(given, name) && core dict_get(given, name) != done
-  put(thing, many Bool): {
+  # place: see place in src/sqls.ore
+  put(thing, place String): {
     v: if core has_operation(thing, "_value") { thing _value } else { thing }
     if core type_of(v) = "List" {
-      if v size = 0 { core failure("input", "an empty list cannot be asked for in SQL") } else {
-        marks: v map(y -> "?") | join ", "
-        {sql: if many { "(" + marks + ")" } else { marks }, args: v}
+      when {
+        place = "" -> core failure("input", "a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */")
+        v size = 0 -> core failure("input", "an empty list cannot be asked for in SQL")
+        else -> {
+          marks: v map(y -> "?") | join ", "
+          {sql: if place = "in" { "(" + marks + ")" } else { marks }, args: v}
+        }
       }
-    } else { {sql: if many { "(?)" } else { "?" }, args: [v]} }
+    } else { {sql: if place = "in" { "(?)" } else { "?" }, args: [v]} }
   }
   joined(list, by): when {
     not (["and", "or", ""] has by) -> core failure("input", "conditions can be joined only by \"and\" or \"or\"")

@@ -63,9 +63,14 @@ dates {
     p: d _parts
     if p _at 3 = 0 && p _at 4 = 0 && p _at 5 = 0 { day_text(p) } else { day_text(p) + " " + time_text(p) }
   }
+  # the parts in UTC. There it has to have four digits for the year too, or nobody could read it again
+  in_utc(d Date): {
+    p: parts(d _moment)
+    if p _at 0 < 1 || p _at 0 > 9999 { core failure("unexpected", written(d) + " is not in the years 1 to 9999 in UTC, so it can be neither kept nor sent") } else { p }
+  }
   # the same moment for everyone, for the database and for other programs
   universal(d Date): {
-    p: parts(d _moment)
+    p: in_utc(d)
     ms: core mod(d _moment - numbers floor(d _moment / 1000) * 1000, 1000)
     day_text(p) + "T" + time_text(p) + "." + (ms when { < 10 -> "00", < 100 -> "0", else -> "" }) + ms text + "Z"
   }

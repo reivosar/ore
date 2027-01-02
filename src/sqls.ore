@@ -61,6 +61,24 @@ sqls {
     t: before trim lower
     t = "in" || ([" in", "\nin", "\tin", ")in"] any(end -> t ends end))
   }
+  # where a value goes: "in" behind the word, "in (" between the ( ) behind it, and "" anywhere else
+  place(ps List): {
+    before: ps map(p -> if p code { if p text ends "{" || p text starts "}" { " " } else { "?" } } else { p text }) | join | replace("--[^\n]*|'[^']*'|\"[^\"]*\"" pattern, "?") lower
+    open: opening(before, before _size - 1, 0)
+    when {
+      listed(before) -> "in"
+      open >= 0 && listed(before _cut(0, open)) && not (before _cut(open + 1, before _size) words has "select") -> "in ("
+      else -> ""
+    }
+  }
+  # the last ( that is still open, or -1
+  opening(s String, i Number, closed Number): if i < 0 { i } else {
+    s _byte i when {
+      41 -> opening(s, i - 1, closed + 1)
+      40 -> if closed = 0 { i } else { opening(s, i - 1, closed - 1) }
+      else -> opening(s, i - 1, closed)
+    }
+  }
   # a sample value after the comment is only for other tools
   after_sample(s String, i Number, many Bool): {
     j: past_blank(s, i)
@@ -191,9 +209,8 @@ sqls {
           }
         }
         else -> {
-          before: if out size > 0 && (out last) kind = "str" { (out last) text } else { "" }
           e: asked(ore(t, file, p line, words), [])
-          items(ps, i + 1, file, words, out add node("inner", "queries.put", [e, node("word", if listed(before) { "true" } else { "false" }, [], p line)], p line))
+          items(ps, i + 1, file, words, out add node("inner", "queries.put", [e, node("str", place(lists part(ps, 0, i)), [], p line)], p line))
         }
       }
     }

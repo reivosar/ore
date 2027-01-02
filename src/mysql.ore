@@ -72,9 +72,26 @@ mysql {
     base change("insert into " + quoted(table) + (if keys size = 0 { " () values ()" } else { rows values(self, keys) }), args)
     at: lists place(keys, "id", 0)
     when {
-      not (base names(table) has "id") -> [keys, args]
+      not (base names(table) has "id") -> {
+        exactly_kept(table, keys, args)
+        [keys, args]
+      }
       at < 0 -> base ask("select * from " + quoted(table) + " where id = ?", [links get(base handle, "last")])
       else -> base ask("select * from " + quoted(table) + " where id = ?", [args _at at])
+    }
+  }
+
+  # Without an id nothing leads back to the record. The server says what it has cut off, but not when it made a whole number
+  exactly_kept(table String, keys List, args List): {
+    for c in base columns(table) filter(c -> c type has "int" && keys has c name) {
+      at: lists place(keys, c name, 0)
+      v: args _at at
+      if core type_of(v) = "Number" && numbers floor(v) != v { core failure("unexpected", "$v cannot be kept exactly in $(c name) of the table $table, which keeps whole numbers") } else { done }
+    }
+    h: base handle
+    said: links alone(h, () -> plainly(h, "show warnings"))
+    for w in lists part(said, 1, said size) {
+      if w _at 1 = "1265" { core failure("unexpected", "a number cannot be kept exactly in the table $table: " + w _at 2) } else { done }
     }
   }
 
@@ -259,18 +276,28 @@ mysql {
   }
   question(h Dict, sql String, args List): {
     p: { prepared(h, sql) } | else(e) { if core cell("db code") = "1295" { done } else { core passes(core cell("kind"), e) } }
-    if p = done {
-      command(h, sql)
-      [[]]
-    } else {
+    if p = done { plainly(h, sql) } else {
       links every_one(p, args size)
       send(h, 0, little(23, 1) + p number + little(0, 1) + little(1, 4) + (if args size = 0 { "" } else { filled(args, p kinds) }))
-      r: answers(h, {over: false, left: 0 - 1, kinds: [], names: [], rows: []}, (s, b) -> heard(h, s, b))
-      [r names] + r rows
+      answered(h, (b, kinds) -> row(b, kinds))
     }
   }
+  # what cannot be prepared is asked in the old way, and answers with texts
+  plainly(h Dict, sql String): {
+    send(h, 0, little(3, 1) + sql)
+    answered(h, (b, kinds) -> words(b, kinds size, 0, []))
+  }
+  answered(h Dict, read_row Block): {
+    r: answers(h, {over: false, left: 0 - 1, kinds: [], names: [], rows: []}, (s, b) -> heard(h, s, b, read_row))
+    [r names] + r rows
+  }
+  words(b String, left Number, at Number, out List): when {
+    left = 0 -> out
+    b _byte at = 251 -> words(b, left - 1, at + 1, out add done)
+    else -> words(b, left - 1, text_at(b, at) next, out add (text_at(b, at) value))
+  }
   # left: how many columns are still to come, or -1 before the first packet
-  heard(h Dict, s Dict, b String): {
+  heard(h Dict, s Dict, b String, read_row Block): {
     first: b _byte 0
     when {
       first = 255 -> failed(h, b)
@@ -283,7 +310,7 @@ mysql {
         links put(h, "whole", core bit_and(b _byte 3, 1) = 1)
         s with {over: s left = 0 - 2, left: 0 - 2}
       }
-      s left = 0 - 2 -> s with {rows: s rows add row(b, s kinds)}
+      s left = 0 - 2 -> s with {rows: s rows add core run(read_row, b, s kinds)}
       else -> {
         c: column(b)
         s with {names: s names add c name, kinds: s kinds add c}
@@ -400,7 +427,7 @@ mysql {
     }
     # a day is the day here, and not the day in London. MariaDB does not say that it is one
     "Date" -> if kind = 10 { value(dates day_text(thing _parts), kind) } else {
-      p: dates parts(thing _moment)
+      p: dates in_utc(thing)
       ms: thing _moment - (numbers floor(thing _moment / 1000)) * 1000
       [12, little(11, 1) + little(p _at 0, 2) + core text_of(lists part(p, 1, p size)) + little(ms * 1000, 4)]
     }

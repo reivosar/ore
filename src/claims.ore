@@ -27,8 +27,7 @@ claims {
     core file_write(s app + "/index.ore", head + "\n" + (lines join "\n") + "\n")
     x: programs start([s ore, "index.ore"], s app, s settings, s place + "/answer")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 10000)
-    if end = done { programs stop(x) } else { done }
+    end: programs ended(x, 10000)
     said: core file_read(s place + "/answer")
     when {
       end = done -> "it did not end"
@@ -47,7 +46,7 @@ claims {
     core file_write(s app + "/index.ore", head + "\n" + lines _at i + "\n")
     x: programs start([s ore, "index.ore"], s app, s settings, s place + "/answer")
     programs type(x, "")
-    programs wait_for(x, core now() + 10000)
+    programs ended(x, 10000)
     if core file_read(s place + "/answer") = "" { first_wrong(s, head, lines, i + 1) } else { i }
   }
 

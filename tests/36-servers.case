@@ -1072,3 +1072,600 @@ db run "create table later (word varchar(20))"
 --- ore .make
 --- ask POST /notes/put {"word": "b"}
 200 "1"
+
+=== numbers: the largest with 18 digits, and 0
+--- servers
+--- file index.ore
+Thing {
+  n Optional[Number]
+}
+ways(v Number): { db transaction {
+  db things delete
+  db things add Thing(n: v)
+  [(db things first) n = v, (db things filter(t -> t n = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { [999999999999999999, -999999999999999999, 0] map(v -> ways v) }
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+[[true, true, true], [true, true, true], [true, true, true]]
+
+=== near numbers: a very small one and a very large one
+--- servers sqlite postgres
+--- file index.ore
+Thing {
+  n Optional[Number]
+}
+ways(v Number): { db transaction {
+  db things delete
+  db things add Thing(n: v)
+  [(db things first) n = v, (db things filter(t -> t n = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { [1e-40 near, 1e300 near] map(v -> ways v) }
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+[[true, true, true], [true, true, true]]
+
+=== MySQL has no room for them, and that is told
+--- servers mysql mariadb
+--- file index.ore
+Thing {
+  n Optional[Number]
+}
+ways(v Number): { db transaction {
+  db things delete
+  db things add Thing(n: v)
+  [(db things first) n = v, (db things filter(t -> t n = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { [1e-40 near, 1e300 near] map(v -> ways v) }
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+["1e-40 cannot be kept exactly in n of the table things, which makes 0 of it"]
+["the database says: Out of range value for column 'n' at row 1"]
+
+=== texts: four bytes, an accent of its own, two signs at the end of a line, and nothing
+--- servers
+--- file index.ore
+Thing {
+  s Optional[String]
+}
+ways(v String): { db transaction {
+  db things delete
+  db things add Thing(s: v)
+  [(db things first) s = v, (db things filter(t -> t s = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { ["😀", "e$(769 character)", "a\r\nb", ""] map(v -> ways v) }
+--- file same.sql
+select id from things where s = /* v */
+--- ore .
+[[true, true, true], [true, true, true], [true, true, true], [true, true, true]]
+
+=== the character 0 in a text
+--- servers sqlite mysql mariadb
+--- file index.ore
+Thing {
+  s Optional[String]
+}
+ways(v String): { db transaction {
+  db things delete
+  db things add Thing(s: v)
+  [(db things first) s = v, (db things filter(t -> t s = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { ["a$(0 character)b"] map(v -> ways v) }
+--- file same.sql
+select id from things where s = /* v */
+--- ore .
+[[true, true, true]]
+
+=== PostgreSQL has no character 0, and that is told
+--- servers postgres
+--- file index.ore
+Thing {
+  s Optional[String]
+}
+ways(v String): { db transaction {
+  db things delete
+  db things add Thing(s: v)
+  [(db things first) s = v, (db things filter(t -> t s = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { ["a$(0 character)b"] map(v -> ways v) }
+--- file same.sql
+select id from things where s = /* v */
+--- ore .
+[["the database says: invalid byte sequence for encoding \"UTF8\": 0x00"]]
+
+=== dates
+--- servers
+--- file index.ore
+Thing {
+  d Optional[Date]
+}
+ways(v Date): { db transaction {
+  db things delete
+  db things add Thing(d: v)
+  [(db things first) d = v, (db things filter(t -> t d = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { ["0001-01-01T00:00:00.000Z", "1969-12-31T23:59:59.999Z", "1970-01-01T00:00:00.000Z", "2028-02-29T12:00:00.001Z", "2026-03-08T07:00:00.000Z", "9999-12-31T23:59:59.999Z"] map(v -> ways(v date)) }
+--- file same.sql
+select id from things where d = /* v */
+--- zone America/New_York
+--- ore .
+[true, true, true]
+[true, true, true]
+[true, true, true]
+[true, true, true]
+[true, true, true]
+[true, true, true]
+
+=== lengths of time
+--- servers
+--- file index.ore
+Thing {
+  t Optional[Duration]
+}
+ways(v Duration): { db transaction {
+  db things delete
+  db things add Thing(t: v)
+  [(db things first) t = v, (db things filter(x -> x t = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { [0 ms, 1 ms, 0 ms - 90 minutes, 1000 days] map(v -> ways v) }
+--- file same.sql
+select id from things where t = /* v */
+--- ore .
+[[true, true, true], [true, true, true], [true, true, true], [true, true, true]]
+
+=== lists and names
+--- servers
+--- file index.ore
+Thing {
+  a List[String]
+  b Dict[String, Number]
+  c List[List[Number]]
+  e MultiDict[String, Number]
+}
+ways(v Thing): { db transaction {
+  db things delete
+  db things add v
+  x: db things first
+  [x a = v a, x b = v b, x c = v c, x e = v e]
+} } | else(e) { [e] }
+db tables
+db transaction { [Thing(a: [], b: {}, c: [], e: {}), Thing(a: [""], b: {"": 0}, c: [[], [1]], e: {x: []})] map(v -> ways v) }
+--- ore .
+[[true, true, true, true], [true, true, true, true]]
+
+=== nothing, an empty text, and 0 are not the same
+--- servers
+--- file index.ore
+Thing {
+  n Optional[Number]
+  s Optional[String]
+}
+db tables
+db transaction { [Thing(n: 0), Thing(s: ""), Thing()] map(t -> db things add t) | size }
+[db things filter(t -> t n = done) | size, db things filter(t -> t s = done) | size, db things filter(t -> t n = 0) | size, db things filter(t -> t s = "") | size]
+[db same {n: 0} | size, db same {s: ""} | size]
+--- file same.sql
+select id from things where id is not null /* if n given { */ and n = /* n */ /* } */ /* if s given { */ and s = /* s */ /* } */
+--- ore .
+3
+[2, 2, 1, 1]
+[1, 1]
+
+=== money
+--- servers
+--- file index.ore
+Thing {
+  m Optional[Money]
+}
+ways(v Money): { db transaction {
+  db things delete
+  db things add Thing(m: v)
+  [(db things first) m = v]
+} } | else(e) { [e] }
+db tables
+db transaction { [Money(amount: 0.01, currency: "USD"), Money(amount: -1, currency: "JPY")] map(v -> ways v) }
+--- ore .
+[[true], [true]]
+
+=== an address
+--- servers
+--- file index.ore
+Thing {
+  u Optional[URL]
+}
+ways(v URL): { db transaction {
+  db things delete
+  db things add Thing(u: v)
+  [(db things first) u = v, (db things filter(t -> t u = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+ways("https://example.com/a?b=%20&c=d#e" url)
+--- file same.sql
+select id from things where u = /* v */
+--- ore .
+[true, true, true]
+
+=== an id
+--- servers
+--- file index.ore
+Thing {
+  other Optional[ID]
+}
+db tables
+a: db things add Thing()
+b: db things add Thing(other: a id)
+[(db things find(b id)) other = a id, (db things filter(t -> t other = a id)) size = 1, (db same {v: a id}) size = 1]
+--- file same.sql
+select id from things where other = /* v */
+--- ore .
+[true, true, true]
+
+=== a secret is kept, and a period is not
+--- servers
+--- file index.ore
+Thing {
+  p Optional[Period]
+}
+Key {
+  s Optional[Secret]
+}
+settings { a_pin Secret }
+db tables
+db things add Thing(p: Period(start: 2026-01-01, end: 2026-12-31)) | else(e) { e }
+db keys add Key(s: settings a_pin)
+(db keys first) s = settings a_pin
+--- file .env
+A_PIN=abc
+--- ore .
+"the database cannot keep a Period"
+Key(s: ***)
+true
+
+=== a near number may lose its last digits, and no more than that
+--- servers sqlite postgres
+--- file index.ore
+Thing {
+  n Number
+}
+db tables
+a: db things add Thing(n: 5)
+db transaction { [1e-40 near, 2 root, 0.1 near] map(v -> ((db things update (a id) {n: v}) n - v) absolute <= v / 1000000) }
+--- ore .
+[true, true, true]
+
+=== the same with MySQL, which has no room for the smallest
+--- servers mysql mariadb
+--- file index.ore
+Thing {
+  n Number
+}
+db tables
+a: db things add Thing(n: 5)
+db things update (a id) {n: 1e-40 near} | else(e) { e }
+db things update (a id) {n: 2 root}
+(db things first) n
+--- ore .
+"1e-40 cannot be kept exactly in n of the table things, which makes 0 of it"
+Thing(n: 1.4142135623730951)
+1.4142135623730951
+
+=== a table without an id tells what its columns would round
+--- servers mysql mariadb
+--- file index.ore
+db run "create table f (n int, a real, b double precision, c numeric(10,2))"
+db f add {n: 1, a: 0.1 near, b: 0.1 near, c: 2.5 near}
+db f add {n: 2, a: 1, b: 1, c: 2 root} | else(e) { e }
+db f add {n: 3, a: 1, b: 1, c: 1.005} | else(e) { e }
+db f add {n: 2.5, a: 1, b: 1, c: 1} | else(e) { e }
+db f add {n: 2.5 near, a: 1, b: 1, c: 1} | else(e) { e }
+db f add {n: 9 near, a: done, b: 2 root, c: 1} | else(e) { e }
+db f map n
+--- ore .
+{n: 1, a: 0.1, b: 0.1, c: 2.5}
+"a number cannot be kept exactly in the table f: Data truncated for column 'c' at row 1"
+"a number cannot be kept exactly in the table f: Data truncated for column 'c' at row 1"
+"2.5 cannot be kept exactly in n of the table f, which keeps whole numbers"
+"2.5 cannot be kept exactly in n of the table f, which keeps whole numbers"
+{n: 9, b: 1.4142135623730951, c: 1}
+[1, 9]
+
+=== PostgreSQL tells it too
+--- servers postgres
+--- file index.ore
+db run "create table f (n int, a real, b double precision, c numeric(10,2))"
+db f add {n: 1, a: 2 root, b: 2 root, c: 2.5 near}
+db f add {n: 2, a: 1, b: 1, c: 2 root} | else(e) { e }
+db f add {n: 3, a: 1, b: 1, c: 1.005} | else(e) { e }
+db f add {n: 2.5, a: 1, b: 1, c: 1} | else(e) { e }
+db f map n
+--- ore .
+{n: 1, a: 1.4142135, b: 1.4142135623730951, c: 2.5}
+"1.4142135623730951 cannot be kept exactly in c of the table f, which makes 1.41 of it"
+"1.005 cannot be kept exactly in c of the table f, which makes 1.01 of it"
+"the database says: invalid input syntax for type integer: \"2.5\""
+[1]
+
+=== what cannot be prepared is read to its end, and the next question gets its own answer
+--- servers mysql mariadb
+--- file index.ore
+db run "create table f (n int)"
+db run "show warnings"
+db f size
+db run "show errors"
+db f add {n: 1}
+db f size
+--- ore .
+0
+{n: 1}
+1
+
+=== lists, names and money are asked for, in the types and in a .sql file
+--- servers
+--- file index.ore
+Thing {
+  a List[String]
+  b List[Number]
+  c List[List[Number]]
+  d Dict[String, Number]
+  e MultiDict[String, Number]
+  f List[Date]
+  m Money
+}
+ways(v Thing): { db transaction {
+  db things delete
+  db things add v
+  by_type: [
+    db things filter(t -> t a = v a) | size, db things filter(t -> t b = v b) | size, db things filter(t -> t c = v c) | size,
+    db things filter(t -> t d = v d) | size, db things filter(t -> t e = v e) | size, db things filter(t -> t f = v f) | size,
+    db things filter(t -> t m = v m) | size
+  ]
+  by_file: [db by_a {v: v a} | size, db by_b {v: v b} | size, db by_c {v: v c} | size, db by_d {v: v d} | size, db by_e {v: v e} | size, db by_f {v: v f} | size, db by_m {v: v m} | size]
+  [(db things first) m = v m, (db things first) f = v f, by_type, by_file]
+} } | else(e) { [e] }
+db tables
+ways Thing(a: [], b: [], c: [], d: {}, e: {}, f: [], m: Money(amount: 0, currency: "JPY"))
+ways Thing(a: [""], b: [0], c: [[]], d: {"": 0}, e: {x: []}, f: [2028-02-29], m: Money(amount: 0.01, currency: "USD"))
+ways Thing(a: ["a\"b", "😀", "x\\y", "a', 'b"], b: [1, 2.5, -999999999999999999, 1e-40 near], c: [[], [1]], d: {b: 1, a: 2}, e: {x: [1, 2]}, f: [0001-01-02, 9999-12-30], m: Money(amount: -1, currency: "JPY"))
+--- file by_a.sql
+select id from things where a = /* v to_json */
+--- file by_b.sql
+select id from things where b = /* v to_json */
+--- file by_c.sql
+select id from things where c = /* v to_json */
+--- file by_d.sql
+select id from things where d = /* v */
+--- file by_e.sql
+select id from things where e = /* v */
+--- file by_f.sql
+select id from things where f = /* v to_json */
+--- file by_m.sql
+select id from things where m = /* v */
+--- ore .
+[true, true, [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
+[true, true, [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
+[true, true, [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
+
+=== a list is not one value, and one with a single text in it is no text
+--- servers
+--- file index.ore
+Thing {
+  a List[String]
+  s String
+}
+db tables
+db things add Thing(a: ["x"], s: "x") | s
+db equal {v: ["x"]} | else(e) { e }
+db equal {v: []} | else(e) { e }
+db inner {v: ["x"]} | else(e) { e }
+db called {v: ["x"]} | else(e) { e }
+db change {v: ["x"]} | else(e) { e }
+db things first
+[db within {v: ["x"]} | size, db own {v: ["x", "y"]} | size, db own_more {v: ["y", "z"], w: "x"} | size, db text_before {v: ["x"]} | size, db left_out {v: ["x"]} | size]
+db keep {v: ["y", "z"]}
+db things first
+--- file equal.sql
+select id from things where s = /* v */
+--- file inner.sql
+select id from things where s in (select s from things where s = /* v */)
+--- file called.sql
+select id from things where s in (lower(/* v */))
+--- file change.sql
+update things set a = /* v */
+--- file keep.sql
+update things set a = /* v to_json */
+--- file within.sql
+select id from things where s in /* v */
+--- file own.sql
+select id from things where s in (/* v */)
+--- file own_more.sql
+select id from things where s in ((lower('A')), /* w */, /* v */)
+--- file text_before.sql
+select id from things where s <> 'in (' and s in ('(', /* v */)
+--- file left_out.sql
+select id from things where s in ('a', /* if v given { */ /* v */ /* } */)
+--- ore .
+"x"
+"a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */"
+"a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */"
+"a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */"
+"a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */"
+"a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */"
+Thing(a: ["x"], s: "x")
+[1, 1, 1, 1, 1]
+[]
+Thing(a: ["y", "z"], s: "x")
+
+=== the first and the last days, where UTC has another year
+--- servers
+--- file index.ore
+Thing {
+  d Date
+}
+Plan {
+  f List[Date]
+}
+ways(v Date): { db transaction {
+  db things delete
+  db things add Thing(d: v)
+  [(db things first) d = v, (db things filter(t -> t d = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+ways 0001-01-01
+ways 9999-12-31
+ways("9999-12-31 23:59:59" date)
+db plans add Plan(f: [0001-01-01]) | else(e) { e }
+db same {v: 0001-01-01} | size | else(e) { e }
+[9999-12-31] to_json | else(e) { e }
+[0001-01-01] to_json | else(e) { e }
+[db things size, db plans size]
+--- file same.sql
+select id from things where d = /* v */
+--- zone Asia/Tokyo
+--- ore .
+["0001-01-01 is not in the years 1 to 9999 in UTC, so it can be neither kept nor sent"]
+[true, true, true]
+[true, true, true]
+"0001-01-01 is not in the years 1 to 9999 in UTC, so it can be neither kept nor sent"
+"0001-01-01 is not in the years 1 to 9999 in UTC, so it can be neither kept nor sent"
+"[\"9999-12-30T15:00:00.000Z\"]"
+"0001-01-01 is not in the years 1 to 9999 in UTC, so it can be neither kept nor sent"
+[1, 0]
+--- zone America/New_York
+--- ore .
+[true, true, true]
+[true, true, true]
+["9999-12-31 23:59:59 is not in the years 1 to 9999 in UTC, so it can be neither kept nor sent"]
+Plan(f: [0001-01-01])
+0
+"[\"9999-12-31T05:00:00.000Z\"]"
+"[\"0001-01-01T04:56:02.000Z\"]"
+[1, 1]
+
+=== whole numbers of 19 digits and more, in all three ways
+--- servers postgres mysql mariadb
+--- file index.ore
+Thing {
+  n Number
+}
+ways(v Number): { db transaction {
+  db things delete
+  db things add Thing(n: v)
+  [(db things first) n = v, (db things filter(t -> t n = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+db transaction { [1000000000000000000, 9223372036854775807, 9223372036854775808, -9223372036854775808, 123456789012345678901234567890] map(v -> ways v) }
+db things delete
+db things add Thing(n: 5) | n
+[db things filter(t -> t n < 9223372036854775808) | size, db same {v: 9223372036854775808} | size]
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+[[true, true, true], [true, true, true], [true, true, true], [true, true, true], [true, true, true]]
+5
+[1, 0]
+
+=== SQLite has room for 19 digits, and tells where it has none
+--- servers sqlite
+--- file index.ore
+Thing {
+  n Number
+}
+ways(v Number): { db transaction {
+  db things delete
+  db things add Thing(n: v)
+  [(db things first) n = v, (db things filter(t -> t n = v)) size = 1, (db same {v: v}) size = 1]
+} } | else(e) { [e] }
+db tables
+ways 1000000000000000000
+ways 9223372036854775807
+ways 9223372036854775808
+ways -9223372036854775808
+db things filter(t -> t n < 9223372036854775808) | size | else(e) { e }
+db same {v: 9223372036854775808} | size | else(e) { e }
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+[true, true, true]
+[true, true, true]
+["the database cannot keep a whole number this large"]
+["the database cannot keep a whole number this large"]
+"the database cannot keep a whole number this large"
+"the database cannot keep a whole number this large"
+
+=== fractions that differ only in the last digit are not the same
+--- servers postgres mysql mariadb
+--- file index.ore
+Thing {
+  n Number
+}
+db tables
+db things add Thing(n: 0.3) | n
+[db things filter(t -> t n = 0.30000000000000001) | size, db things filter(t -> t n < 0.30000000000000001) | size, db same {v: 0.30000000000000001} | size]
+db things add Thing(n: 0.30000000000000001) | n
+db things add Thing(n: 1 / 3) | n | else(e) { e }
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+0.3
+[0, 1, 0]
+0.30000000000000001
+"0.3333333333 cannot be kept exactly in the database"
+
+=== SQLite cannot tell them apart, and says so
+--- servers sqlite
+--- file index.ore
+Thing {
+  n Number
+}
+db tables
+db things add Thing(n: 0.3) | n
+db things filter(t -> t n = 0.30000000000000001) | size | else(e) { e }
+db same {v: 0.30000000000000001} | size | else(e) { e }
+db things add Thing(n: 0.30000000000000001) | n | else(e) { e }
+--- file same.sql
+select id from things where n = /* v */
+--- ore .
+0.3
+"0.30000000000000001 cannot be kept exactly in the database"
+"0.30000000000000001 cannot be kept exactly in the database"
+"0.30000000000000001 cannot be kept exactly in the database"
+
+=== a secret is found in all three ways, and a period cannot be asked for
+--- servers
+--- file index.ore
+Thing {
+  s Secret
+}
+Plan {
+  p Optional[Period]
+}
+settings { a_pin Secret }
+db tables
+v: settings a_pin
+p: Period(start: 2026-01-01, end: 2026-12-31)
+db things add Thing(s: v)
+[(db things first) s = v, (db things filter(t -> t s = v)) size = 1, (db same {v: v}) size = 1]
+db plans add Plan(p: p) | else(e) { e }
+db plans filter(t -> t p = p) | size | else(e) { e }
+db same {v: p} | size | else(e) { e }
+--- file same.sql
+select id from things where s = /* v */
+--- file .env
+A_PIN=abc
+--- ore .
+Thing(s: ***)
+[true, true, true]
+"the database cannot keep a Period"
+0
+"the database cannot keep a Period"

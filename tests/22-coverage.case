@@ -214,3 +214,24 @@ fail "n must be from 1 to 10"
 
 file       lines  branches  not run
 index.ore  75%    -         5
+
+=== the tools for ore itself say how they are used
+--- ore --make src rt
+write ore --make src rt and the new file
+(exit 1)
+--- ore --narrow
+write ore --narrow and the ore to be checked
+(exit 1)
+--- ore --check
+write ore --check and the ore to be checked
+(exit 1)
+
+=== an ore that cannot make another one is not fine
+--- file src/a.ore
+--- file rt/a.ore
+--- file tests/narrow.ore
+--- ore --narrow /usr/bin/false
+
+(exit 1)
+--- ore --narrow /usr/bin/true
+0 passed, 0 failed

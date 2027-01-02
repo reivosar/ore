@@ -84,7 +84,7 @@ db sales {start: 2026-12-01, shops: ["tokyo", "osaka"]} | sort total
 
 What ore adds is in `/* */`, and is ordinary ore. Three things go there:
 
-1. **A value:** `/* start */`. A list works with `in /* shops */`. It can be worked out first: `/* "%$word%" */`.
+1. **A value:** `/* start */`. It can be worked out first: `/* "%$word%" */`. A list works with `in /* shops */`, or condition by condition as in 3. Where a column keeps a list, write `/* shops to_json */`.
 2. **A condition that may be left out:** `/* if area given { */ ... /* } */`. There is no `else`. Write a second one with `if not area given {`.
 3. **Conditions that are joined:**
 
@@ -128,9 +128,10 @@ DB_PASSWORD=abc123
 - The connection to another computer is always encrypted, and its certificate has to be right. `DB_CA=ca.pem` names the file of whoever signed it, when macOS does not know them. `DB_TLS=off` turns this off, and then others on the way can read everything.
 - Transactions wait for each other, also when several computers run the app.
 - Without `sort`, a server answers in the order of `id`.
-- A server keeps a date as a moment in UTC. A column of the type `date` keeps only the day.
+- A date is kept as a moment in UTC, where its year has to be from 1 to 9999. Otherwise it is told. A column of the type `date` keeps only the day.
 - MariaDB does not say which column a value in a `.sql` file goes to. For a column of the type `date`, give it the day as a text: `db on {d: day text}`.
-- A number that its column would round is told, and not kept.
+- A number that its column would round is told, and not kept. Only a near number may lose its last digits. In a `.sql` file it is up to the database.
+- A `Period` cannot be kept. Its start and its end can. PostgreSQL takes no text with the character 0 in it. Both are told.
 - MySQL cannot put back a change of a table. So `db tables` and `create table` cannot be used inside `db transaction { }` there.
 - `ore test` uses SQLite, unless `.env.test` names a server. There, each file of tests gets an empty database of its own, which is dropped at the end. The user of MySQL has to be allowed to create databases for that.
 - A server with OpenSSL 4 that asks for a certificate, as MySQL does, is reached with TLS 1.2, because macOS cannot read how it asks in TLS 1.3.

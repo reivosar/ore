@@ -648,7 +648,8 @@ select id from orders where shop = /* s */
 db tables
 db ask {s: ["tokyo", "kyoto"]} | map id
 --- ore .
-the database says: near ",": syntax error
+a list cannot stand here as one value. Write in /* shops */, or repeat a condition with map. Where a column keeps a list, write /* shops to_json */
+  ask.sql line 1: select id from orders where shop = /* s */
   index.ore line 2: db ask {s: ["tokyo", "kyoto"]} | map id
 (exit 1)
 --- file ask.sql

@@ -47,9 +47,7 @@ itself {
     core file_write(folder + "/rt/rooms.ore", core file_read("tests/narrow.ore"))
     x: programs start([ore, "--make", folder + "/src", folder + "/rt", folder + "/narrow"], ".", [], folder + "/narrowing")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 30000)
-    if end = done { programs stop(x) } else { done }
-    end = 0
+    programs ended(x, 30000) = 0
   }
 
   # An ore with a mark in front of every line and branch does what make.sh does: it makes an ore, and runs all cases.
@@ -61,8 +59,7 @@ itself {
     marks: ["ORE_MARKS=$place/marks", "TMPDIR=$place"]
     both: [["--make", "src", "rt", place + "/again"], ["--check", place + "/ore"]] map(w -> programs start([place + "/ore"] + w, ".", marks + servers known, place + "/said " + w _at 0))
     for x in both { programs type(x, "") }
-    ends: both map(x -> programs wait_for(x, core now() + 300000))
-    for x in both { programs stop(x) }
+    ends: both map(x -> programs ended(x, 300000))
     ok: ends all(e -> e = 0)
     core out(core file_read(place + "/said --make") + core file_read(place + "/said --check"))
     ran: core file_read(place + "/marks")
@@ -169,6 +166,9 @@ cases {
   fewer(t String): if t _size > 1000 { t replace("xxxxxxxxxx+" pattern, w -> if w _size > 1000 { "(" + w _size text + " x)" } else { w }) } else { t }
   short(t String): if t ends "\n" { short(t _cut(0, t _size - 1)) } else { t }
 
+  # where an ore that --cover has made writes down which of its lines have run. The apps of the cases do that too
+  marks: { ["ORE_MARKS=" + core setting("ORE_MARKS")] } | else(e) { [] }
+
   # Several at once. The answer says whether all of them passed
   run(ore String, place String, only List, settings List): {
     wanted: all filter(c -> only size = 0 || (only any(o -> c name has o || c file has o)))
@@ -232,7 +232,7 @@ cases {
     # ore test reads only this file
     tested: settings filter(x -> x starts "DB_")
     if tested size > 0 { core file_write(place + "/app/.env.test", tested join "\n") } else { done }
-    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo", "HOME=$place"] + settings, typed: "", found: found, mirrors: false, held: [], wrong: [], most: done}
+    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo", "HOME=$place", "TMPDIR=$place"] + marks + settings, typed: "", found: found, mirrors: false, held: [], wrong: [], most: done}
     r: { c parts reduce(s, (s, p) -> step(s, p)) wrong } | else(e) { [{what: "the case itself", want: "", got: e}] }
     if core cell("serves") = done { done } else { programs stop(core cell("serves")) }
     clear(place)
@@ -314,13 +314,10 @@ cases {
     "ore" -> {
       x: programs start([s ore] + words(p rest), s app, s settings, s place + "/answer")
       programs type(x, s typed)
-      end: programs wait_for(x, core now() + 20000)
+      end: programs ended(x, 20000)
       said: core file_read(s place + "/answer") replace("\r\n", "\n")
       when {
-        end = done -> {
-          programs stop(x)
-          "(did not end)"
-        }
+        end = done -> "(did not end)"
         s most != done && core program_most() > s most * 1000000 -> said + "(took " + core div(core program_most(), 1000000) text + " megabytes)"
         end = 0 -> said
         else -> said + (if said ends "\n" { "" } else { "\n" }) + "(exit $end)"
@@ -377,6 +374,12 @@ programs {
       }
     }
   }
+  # what it ended with. When that takes more than so many ms it is stopped, and there is nothing
+  ended(x Dict, longest Number): {
+    end: wait_for(x, core now() + longest)
+    if end = done { stop(x) } else { done }
+    end
+  }
   runs(x Dict): core shared("runs " + x number text)
   stop(x Dict): if runs(x) {
     core program_stop(x number)
@@ -392,10 +395,9 @@ programs {
 neighbours {
   fine(ore String, folder String): {
     core folder_make(folder + "/neighbours")
-    x: programs start([ore, "--neighbours", folder + "/neighbours", ore], ".", [], folder + "/neighbours/said")
+    x: programs start([ore, "--neighbours", folder + "/neighbours", ore], ".", cases marks, folder + "/neighbours/said")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 20000)
-    if end = done { programs stop(x) } else { done }
+    end: programs ended(x, 20000)
     core out(core file_read(folder + "/neighbours/said"))
     end = 0
   }
@@ -417,6 +419,11 @@ neighbours {
     port: core port_of(open)
     sleeps: programs start(["/bin/sleep", "30"], folder, [], folder + "/slept")
     still: programs wait_for(sleeps, 0)
+    slow: programs start(["/bin/sleep", "30"], folder, [], folder + "/slept")
+    # hardly more than the runtime. What it ends with is all that --cover sees of it
+    for d in ["src", "rt", "tests"] { core folder_make(folder + "/" + d) }
+    cases copy("rt", folder + "/rt")
+    core file_write(folder + "/tests/covering.ore", core file_read("tests/covering.ore"))
     # ls itself opens 3 and 4
     first: [
       ["its settings are all it gets", [0, "A=1\nB=2\n"], ran(folder, ["/usr/bin/env"], ["A=1", "B=2"], "")],
@@ -436,6 +443,10 @@ neighbours {
       ["a folder has none either", [done, done], [core folder_make(folder + "/made"), core folder_make(folder + "/made")]],
       ["it still runs", done, still],
       ["it is stopped", 0 - 9, programs stop(sleeps)],
+      ["what takes too long is stopped", [done, false], [programs ended(slow, 50), programs runs(slow)]],
+      ["--cover is fine when all it runs is", 0, covered(folder, ore, 0)],
+      ["--cover is not when something is wrong", 1, covered(folder, ore, 1)],
+      ["an app in a case is told where to write what has run", true, handed_on(folder, ore)],
       ["a program that is not there", "/bin/none cannot be started", { ran(folder, ["/bin/none"], [], "") } | else(e) { e }]
     ]
     core close(core connect(port))
@@ -446,11 +457,21 @@ neighbours {
       ["nobody is there any more", "nobody listens there", { core connect(port) } | else(e) { e }]
     ]
   }
+  covered(folder String, ore String, end Number): {
+    core file_write(folder + "/src/main.ore", "main {\n  start: core exit($end)\n}\n")
+    ran(folder, [ore, "--cover"], [], "") _at 0
+  }
+  # env says which settings it has got
+  handed_on(folder String, ore String): {
+    core file_write(folder + "/marks", images zeros(65536))
+    core file_write(folder + "/tests/one.case", "=== one\n--- ore\n\n")
+    ran(folder, [ore, "--check", "/usr/bin/env", "one.case"], ["ORE_MARKS=" + folder + "/marks", "TMPDIR=" + folder], "") _at 1 has ("ORE_MARKS=" + folder + "/marks\n")
+  }
   # [what it ended with, what it said]
   ran(folder String, typed List, settings List, text String): {
     x: programs start(typed, folder, settings, folder + "/came")
     programs type(x, text)
-    end: programs wait_for(x, core now() + 5000)
+    end: programs ended(x, 5000)
     [end, core file_read(folder + "/came")]
   }
 }

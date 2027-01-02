@@ -146,7 +146,7 @@ main {
         n text when {
           "queries.put" -> {
             value: engines now hole
-            [if n kids _at 1 text = "true" { "($value)" } else { value }]
+            [if n kids _at 1 text = "in" { "($value)" } else { value }]
           }
           "queries.joined" -> queries_text(n kids _at 0 kids _at 1 kids _at 1)
           else -> []

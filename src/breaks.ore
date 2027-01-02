@@ -114,7 +114,7 @@ breaks {
   }
   once_more(place String): {
     known: lines_in(missed_file)
-    all: files reduce([], (out, f) -> out + places(f)) filter(b -> known has told(b))
+    all: every_file reduce([], (out, f) -> out + places(f)) filter(b -> known has told(b))
     missed: tried(place, all, [])
     for b in missed { core out("no test notices this: " + told(b) + "\n") }
     core out(all size text + " breaks, " + missed size text + " not noticed\n")
@@ -138,7 +138,7 @@ breaks {
       known: lines_in(missed_file)
       # those of before count too: a case that has noticed one has already taken it out of the list
       unknown: lines_in(kept + "/" + missed_file) + known
-      all: files reduce([], (out, f) -> out + places(f)) filter(b -> unknown has told(b))
+      all: every_file reduce([], (out, f) -> out + places(f)) filter(b -> unknown has told(b))
       still: tried(place, all, idle map(c -> c name))
       found: all filter(b -> not (still has b)) map(b -> told(b))
       core file_write(missed_file, known filter(l -> not (found has l)) map(l -> l + "\n") | join)
@@ -201,6 +201,8 @@ breaks {
   # First one is made without any break. When that one is noticed too, the cases fail for another reason
   tried(place String, all List, only List): tried_by([1, 2, 3, 4], place, all, only)
   tried_by(hands List, place String, all List, only List): if all size = 0 { [] } else {
+    # bin/ore may be older than src, so one that is right is made first
+    itself make("src", "rt", place + "/right")
     core share("break longest", 600000)
     start: core now()
     for f in ["src/arm.ore", "src/itself.ore"] {
@@ -242,10 +244,9 @@ breaks {
     l: lines _at (b line)
     core file_write(folder + "/" + b file, (lists numbers(0, lines size, [])) map(n -> if n = b line { l _cut(0, b at) + b new + l _cut(b at + b was _size, l _size) } else { lines _at n }) | join "\n")
     core file_write(folder + "/broken", b file)
-    x: programs start(["/usr/bin/sandbox-exec", "-p", fence(folder), "bin/ore", "--notice", folder] + only, ".", ["TMPDIR=" + folder] + servers known, folder + "/said")
+    x: programs start(["/usr/bin/sandbox-exec", "-p", fence(folder), folder + "/../right", "--notice", folder] + only, ".", ["TMPDIR=" + folder] + servers known, folder + "/said")
     programs type(x, "")
-    end: programs wait_for(x, core now() + core shared("break longest"))
-    if end = done { programs stop(x) } else { done }
+    end: programs ended(x, core shared("break longest"))
     # what the broken one has started may go on for ever
     y: programs start(["/usr/bin/pkill", "-9", "-f", folder + "/"], ".", [], "/dev/null")
     programs type(y, "")
@@ -263,7 +264,7 @@ breaks {
     wanted: (cases all_in("tests")) filter(c -> names size = 0 || (names has c name))
     itself make(folder + "/src", folder + "/rt", folder + "/one")
     when {
-      tools has broken -> right(tool_fine(folder, folder + "/one"))
+      tools has broken -> right(cases quiet(folder + "/one", folder + "/room", wanted) && tool_fine(folder, folder + "/one"))
       makers has broken -> done
       else -> right(cases quiet(folder + "/one", folder + "/room", wanted))
     }
@@ -282,7 +283,7 @@ breaks {
   # The broken tools look at cases that are wrong, and have to find each of them. They have to know the same places as the ones
   # that are not broken. And they look at an ore that is right, and say so
   tool_fine(folder String, tool String): {
-    ore: core real_path("bin/ore")
+    ore: core real_path(folder + "/../right")
     broken: core file_read(folder + "/broken")
     wrong: cases all_in("tests/wrong")
     # this one takes twenty seconds
@@ -298,8 +299,7 @@ breaks {
   says(folder String, tool String, words List, where String): {
     x: programs start([tool] + words, where, ["TMPDIR=" + folder] + servers known, folder + "/told")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 300000)
-    if end = done { programs stop(x) } else { done }
+    programs ended(x, 300000)
     core file_read(folder + "/told")
   }
   # Only ore itself starts other programs, so the broken one has to do that too, and to run some cases: those that ask, wait, and hold on
@@ -307,15 +307,13 @@ breaks {
     if neighbours fine(folder + "/three", folder) { done } else { main leave(1) }
     x: programs start([folder + "/three", "--check", folder + "/three", "request", "nobody waiting"], ".", ["TMPDIR=" + folder], folder + "/looking")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 60000)
-    if end = done { programs stop(x) } else { done }
+    end: programs ended(x, 60000)
     if end = 0 && core file_read(folder + "/looking") ends " passed, 0 failed\n" { done } else { main leave(1) }
   }
   again(folder String, by String, to_file String): {
     x: programs start([folder + "/" + by, "--make", folder + "/src", folder + "/rt", folder + "/" + to_file], ".", [], folder + "/making")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 30000)
-    if end = done { programs stop(x) } else { done }
+    end: programs ended(x, 30000)
     if end = 0 { done } else { main leave(1) }
   }
 }
