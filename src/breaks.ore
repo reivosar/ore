@@ -2,7 +2,7 @@
 # When none of them fails, nobody would have noticed that mistake either, and a test is missing.
 #
 #   bin/ore --break        the lines that are new since the last ./make.sh, and the cases that are new
-#   bin/ore --break rest 300   every place in ore that was not tried yet, for 300 minutes. GitHub does this, one after another (see check.yml).
+#   bin/ore --break rest 300   every place in ore that was not tried yet, for 300 minutes, one after another.
 #                         What was noticed is kept in bin/tried, and is tried again only when its line changes
 #   bin/ore --break left   how many of them were not tried yet, and nothing else
 #   bin/ore --break list   every place there is

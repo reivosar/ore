@@ -1,6 +1,5 @@
 #!/bin/sh
 # ore makes itself. The new one has to make itself again without a difference, and pass every test, before it takes the place of the old one.
-# What takes long, to break all that is new on purpose, is done by GitHub after a push (see .github/workflows/check.yml).
 set -e
 cd "$(dirname "$0")"
 new=$(mktemp -d)

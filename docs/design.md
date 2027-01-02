@@ -35,8 +35,6 @@ The first version was in Go. It was taken out when ore had made itself without i
 
 `./make.sh` lets ore make a new ore, which makes itself twice. The last two have to be the same. Every case in `tests/` has to pass, also with hardly any memory. Only then `bin/ore` is replaced. This takes less than a minute.
 
-What takes long is done by GitHub after every push ([check.yml](../.github/workflows/check.yml)), and not on your computer. It makes ore once more and runs the cases, and then breaks every place in ore on purpose, one after another. What was noticed is remembered, so the next push tries only what has changed and what nobody noticed. A break that no case notices fails the run, and the log tells the line.
-
 | What is typed in the folder of ore | What happens |
 |---|---|
 | `bin/ore --make src rt FILE` | makes an ore |
@@ -44,7 +42,7 @@ What takes long is done by GitHub after every push ([check.yml](../.github/workf
 | `bin/ore --narrow FILE` | the same with hardly any memory, so that it is cleaned all the time |
 | `bin/ore --cover`, `--cover json.ore` | shows how much of ore the cases reach, and which lines of a file they do not. `--lcov=FILE` writes it down |
 | `bin/ore --break` | breaks 60 places in what is new since the last `./make.sh`, and fails when no case notices |
-| `bin/ore --break rest 300` | breaks every place that was not tried yet, for 300 minutes. This is what GitHub does |
+| `bin/ore --break rest 300` | breaks every place that was not tried yet, for 300 minutes |
 | `bin/ore --break left`, `--break list` | how many of them are left, and all there are |
 | `bin/ore --break cases` | looks only for new cases that could never fail |
 | `bin/ore --break 100`, `--break 100 json.ore` | breaks 100 places anywhere, or in one file. What nobody notices is added to `tests/missed.txt` |
@@ -62,7 +60,7 @@ How a case is written is told at the top of `src/itself.ore`.
 
 A case that was written by copying an answer shows nothing. So `./make.sh` takes a new case only when the ore of before fails it, when it notices something from `tests/missed.txt`, or when it is an `--- always`: a line that has to be true for 60 sets of values that ore makes up, such as `(l List[Number]) -> l reverse reverse = l`.
 
-- A break changes one place, such as `<` to `<=` or 1 to 2. GitHub tries every place there is, in the tools for the tests too. `bin/ore --break` tries 60 of them, chosen by chance.
+- A break changes one place, such as `<` to `<=` or 1 to 2. `bin/ore --break` tries 60 of them, chosen by chance.
 - One ore in each run is not broken. When the cases fail for that one too, the run stops.
 - Where a break changes only the time or the memory it takes, the line ends with `# no test:` and the reason.
 - A broken ore may write only in its own folder, and may stop only what it started. `sandbox-exec` sees to that.
