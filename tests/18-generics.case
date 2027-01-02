@@ -172,9 +172,10 @@ i.ore line 1: a list can be empty, so it needs no Optional
 (exit 2)
 
 === a Dict and a list of lists are kept in one column, and read back with their types
+--- servers
 --- file tables.sql
-create table if not exists shops (id text primary key, name text not null, prices text not null, grid text not null, notes text, owners text not null);
-create table if not exists items (id text primary key, name text not null, shop_id text not null);
+create table if not exists shops (id varchar(40) primary key, name text not null, prices text not null, grid text not null, notes text, owners text not null);
+create table if not exists items (id varchar(40) primary key, name text not null, shop_id text not null);
 --- file index.ore
 Item {
   name String

@@ -357,3 +357,137 @@ again([1, 2, 3, 4, 5, 6, 7, 8, 9], 200000)
 "a List is needed here, not a String"
 [5, 6, 4, 7, 1, 8, 3, 9, 2]
 "[4, 5, 6] [4, 5] [4, 5, 7] [4, 5, 6]"
+
+=== a part with nothing in it, and two lists that cannot be subtracted
+--- file index.ore
+# a part with nothing in it still lies in the longer list
+[[1, 2], "ab"] map(x -> [(x first 0) first | else 7, (x first 0) last | else 8, (x first 0) size, x skip 2])
+[[1, 2], [3]] map(x -> (x first 0) + x)
+[[1, 2], "ab"] map(x -> x - x) | else(e) { e }
+[[1, 2], "ab"] map(x -> x last 1)
+--- ore .
+[[7, 8, 0, []], ["", "", 0, ""]]
+[[1, 2], [3]]
+"List does not take List with -"
+[[2], "b"]
+
+=== a long text is given back when nobody needs it
+--- file index.ore
+store {
+  @use(screen)
+  begin: for i in 1 to 300 { screen add ("$i," repeat 1000000 | size) remainder 7 }
+}
+store begin
+--- megabytes 200
+--- ore .
+222222222333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
+
+=== long texts that other cores have made stay as long as they are needed
+--- file index.ore
+store {
+  @use(screen)
+  begin: {
+    kept: 1 to 64 | map(i -> "$i," repeat 700000)
+    for n in 1 to 8 { screen show (1 to 64 | sum(i -> "$n$i," repeat 1000000 | size)) }
+    screen show (kept map(t -> t first 4) | join " ")
+    screen show (kept all(t -> t skip (t size - 4) = (t first 6 | skip 2)))
+    screen show (kept sum(t -> t size))
+  }
+}
+store begin
+--- ore .
+247000000
+247000000
+247000000
+247000000
+247000000
+247000000
+247000000
+247000000
+1,1, 2,2, 3,3, 4,4, 5,5, 6,6, 7,7, 8,8, 9,9, 10,1 11,1 12,1 13,1 14,1 15,1 16,1 17,1 18,1 19,1 20,2 21,2 22,2 23,2 24,2 25,2 26,2 27,2 28,2 29,2 30,3 31,3 32,3 33,3 34,3 35,3 36,3 37,3 38,3 39,3 40,4 41,4 42,4 43,4 44,4 45,4 46,4 47,4 48,4 49,4 50,5 51,5 52,5 53,5 54,5 55,5 56,5 57,5 58,5 59,5 60,6 61,6 62,6 63,6 64,6
+true
+128100000
+
+=== a heap that had much in it gives back what it does not need any more
+--- file index.ore
+store {
+  @use(screen)
+  lines: 1 to 300000 | reduce("", (last, n) -> "$n $(last size)")
+  begin: {
+    a: 1 to 200000 | map(i -> [i, i + 0.5])
+    screen show (1 to 3000000 | reduce([], (l, n) -> l add [n]) | size)
+    screen show lines
+    screen show (a last)
+  }
+  after: {
+    for i in 1 to 3 { screen show lines }
+    # these have places of their own
+    c: 1 to 150 | map(n -> "$n," repeat 1000000)
+    screen show (c sum(t -> t size))
+  }
+}
+store begin
+store after
+--- megabytes 700
+--- ore .
+3000000
+300000 8
+[200000, 200000.5]
+300000 8
+300000 8
+300000 8
+492000000
+
+=== what only one may do is done in its turn, and nothing is done twice or left out
+--- file index.ore
+Seen {
+  id Number
+  name String
+}
+work {
+  @use(db)
+  look(t String): {
+    if t first = "3" || t first = "5" { db seens add Seen(name: t first) } else { done }
+    t first
+  }
+}
+db tables
+db transaction { ["1", "2", "3", "4", "5", "6", "7", "8"] map(n -> n + ("x" repeat 300000)) | map(t -> work look(t)) }
+db seens map name
+--- ore .
+["1", "2", "3", "4", "5", "6", "7", "8"]
+["3", "5"]
+
+=== only lists are joined as lists
+--- file index.ore
+Thing {
+  a Number
+}
+all: [1, "abc", "", {}, {a: 1}, Thing(a: 1), true, 1.5, 1180591620717411303424, 3 minutes, [1], 2 near]
+all map(v -> { v + [2] } | else(e) { e })
+all map(v -> { [2] + v } | else(e) { e })
+--- ore .
+"Number does not take List with +"
+"String does not take List with +"
+"String does not take List with +"
+"Dict does not take List with +"
+"Dict does not take List with +"
+"Thing does not take List with +"
+"Bool does not take List with +"
+"Number does not take List with +"
+"Number does not take List with +"
+"a Duration is needed here, not a List"
+[1, 2]
+"Number does not take List with +"
+"a List is needed here, not a Number"
+"a List is needed here, not a String"
+"a List is needed here, not a String"
+"a List is needed here, not a Dict"
+"a List is needed here, not a Dict"
+"a List is needed here, not a Thing"
+"a List is needed here, not a Bool"
+"a List is needed here, not a Number"
+"a List is needed here, not a Number"
+"a List is needed here, not a Duration"
+[2, 1]
+"a List is needed here, not a Number"

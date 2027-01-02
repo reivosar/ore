@@ -1,0 +1,105 @@
+=== what ore says is another number
+--- file index.ore
+1 + 1
+--- ore .
+3
+
+=== ore says more than that
+--- file index.ore
+1
+2
+--- ore .
+1
+
+=== ore says less than that
+--- file index.ore
+1
+--- ore .
+1
+2
+
+=== it ends well, and should not
+--- file index.ore
+1
+--- ore .
+1
+(exit 1)
+
+=== it does not end well, and should
+--- file index.ore
+fail "no"
+--- ore .
+no
+
+=== what is typed gives something else
+--- type
+1 + 1
+--- ore
+3
+
+=== an answer to a request is another one
+--- file index.ore
+Shop {
+  name String
+}
+shop {
+  name: "tea"
+}
+api open shop
+--- serve .
+--- ask GET /shop/name
+200 "ink"
+
+=== a request just as it is gets another answer
+--- file index.ore
+Shop {
+  name String
+}
+shop {
+  name: "tea"
+}
+api open shop
+--- serve .
+--- raw GET /shop/nothing HTTP/1.1|Host: a
+200 "tea"
+
+=== the running app has said something else
+--- file index.ore
+api open files
+--- serve .
+--- said
+nothing
+
+=== it is not true for all numbers
+--- always
+(a Number) -> a < 1000000
+
+=== it is not true for all texts
+--- always
+(s String) -> s size = s size + 1
+
+=== the second of two laws does not hold
+--- always
+(a Number) -> a = a
+(a Number, b Number) -> a = b
+
+=== it takes more memory than that
+--- file index.ore
+"a" repeat 60000000 | size
+--- megabytes 20
+--- ore .
+60000000
+
+=== the editor hears something else
+--- file index.ore
+a: 1
+a + 1
+--- type
+break index.ore 2
+run
+continue
+--- editor {"program": "."}
+line 1
+
+=== the case has a part that nobody knows
+--- dances

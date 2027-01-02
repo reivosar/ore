@@ -75,7 +75,7 @@ stores {
   # db tables: what is not there yet is made, and nothing that is there is changed. Then comes tables.sql
   make(sql String): {
     all: if core shared("tables") = done { [] } else { core shared("tables") }
-    wholes run(() -> all filter(t -> not (t hand)) map(t -> put_up(t)))
+    engines now together(() -> all filter(t -> not (t hand)) map(t -> put_up(t)))
     if sql = "" { done } else { base run(sql) }
     wrong: all reduce([], (out, t) -> out + misfits(t))
     if wrong size > 0 { core failure("unexpected", wrong join "\n") } else { done }
@@ -85,23 +85,21 @@ stores {
     lost: missing(t, there)
     stopped: blocked(t, there)
     when {
-      there size = 0 -> base change("create table " + base quoted(t name) + " (" + (t columns map(c -> spelled(c)) | join ", ") + ")", [])
+      there size = 0 -> base run("create table " + base quoted(t name) + " (" + (t columns map(c -> spelled(c)) | join ", ") + ")")
       stopped size > 0 -> core failure("unexpected", stopped join "\n")
       else -> {
-        for c in lost { base change("alter table " + base quoted(t name) + " add column " + spelled(c), []) }
-        tight(t, there) map(c -> loosen(t name, c name))
+        for c in lost { base run("alter table " + base quoted(t name) + " add column " + spelled(c)) }
+        tight(t, there) map(c -> loosen(t name, c))
       }
     }
   }
   # what may be left out now, and could not be before
-  tight(t Dict, there List): t columns filter(c -> not (c needed) && (there any(r -> r _at 0 = c name && r _at 2 = 1)))
-  # an older SQLite does not know how. Then misfits tells it
-  loosen(table String, name String): {
-    base change("alter table " + base quoted(table) + " alter column " + base quoted(name) + " drop not null", [])
-  } | else(e) { done }
-  spelled(c Dict): base quoted(c name) + " " + c declared + (if c needed && c name != "id" { " not null" } else { "" })
-  looked(name String): lists part(base ask("select name, type, \"notnull\" from pragma_table_info(?)", [name]), 1, 1000000)
-  missing(t Dict, there List): t columns filter(c -> not (there any(r -> r _at 0 = c name)))
+  tight(t Dict, there List): t columns filter(c -> not (c needed) && (there any(r -> r name = c name && r needed)))
+  # when the database cannot do it, misfits tells it
+  loosen(table String, c Dict): { base run("alter table " + base quoted(table) + " " + engines now loosened(table, c)) } | else(e) { done }
+  spelled(c Dict): base quoted(c name) + " " + engines now kept_as(c) + (if c needed && c name != "id" { " not null" } else { "" })
+  looked(name String): base columns(name)
+  missing(t Dict, there List): t columns filter(c -> not (there any(r -> r name = c name)))
 
   # a column that has to be filled cannot be added to records that have nothing for it
   blocked(t Dict, there List): {
@@ -118,8 +116,8 @@ stores {
     there: looked(t name)
     tight: if t hand { [] } else { tight(t, there) }
     there reduce([], (out, r) -> {
-      c: t columns filter(x -> x name = r _at 0)
-      if c size = 0 { out } else { out + misfit(t, c _at 0, keeps(r _at 1)) }
+      c: t columns filter(x -> x name = r name)
+      if c size = 0 { out } else { out + misfit(t, c _at 0, engines now sort_of(r type)) }
     }) + (tight map(c -> unlike(t, c, "cannot be empty")))
   }
   unlike(t Dict, c Dict, what String): "the column " + c name + " of the table " + t name + " " + what + ", and " + t type + " says " + c says + ". ore does not change a column that is there: change it with db run"
@@ -128,16 +126,6 @@ stores {
       c sort = "number" && keeps = "text" -> [unlike(t, c, "keeps text")]
       c sort = "text" && keeps = "number" -> [unlike(t, c, "keeps numbers")]
       else -> []
-    }
-  }
-  # what SQLite makes of the word behind the name of a column
-  keeps(declared String): {
-    w: declared upper
-    when {
-      w has "INT" -> "number"
-      ["CHAR", "CLOB", "TEXT"] any(x -> w has x) -> "text"
-      w = "" || w has "BLOB" -> "other"
-      else -> "number"
     }
   }
 }

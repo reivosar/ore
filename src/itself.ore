@@ -59,7 +59,7 @@ itself {
     core file_write(place + "/marks", images zeros(65536))
     places: marked(place)
     marks: ["ORE_MARKS=$place/marks", "TMPDIR=$place"]
-    both: [["--make", "src", "rt", place + "/again"], ["--check", place + "/ore"]] map(w -> programs start([place + "/ore"] + w, ".", marks, place + "/said " + w _at 0))
+    both: [["--make", "src", "rt", place + "/again"], ["--check", place + "/ore"]] map(w -> programs start([place + "/ore"] + w, ".", marks + servers known, place + "/said " + w _at 0))
     for x in both { programs type(x, "") }
     ends: both map(x -> programs wait_for(x, core now() + 300000))
     for x in both { programs stop(x) }
@@ -113,7 +113,15 @@ itself {
 #   --- hold              someone comes, says nothing, and stays until the case ends
 #   --- zone America/New_York  where the clock is from here on. It is Asia/Tokyo before
 #   --- mirrors               two servers answer with the request they got; the settings MIRROR and OTHER say where
+#   --- pretends              a server answers each thing it hears with the next line, and then goes away. \x00 is a byte, and (r) what it heard
+#                             behind r=. After "hears" stands what it has to hear, or it says nothing more. What stands on the line of pretends itself is
+#                             said before anything is heard. "the next" begins what another one hears who comes. DB_HOST and DB_PORT lead to it
 #   --- wait 300              milliseconds
+#   --- megabytes 300         what ore runs from here on may take so much memory, and no more
+#   --- servers               once with each database: SQLite, and the servers of src/servers.ore. The answers are the same everywhere.
+#                             With names, as in --- servers mysql mariadb, only these. With sealed, the connection is encrypted,
+#                             with stranger nobody knows who signed the certificate, and with six the address is ::1
+#                             asked_md5 and asked_plainly: how PostgreSQL asks for the password. wrong: it is not the right one
 #   --- said                  what the running app has said so far
 #   --- always                what holds for all values (see src/claims.ore)
 #   --- editor {"program": "."}   start it as an editor does, and do what the lines after --- type say (see src/talker.ore)
@@ -167,6 +175,8 @@ cases {
     core share("case stops", false)
     bad: failed(ore, place, wanted, settings)
     for i in bad { core out(told(wanted _at i, core dict_get(core shared("case results"), i text))) }
+    lonely: wanted filter(c -> servers missing(c)) size
+    if lonely > 0 { core out(lonely text + (if lonely = 1 { " case was" } else { " cases were" }) + " not tried with every database. tests/servers.sh starts them\n") } else { done }
     core out((wanted size - bad size) text + " passed, " + bad size text + " failed\n")
     bad size = 0
   }
@@ -186,6 +196,7 @@ cases {
     core share("case results", {})
     workers: [1, 2, 3, 4, 5, 6] map(i -> core task(() -> worker(ore, place, settings, found)))
     for w in workers { core settle(w) }
+    servers over
     got: core shared("case results")
     (lists numbers(0, wanted size, [])) filter(i -> core dict_has(got, i text) && core dict_get(got, i text) size > 0)
   }
@@ -205,12 +216,23 @@ cases {
   told(c Dict, wrong List): "FAILED  " + c file + ": " + c name + "\n" + (wrong map(w -> "  --- " + w what + "\n  wanted:\n" + inside(w want) + "  got:\n" + inside(w got)) | join)
   inside(t String): t split "\n" | map(l -> "    " + l + "\n") | join
 
-  one(ore String, place String, settings List, found List, c Dict): {
+  one(ore String, place String, settings List, found List, c Dict): servers kinds(c) reduce([], (out, k) -> {
+    room: { servers room(c, k) } | else(e) { e }
+    if core type_of(room) = "String" { out add {what: "the database " + k, want: "", got: room} } else {
+      wrong: one_with(ore, place, room settings + settings, found, c)
+      servers clear(room)
+      out + (if k = "" { wrong } else { wrong map(w -> w with {what: w what + "   (" + k + ")"}) })
+    }
+  })
+  one_with(ore String, place String, settings List, found List, c Dict): {
     core folder_make(place)
     core folder_make(place + "/app")
     port: free_port
     core set_cell("serves", done)
-    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo", "HOME=$place"] + settings, typed: "", found: found, mirrors: false, held: [], wrong: []}
+    # ore test reads only this file
+    tested: settings filter(x -> x starts "DB_")
+    if tested size > 0 { core file_write(place + "/app/.env.test", tested join "\n") } else { done }
+    s: {ore: ore, place: place, app: place + "/app", port: port, settings: ["PORT=$port", "TZ=Asia/Tokyo", "HOME=$place"] + settings, typed: "", found: found, mirrors: false, held: [], wrong: [], most: done}
     r: { c parts reduce(s, (s, p) -> step(s, p)) wrong } | else(e) { [{what: "the case itself", want: "", got: e}] }
     if core cell("serves") = done { done } else { programs stop(core cell("serves")) }
     clear(place)
@@ -246,6 +268,13 @@ cases {
       core close(c)
       s
     }
+    "servers" -> s
+    "pretends" -> {
+      l: core listen("127.0.0.1", 0)
+      core task(() -> pretenders serve(l, p rest, p body split "\nthe next\n"))
+      s with {settings: s settings filter(x -> not (x starts "DB_")) + ["DB_HOST=127.0.0.1", "DB_PORT=" + core port_of(l) text, "DB_NAME=shop", "DB_USER=app", "DB_PASSWORD=secret"]}
+    }
+    "megabytes" -> s with {most: numbers read(p rest)}
     "hold" -> s with {held: s held add core connect(s port)}
     "serve" -> {
       x: programs start([s ore] + words(p rest), s app, s settings, s place + "/said")
@@ -292,6 +321,7 @@ cases {
           programs stop(x)
           "(did not end)"
         }
+        s most != done && core program_most() > s most * 1000000 -> said + "(took " + core div(core program_most(), 1000000) text + " megabytes)"
         end = 0 -> said
         else -> said + (if said ends "\n" { "" } else { "\n" }) + "(exit $end)"
       }
@@ -380,6 +410,8 @@ neighbours {
     core close(place)
     for i in [1, 2, 3] { ran(folder, ["/bin/ls"], [], "") }
     # two tasks that need what the other one is working on
+    core folder_make(folder + "/doubled")
+    core file_write(folder + "/doubled/shop.ore", "shop {\n  count: 1\n  other: 2\n  count: 3\n}\n")
     core file_write(folder + "/stuck.ore", "a: {\n  clock wait 0.05 seconds\n  b\n}\nb: {\n  clock wait 0.05 seconds\n  a\n}\ndesk {\n  first_one: a\n  second_one: b\n}\n@async desk first_one\n@async desk second_one\n")
     open: core listen("127.0.0.1", 0)
     port: core port_of(open)
@@ -396,6 +428,7 @@ neighbours {
       ["everyone may read the file, and one may write", [0, "644\n"], ran(folder, ["/usr/bin/stat", "-f", "%Lp", folder + "/came"], [], "")],
       ["what ore cannot do is the last line", [1, "write ore --make src rt and the new file\n"], ran(folder, [ore, "--make"], [], "")],
       ["a connection that is gone stops it, unless it says something else", [0 - 13, ""], ran(folder, ["/bin/sh", "-c", "kill -PIPE $$; echo here"], [], "")],
+      ["ore has no word twice either", [1, "count is written twice in shop\n"], ran(folder, [ore, "--make", folder + "/doubled", "rt", folder + "/none"], [], "")],
       ["what can never go on ends", [1, "everything waits for something else\n"], ran(folder, [ore, "stuck.ore"], [], "")],
       ["nothing of the ones before stays open", place, open],
       ["a number, and where to write", 2, core program_start(["/bin/ls"], folder, [], folder + "/listed") size],

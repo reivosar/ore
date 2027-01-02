@@ -1,0 +1,416 @@
+# MySQL and MariaDB, in the words of their own protocol (version 10). A connection is {id, socket, engine}, as in links.
+# What is sent and heard are packets: three bytes with the size, one that counts, and the content.
+mysql {
+  settle: links settle("3306")
+  writer: {
+    h: links open(self)
+    links order(h, "set session transaction isolation level serializable")
+    h
+  }
+  reader: {
+    h: links open(self)
+    links order(h, "set session transaction isolation level repeatable read")
+    links order(h, "set session transaction read only")
+    h
+  }
+  shut(h Dict): links shut(h)
+  # a server has room for about 150 connections, for all who use it
+  most: 10
+
+  ask(h Dict, sql String, args List): links ask(h, sql, args)
+  order(h Dict, sql String): links order(h, sql)
+  explain(h Dict, sql String, given Number): links explain(h, sql, given)
+  hole: "?"
+
+  # changes wait for each other, also when several computers run the app
+  enter(h Dict): {
+    year: 31536000 # no test: any time that is long enough
+    r: links ask(h, "select get_lock(concat('ore ', left(sha2(database(), 256), 32)), ?)", [year])
+    if r _at 1 _at 0 != 1 { links fail("crossed", "") } else { done }
+    links order(h, "start transaction")
+  }
+  let_go(h Dict): links ask(h, "select release_all_locks()", [])
+  watch(h Dict): links order(h, "start transaction with consistent snapshot, read only")
+  is_open(h Dict): links get(h, "whole")
+  gone(h Dict): links get(h, "gone")
+
+  # a server does that by itself
+  catch_up(h Dict): true # no test: otherwise it is only asked again
+  # MySQL keeps a change of a table at once, with everything that was still open
+  together(do Block): core run(do)
+  own_turn: ["create", "alter", "drop", "rename", "truncate"]
+  in_whole(sql String): core failure("unexpected", "MySQL cannot put back a change of a table, so it cannot be made inside db transaction { }")
+
+  quoted(name String): "`" + name replace("`", "``") + "`"
+  heads_of(h Dict, name String): links heads_from(links ask(h, "select column_name, column_type, is_nullable = 'NO', extra like '%auto_increment%', data_type = 'date' from information_schema.columns where table_schema = database() and table_name = ? order by ordinal_position", [name]))
+  sort_of(declared String): links sort_of(declared)
+  # texts are sorted and compared by their bytes, as ore does it
+  kept_as(c Dict): {
+    bytes: " character set utf8mb4 collate " + links get(base handle, "collation")
+    links word_for({
+      text: "longtext" + bytes, id: "varchar(255)" + bytes, number: "decimal(65,30)", yes_no: "boolean", moment: "datetime(3)", counted: "bigint"
+      counts: "bigint auto_increment primary key"
+    }, c)
+  }
+  loosened(table String, c Dict): "modify column " + quoted(c name) + " " + kept_as(c) + " null"
+  lacks(said String): core cell("db code") when {
+    "1146" -> {table: links named_by(said, "'[^']*\\.([^'.]*)'"), column: ""}
+    "1054" -> {table: "", column: links named_by(said, "column '(?:[^']*\\.)?([^'.]*)'")}
+    else -> {table: "", column: ""}
+  }
+
+  truth(thing Bool): if thing { "1" } else { "0" }
+  is_true(c Column): filters held(c, "=", true)
+  dated(d Date): d
+  same(c Column, v): links same(c, v)
+  different(c Column, v): links different(c, v)
+  # byte by byte, because a and A are the same in many tables of MySQL
+  text_tests: {has: "instr(cast(%s as binary), cast(? as binary)) > 0", starts: "left(cast(%s as binary), length(?)) = cast(? as binary)", ends: "right(cast(%s as binary), length(?)) = cast(? as binary)"}
+  sorted(c Column): c _sql
+  first_added(table String): links first_added(table)
+  put(table String, keys List, args List): {
+    base change("insert into " + quoted(table) + (if keys size = 0 { " () values ()" } else { rows values(self, keys) }), args)
+    at: lists place(keys, "id", 0)
+    when {
+      not (base names(table) has "id") -> [keys, args]
+      at < 0 -> base ask("select * from " + quoted(table) + " where id = ?", [links get(base handle, "last")])
+      else -> base ask("select * from " + quoted(table) + " where id = ?", [args _at at])
+    }
+  }
+
+  present: true
+  test_room: {
+    h: writer
+    name: links test_name
+    links order(h, "create database " + name)
+    links order(h, "use " + name)
+    links put(h, "room", name)
+    h
+  }
+  leave(h Dict): {
+    links order(h, "drop database " + links get(h, "room"))
+    links shut(h)
+  }
+
+  little(n Number, size Number): core text_of(lowest(n, size, []))
+  lowest(n Number, size Number, out List): if size = 0 { out } else { lowest(core number_quotient(n, 256), size - 1, out add core number_remainder(n, 256)) }
+  little_at(b String, i Number, size Number): if size = 0 { 0 } else { b _byte i + 256 * little_at(b, i + 1, size - 1) }
+  # 2 * 2 * 2 ...
+  twos(n Number): 2 ** n
+  zero: core text_of([0])
+  longest: 16777215
+  # a number, or the size of what follows: {value, next}. One byte when it is small, and else a sign with 2, 3, or 8 bytes after it
+  sized(n Number): when {
+    n < 251 -> little(n, 1)
+    n < 65536 -> little(252, 1) + little(n, 2)
+    n < 16777216 -> little(253, 1) + little(n, 3)
+    else -> little(254, 1) + little(n, 8)
+  }
+  size_at(b String, i Number): {
+    long: b _byte i when { 252 -> 2, 253 -> 3, 254 -> 8, else -> 0 }
+    if long = 0 { {value: b _byte i, next: i + 1} } else { {value: little_at(b, i + 1, long), next: i + 1 + long} }
+  }
+  text_at(b String, i Number): {
+    s: size_at(b, i)
+    {value: b _cut(s next, s next + s value), next: s next + s value}
+  }
+  word_at(b String, i Number): b _cut(i, core text_find(b + zero, zero, i))
+
+  send(h Dict, count Number, body String): if body _size < longest { links send(h, little(body _size, 3) + little(count, 1) + body) } else {
+    links send(h, little(longest, 3) + little(count, 1) + body _cut(0, longest))
+    send(h, count + 1, body _cut(longest, body _size))
+  }
+  # What came together with the last answer is the beginning of this one
+  answers(h Dict, state, on Block): hear(h, links get(h, "rest"), 0, "", state, on)
+  # Hears packets, one after another. on makes the next state of the last one and of a packet, until the state says that it is over
+  hear(h Dict, buf String, at Number, before String, state, on Block): {
+    lacks: if buf _size < at + 4 { 4 } else { 0 } # no test: content follows, so a byte more comes anyway
+    if lacks != 0 { hear(h, links more(h, buf _cut(at, buf _size), lacks), 0, before, state, on) } else {
+      n: little_at(buf, at, 3)
+      end: at + 4 + n
+      when {
+        buf _size < end -> hear(h, links more(h, buf _cut(at, buf _size), end - at), 0, before, state, on)
+        # what is too long for one packet goes on in the next
+        n = longest -> hear(h, buf, end, before + buf _cut(at + 4, end), state, on)
+        else -> {
+          next: core run(on, state, before + buf _cut(at + 4, end))
+          if next over {
+            links put(h, "rest", buf _cut(end, buf _size))
+            next with {count: buf _byte (at + 3)}
+          } else { hear(h, buf, end, "", next, on) }
+        }
+      }
+    }
+  }
+  # one packet, which is not a failure
+  one(h Dict): answers(h, {}, (s, b) -> if b _byte 0 = 255 { failed(h, b) } else { {over: true, body: b} })
+
+  # ------------------------------------------------ the beginning
+  start(h Dict, to Dict): {
+    b: one(h) body
+    version: word_at(b, 1)
+    i: version _size + 6
+    links put(h, "collation", if version has "MariaDB" { "utf8mb4_nopad_bin" } else { "utf8mb4_0900_bin" })
+    nonce: b _cut(i, i + 8) + b _cut(i + 27, i + 39)
+    way: word_at(b, i + 40)
+    # a long password, all the flags of a column, a database, version 4.1, transactions, named ways to ask the password, and 2048 for encryption
+    head: little(if to sealed { 567821 } else { 565773 }, 4) + little(1073741824, 4) + little(45, 1) + texts repeat(zero, 23)
+    if to sealed {
+      if core bit_and(b _byte (i + 10), 8) = 0 { links unsealed(to) } else { done }
+      send(h, 1, head)
+      links seal(h, to)
+    } else { done }
+    proof: proof(way, to password, nonce)
+    send(h, if to sealed { 2 } else { 1 }, head + to user + zero + little(proof _size, 1) + proof + to name + zero + way + zero)
+    welcomed(h, to, nonce)
+    command(h, "set names utf8mb4")
+    command(h, "set time_zone = '+00:00'")
+    # nothing is cut off silently
+    command(h, "set sql_mode = concat(@@sql_mode, ',STRICT_ALL_TABLES')")
+    # MySQL sorts whole records, and stops when a long text among them finds no room. It takes only as much of this as it needs
+    if version has "MariaDB" { done } else { command(h, "set sort_buffer_size = 268435456") }
+  }
+  welcomed(h Dict, to Dict, nonce String): {
+    r: one(h)
+    b: r body
+    b _byte 0 when {
+      0 -> done
+      # another way to ask the password
+      254 -> {
+        way: word_at(b, 1)
+        fresh: b _cut(way _size + 2, way _size + 22)
+        reply(h, r, proof(way, to password, fresh))
+        welcomed(h, to, fresh)
+      }
+      else -> {
+        if b _byte 1 = 4 && to sealed { reply(h, r, to password + zero) } else { done }
+        if b _byte 1 = 4 && not to sealed {
+          reply(h, r, little(2, 1))
+          k: one(h)
+          reply(h, k, locked(to password + zero, nonce, k body))
+        } else { done }
+        welcomed(h, to, nonce)
+      }
+    }
+  }
+  # the packets of one talk are counted
+  reply(h Dict, to Dict, body String): send(h, to count + 1, body)
+  # shows that the password is known, without telling it
+  proof(way String, password String, nonce String): when {
+    password = "" -> ""
+    way = "caching_sha2_password" -> {
+      once: core sha256(password)
+      links crossed(once, core sha256(core sha256(once) + nonce))
+    }
+    way = "mysql_native_password" -> {
+      once: core sha1(password)
+      links crossed(once, core sha1(nonce + core sha1(once)))
+    }
+    else -> core failure("unexpected", "the database asks for the password in a way that ore does not know: " + way)
+  }
+  # the password for the key of the database alone: RSA with OAEP and SHA-1
+  locked(password String, nonce String, pem String): {
+    key: key_of(pem split "\n" | filter(l -> not (l has "-")) | join | from_base64)
+    plain: links crossed(password, texts repeat(nonce, password _size))
+    size: key size
+    data: core sha1("") + texts repeat(zero, size - plain _size - 42) + little(1, 1) + plain
+    seed: core random(20)
+    hidden: links crossed(data, mask(seed, size))
+    n: number_of(links crossed(seed, mask(hidden, size)) + hidden)
+    bytes_of(power(n, key exponent, key modulus), size)
+  }
+  # bytes that only the seed tells, and more of them than are needed
+  mask(seed String, size Number): (lists numbers(0, size, [])) map(i -> core sha1(seed + postgres four(i))) | join
+  number_of(s String): texts bytes(s) reduce(0, (n, c) -> n * 256 + c)
+  bytes_of(n Number, size Number): core text_of(lowest(n, size, []) reverse)
+  power(a Number, e Number, m Number): when {
+    e = 0 -> 1
+    core mod(e, 2) = 1 -> core number_remainder(a * power(a, e - 1, m), m)
+    else -> power(core number_remainder(a * a, m), core div(e, 2), m)
+  }
+  # The key as it is written in DER: a list of the kind, and bits that hold a list of two numbers
+  key_of(b String): {
+    outer: inside(b, 0)
+    kind: inside(b, outer at)
+    bits: inside(b, kind end)
+    both: inside(b, bits at + 1)
+    m: inside(b, both at)
+    e: inside(b, m end)
+    modulus: number_of(b _cut(m at, m end))
+    {modulus: modulus, exponent: number_of(b _cut(e at, e end)), size: core div(m end - m at, 2) * 2}
+  }
+  inside(b String, i Number): {
+    n: b _byte (i + 1)
+    long: if n > 127 { n - 128 } else { 0 } # no test: no key has a part of 127 or 128 bytes
+    size: if long = 0 { n } else { number_of(b _cut(i + 2, i + 2 + long)) }
+    {at: i + 2 + long, end: i + 2 + long + size}
+  }
+
+  # ------------------------------------------------ questions
+  command(h Dict, sql String): {
+    send(h, 0, little(3, 1) + sql)
+    kept(h, one(h) body)
+  }
+  # what comes after a change: how many, the number of the last new one, and whether a transaction is open
+  kept(h Dict, b String): {
+    last: size_at(b, size_at(b, 1) next)
+    links put(h, "last", last value)
+    links put(h, "whole", core bit_and(b _byte (last next), 1) = 1)
+  }
+  question(h Dict, sql String, args List): {
+    p: { prepared(h, sql) } | else(e) { if core cell("db code") = "1295" { done } else { core passes(core cell("kind"), e) } }
+    if p = done {
+      command(h, sql)
+      [[]]
+    } else {
+      links every_one(p, args size)
+      send(h, 0, little(23, 1) + p number + little(0, 1) + little(1, 4) + (if args size = 0 { "" } else { filled(args, p kinds) }))
+      r: answers(h, {over: false, left: 0 - 1, kinds: [], names: [], rows: []}, (s, b) -> heard(h, s, b))
+      [r names] + r rows
+    }
+  }
+  # left: how many columns are still to come, or -1 before the first packet
+  heard(h Dict, s Dict, b String): {
+    first: b _byte 0
+    when {
+      first = 255 -> failed(h, b)
+      s left = 0 - 1 && first = 0 -> {
+        kept(h, b)
+        s with {over: true}
+      }
+      s left = 0 - 1 -> s with {left: size_at(b, 0) value}
+      first = 254 -> {
+        links put(h, "whole", core bit_and(b _byte 3, 1) = 1)
+        s with {over: s left = 0 - 2, left: 0 - 2}
+      }
+      s left = 0 - 2 -> s with {rows: s rows add row(b, s kinds)}
+      else -> {
+        c: column(b)
+        s with {names: s names add c name, kinds: s kinds add c}
+      }
+    }
+  }
+  prepared(h Dict, sql String): {
+    known: links get(h, "known")
+    if core dict_has(known, sql) { core dict_get(known, sql) } else {
+      send(h, 0, little(22, 1) + sql)
+      # First comes what each value is compared with, and then the columns. marks: a packet ends each of the two
+      r: answers(h, {marks: 0 - 1}, (s, b) -> when {
+        b _byte 0 = 255 -> failed(h, b)
+        s marks = 0 - 1 -> {
+          columns: little_at(b, 5, 2)
+          given: little_at(b, 7, 2) # no test: a 0 follows, so one byte more is the same
+          marks: (if columns > 0 { 1 } else { 0 }) + (if given > 0 { 1 } else { 0 })
+          {over: marks = 0, marks: marks, number: b _cut(1, 5), asks: given, kinds: []}
+        }
+        b _byte 0 = 254 -> s with {marks: s marks - 1, over: s marks = 1}
+        else -> s with {kinds: s kinds add column(b) kind}
+      })
+      made: {number: r number, asks: r asks, kinds: r kinds}
+      links put(h, "known", core dict_put(known, sql, made))
+      made
+    }
+  }
+  forget(h Dict): {
+    for p in dicts values(links get(h, "known")) { send(h, 0, little(25, 1) + p number) } # no test: the server would only remember more than it needs
+    done
+  }
+
+  column(b String): {
+    skipped: (lists numbers(0, 4, [])) reduce(0, (i, n) -> text_at(b, i) next)
+    name: text_at(b, skipped)
+    at: text_at(b, name next) next + 1
+    {name: name value, kind: b _byte (at + 6), signed: core bit_and(b _byte (at + 7), 32) = 0}
+  }
+  # one bit for each column that is empty, and then the others
+  row(b String, kinds List): cells(b, 1 + core div(kinds size + 9, 8), 0, kinds, [])
+  cells(b String, at Number, i Number, kinds List, out List): if i = kinds size { out } else {
+    bit: i + 2
+    if core bit_and(b _byte (1 + core div(bit, 8)), twos(core mod(bit, 8))) != 0 { cells(b, at, i + 1, kinds, out add done) } else {
+      c: read(b, at, kinds _at i)
+      cells(b, c next, i + 1, kinds, out add c value)
+    }
+  }
+  read(b String, at Number, c Dict): c kind when {
+    1 -> number_at(b, at, 1, c)
+    2, 13 -> number_at(b, at, 2, c)
+    3, 9 -> number_at(b, at, 4, c)
+    8 -> number_at(b, at, 8, c)
+    4 -> {value: short(little_at(b, at, 4)), next: at + 4}
+    5 -> {value: core from_double(b _cut(at, at + 8)), next: at + 8}
+    0, 246 -> {
+      t: text_at(b, at)
+      # as many zeros as there is room for
+      {value: numbers read(if t value has "." { t value replace("\\.?0+$" pattern, "") } else { t value }), next: t next}
+    }
+    7, 12 -> moment(b, at + 1, b _byte at, false)
+    10 -> moment(b, at + 1, b _byte at, true)
+    11 -> hours_at(b, at + 1, b _byte at)
+    16 -> {
+      t: text_at(b, at)
+      {value: number_of(t value), next: t next}
+    }
+    else -> text_at(b, at)
+  }
+  number_at(b String, at Number, size Number, c Dict): {
+    n: little_at(b, at, size)
+    {value: if c signed && b _byte (at + size - 1) > 127 { n - twos(8 * size) } else { n }, next: at + size}
+  }
+  # A near number in four bytes: one bit for the sign, 8 for the power of two, and 23 for what comes after the point.
+  # Before the point stands 1. Where the power is 0, it is meant to be 1, and no 1 stands there
+  short(n Number): {
+    power: core mod(core div(n, twos(23)), 256)
+    part: core mod(n, twos(23))
+    size: if power = 0 { long(1, part) - long(1, 0) } else { long(power, part) }
+    if n < twos(31) { size } else { 0 - size } # no test: between the two there is only 0
+  }
+  long(power Number, part Number): core from_double(little((power + 896) * twos(52) + part * twos(29), 8)) # no test: more than eight bytes are not looked at
+  # what is 0 at the end is not sent
+  moment(b String, at Number, size Number, day Bool): {
+    p: i -> if i < size { b _byte (at + i) } else { 0 }
+    parts: [core run(p, 0) + core run(p, 1) * 256] + ([2, 3, 4, 5, 6] map(i -> core run(p, i)))
+    ms: if size = 11 { core div(little_at(b, at + 7, 4), 1000) } else { 0 }
+    {value: dates day_text(parts) + (if day { "" } else { "T" + dates time_text(parts) + "." + (1000 + ms) text _cut(1, 4) + "Z" }), next: at + size}
+  }
+  hours_at(b String, at Number, size Number): {
+    if size = 0 { {value: "00:00:00", next: at} } else {
+      hours: little_at(b, at + 1, 4) * 24 + b _byte (at + 5)
+      {value: (if b _byte at = 1 { "-" } else { "" }) + dates two(hours) + ":" + dates two(b _byte (at + 6)) + ":" + dates two(b _byte (at + 7)), next: at + size}
+    }
+  }
+
+  # the values of a question: one bit for each that is empty, their kinds, and the others themselves
+  filled(args List, kinds List): {
+    n: args size
+    bits: (lists numbers(0, core div(n + 7, 8), [])) map(k -> (lists numbers(0, 8, [])) reduce(0, (sum, i) -> if 8 * k + i < n && args _at (8 * k + i) = done { sum + twos(i) } else { sum }))
+    all: (lists numbers(0, n, [])) map(i -> value(args _at i, kinds _at i))
+    core text_of(bits) + little(1, 1) + (all map(a -> little(a _at 0, 2)) | join) + (all map(a -> a _at 1) | join)
+  }
+  value(thing, kind Number): core type_of(thing) when {
+    "Done" -> [6, ""]
+    "String" -> [253, sized(thing _size) + thing]
+    "Bool" -> [8, little(if thing { 1 } else { 0 }, 8)]
+    "Number" -> {
+      t: thing text
+      when {
+        core is_whole_number(thing) && not core is_near(thing) && t _size < 19 -> [8, little(thing, 8)]
+        core is_near(thing) -> [253, sized(t _size) + t] # no test: MySQL has several numbers for a text
+        else -> [246, sized(t _size) + t]
+      }
+    }
+    # a day is the day here, and not the day in London. MariaDB does not say that it is one
+    "Date" -> if kind = 10 { value(dates day_text(thing _parts), kind) } else {
+      p: dates parts(thing _moment)
+      ms: thing _moment - (numbers floor(thing _moment / 1000)) * 1000
+      [12, little(11, 1) + little(p _at 0, 2) + core text_of(lists part(p, 1, p size)) + little(ms * 1000, 4)]
+    }
+    else -> core failure("unexpected", "the database cannot keep " + doors a_kind(core type_of(thing)))
+  }
+
+  failed(h Dict, b String): {
+    code: little_at(b, 1, 2)
+    # after two that wait for each other, the database has put back everything
+    links put(h, "whole", links get(h, "whole") && code != 1213)
+    links fail(if [1213, 1205, 1020] has code { "crossed" } else { code text }, b _cut(if b _cut(3, 4) = "#" { 9 } else { 3 }, b _size))
+  }
+}

@@ -48,20 +48,22 @@ heap {
 
   # copied to another place, or moved together where it is
   collect(n): {
-    used: core g("free") - core g("begin")
-    core s("round", core g("round") + 1)
+    used: core g("free") - core g("begin") # no test: it changes only which way is taken, and both do the same
+    core s("round", core g("round") + 1) # no test: it only has to be another one
     if rooms in_place(used) && used + used / 2 + n + 67108864 < core g("dict_literal") { squeezed(used, n) } else { copied(n) } # no test: both do the same
   }
+  # takes the place of what was there
+  anew(p, n): core c_mmap(p, n, 3, 4114, 0 - 1, 0) # no test: macOS looks at no file, as there is none
   squeezed(used, n): {
     squeeze go
     live: core g("free") - core g("begin")
     core s("end", core g("free") + (rooms more(live)) + n + core g("young")) # no test: it changes only when the memory is cleaned again
-    from: core and(core g("end") + 16383, 0 - 16384)
-    until: core and(core g("begin") + used, 0 - 16384)
+    from: core and(core g("end") + 16383, 0 - 16384) # no test: there is room before it, and what is not given back there is less than a page
+    until: core g("begin") + used
     if from < until { # no test: what is not given back takes only room
-      core c_mmap(from, until - from, 3, 4114, 0 - 1, 0)
+      anew(from, until - from)
     }
-    if core g("other") != 0 {
+    if core g("other") != 0 { # no test: what is not given back takes only room
       core c_munmap(core g("other"), core g("other size"))
       core s("other", 0)
     }
@@ -210,10 +212,10 @@ make {
   # Values never change, so one list with nothing in it is enough for all. It is not in the heap
   no_list: {
     if core g("no list") = 0 {
-      l: core c_calloc(1, 48)
+      l: core c_calloc(1, 32)
       core store(l, 0, 5)
-      core store(l, 16, l + 24)
-      core store(l, 24, 7)
+      # its buffer, which has no room, is the list itself
+      core store(l, 16, l)
       core s("no list", l)
     }
     core g("no list")

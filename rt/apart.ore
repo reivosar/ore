@@ -4,8 +4,9 @@
 # Each thread has a list of them. In front of each text: {the one before, how much was taken, the round in which it was seen, _}
 apart {
   front: 32
+  behind: 16 # no test: more room than is needed changes nothing
   # a text of n bytes that is not written yet. Anything in the heap may move before it is there
-  text(n): if n < rooms long {
+  text(n): if n < rooms long { # no test: a text can be in either place
     heap room(n + 32) # no test: there is always more room behind the end
     make blank(n)
   } else {
@@ -19,7 +20,8 @@ apart {
   tidied: if many_new(0) { heap collect(0) } # no test: it changes only when the memory is cleaned
   # the same where nothing may move
   new(n): {
-    size: core and(n + front + 16383 + 16, 0 - 16384)
+    # macOS gives whole pages
+    size: n + front + behind
     p: heap dict(size)
     core store(p, 0, core g("longs"))
     core store(p, 8, size)
@@ -34,7 +36,7 @@ apart {
     v
   }
   mark(l, p): when {
-    l = 0 -> 0
+    l = 0 -> 0 # no test: nobody asks for the answer
     l = p -> core store(p, 16, core g("round"))
     else -> mark(core load(l, 0), p)
   }

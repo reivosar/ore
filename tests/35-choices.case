@@ -1,0 +1,201 @@
+=== several objects share one name, and the settings choose
+--- file pay/index.ore
+Payment {
+  pay(amount Number) String
+}
+
+@share(payment)
+card { pay(amount Number): "card $amount" }
+
+@share(payment)
+cash { pay(amount Number): "cash $amount" }
+--- file shop/index.ore
+shop {
+  @use(payment)
+  buy: payment pay 300
+}
+--- file index.ore
+files write(".env", "PAYMENT_TYPE=cash\n") | size
+shop buy
+--- ore .
+settings: PAYMENT_TYPE has to be one of card, cash
+(exit 2)
+--- file .env
+PAYMENT_TYPE=cash
+--- ore .
+18
+"cash 300"
+--- file .env
+PAYMENT_TYPE=card
+--- ore . shop buy
+"card 300"
+--- file .env
+PAYMENT_TYPE=gold
+--- ore .
+settings: PAYMENT_TYPE has to be one of card, cash
+(exit 2)
+
+=== each of several that are shared has to answer, and not only the chosen one
+--- file index.ore
+Payment {
+  pay(amount Number) String
+}
+@share(payment)
+card { pay(amount Number): "card $amount" }
+@share(payment)
+cash { hand(amount Number): "cash $amount" }
+--- file .env
+PAYMENT_TYPE=card
+--- ore .
+index.ore line 6: cash does not answer pay the way Payment lists it
+(exit 2)
+
+=== a test uses the stand-in, or what .env.test chooses, and never what the app uses
+--- file index.ore
+Payment {
+  pay(amount Number) String
+}
+@share(payment)
+card { pay(amount Number): "card $amount" }
+@share(payment)
+cash { pay(amount Number): "cash $amount" }
+shop {
+  @use(payment)
+  buy: payment pay 300
+}
+--- file .env
+PAYMENT_TYPE=card
+--- file index.test.ore
+shop buy
+"cash 300"
+--- ore test .
+index.test.ore line 1
+  wanted  "cash 300"
+  got     fail "PAYMENT_TYPE has to be one of card, cash"
+  index.ore line 4: @share(payment)
+  index.ore line 10: buy: payment pay 300
+  index.test.ore line 1: shop buy
+0 passed, 1 failed
+(exit 1)
+--- file .env.test
+PAYMENT_TYPE=cash
+--- ore test .
+1 passed, 0 failed
+
+=== one of several that needs itself is told, also when another one is chosen
+--- file index.ore
+Payment {
+  pay(amount Number) String
+}
+@share(payment)
+card { pay(amount Number): "card $amount" }
+@share(payment)
+cash {
+  @use(payment)
+  pay(amount Number): payment pay amount
+}
+--- file .env
+PAYMENT_TYPE=card
+--- ore .
+index.ore line 7: cash needs itself in the end, through @use
+(exit 2)
+
+=== two stand-ins for one name are a mistake
+--- file index.ore
+Payment {
+  pay(amount Number) String
+}
+@share(payment, test)
+card { pay(amount Number): "card $amount" }
+@share(payment, test)
+cash { pay(amount Number): "cash $amount" }
+--- ore .
+index.ore line 4: two objects are shared as payment
+index.ore line 6: two objects are shared as payment
+(exit 2)
+
+=== the settings of the database are looked at before anything runs
+--- file index.ore
+db orders size
+--- file .env
+DB_TYPE=oracle
+--- ore .
+settings: DB_TYPE has to be one of sqlite, postgres, mysql, mariadb
+(exit 2)
+--- file .env
+DB_HOST=db.example.com
+--- ore .
+settings: DB_TYPE has to be one of sqlite, postgres, mysql, mariadb
+(exit 2)
+--- file .env
+DB_TYPE=mysql
+DB_PORT=x
+--- ore .
+settings: DB_NAME is required
+settings: DB_USER is required
+settings: DB_PORT has to be a number
+(exit 2)
+--- file .env
+DB_TYPE=postgres
+DB_NAME=shop
+DB_USER=app
+DB_PORT=1
+--- ore .
+the database at localhost:1 cannot be reached
+  index.ore line 1: db orders size
+(exit 1)
+
+=== what is wrong in the settings of a server is told before anything runs
+--- file .env
+DB_TYPE=mysql
+DB_PORT=first
+DB_TLS=maybe
+DB_CA=nowhere.pem
+--- file index.ore
+"this is not shown"
+db run "select 1"
+--- ore .
+settings: DB_NAME is required
+settings: DB_USER is required
+settings: DB_PORT has to be a number
+settings: DB_TLS has to be on or off
+settings: DB_CA: there is no file nowhere.pem
+(exit 2)
+
+=== a server that is not there is told, with its place
+--- file .env
+DB_TYPE=postgres
+DB_HOST=localhost
+DB_PORT=1
+DB_NAME=shop
+DB_USER=app
+--- file index.ore
+db run "select 1" | else(e) { e }
+--- ore .
+"the database at localhost:1 cannot be reached"
+
+=== a name that no computer has, and an address that cannot be one
+--- file index.ore
+db run "select 1" | else(e) { e }
+--- file .env
+DB_TYPE=postgres
+DB_HOST=nowhere.invalid
+DB_NAME=shop
+DB_USER=app
+--- ore .
+"the database at nowhere.invalid:5432 cannot be reached"
+--- file .env
+DB_TYPE=mysql
+DB_HOST=255.255.255.255
+DB_NAME=shop
+DB_USER=app
+--- ore .
+"the database at 255.255.255.255:3306 cannot be reached"
+
+=== a query that nobody asks for yet stops nothing
+--- file index.ore
+1 + 2
+--- file shop/later.sql
+select /* n */ as n
+--- ore .
+3

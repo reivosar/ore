@@ -1,4 +1,5 @@
 === a value in a comment, with and without a sample after it
+--- servers
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
@@ -112,6 +113,7 @@ db orders size
 4
 
 === a list after in
+--- servers
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
@@ -181,6 +183,7 @@ db orders size
 4
 
 === ore inside a comment is worked out before it goes to the database
+--- servers
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
@@ -236,6 +239,7 @@ db orders size
 4
 
 === what stands between { and } is left out when it is not asked for
+--- servers
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
@@ -381,6 +385,7 @@ db orders size
 4
 
 === map writes a condition for everything in a list
+--- servers
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
@@ -555,6 +560,7 @@ db orders size
 4
 
 === a value never becomes SQL
+--- servers
 --- file tables.sql
 create table if not exists orders (id integer primary key, name text, price real, area text, shop text, day text);
 create table if not exists parts (id integer primary key, name text);
@@ -741,7 +747,7 @@ select id from orders where id = ? and id = /* p */ 1
 db tables
 db ask {p: 1} | map id
 --- ore .
-ask.sql line 1: the SQL asks for a value with ?, :name, @name, or $name, and nothing is given there. In a .sql file, write /* name */
+ask.sql line 1: the SQL asks for a value with ?, and nothing is given there. In a .sql file, write /* name */
 (exit 2)
 --- file ask.sql
 select id from orders where id = /* p
@@ -963,3 +969,27 @@ db stocks size
 ["bag"]
 "an empty list cannot be asked for in SQL"
 1
+
+=== what stands between two $$ is a text, with everything in it
+--- file index.ore
+db ask {n: 1}
+--- file ask.sql
+select $$it's
+/* n */$$ as said, /* n */ 1 as n, 'never
+--- ore .
+ask.sql line 2: this text is never closed
+(exit 2)
+--- file ask.sql
+select $$$$ as said, $$never, /* n */ 1
+--- ore .
+ask.sql line 1: this text is never closed
+(exit 2)
+
+=== a name in " " holds what begins a text or a note elsewhere
+--- file index.ore
+db ask {n: 1}
+--- file ask.sql
+select 1 as "it's", /* n */ 2 as "a /* b", 3 as "c -- d"
+--- ore .
+it's  a /* b  c -- d
+   1       1       3

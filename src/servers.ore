@@ -1,0 +1,122 @@
+# The real databases that some of the cases in tests/ are asked with: --- servers. tests/servers.sh starts them, and says where they are:
+#   SERVERS=postgres:5501,mysql:5502,mariadb:5503    SERVERS_CA=the file of whoever signed their certificates
+# Every run of a case gets a user of its own, and an empty database. A new database of PostgreSQL is 300 files,
+# so one is emptied after a case and serves the next. All of them are gone at the end.
+servers {
+  password: "pear-Secret1-longer-than-any-salt"
+  engines: {postgres: postgres, mysql: mysql, mariadb: mysql}
+  # {postgres: "5501", ...}
+  there: (core setting("SERVERS") | else(e) { "" }) split "," | filter(x -> x has ":") | reduce({}, (m, x) -> core dict_put(m, (x split ":") _at 0, (x split ":") _at 1))
+  # what another ore that runs cases has to be told
+  known: ["SERVERS", "SERVERS_CA"] reduce([], (out, n) -> out add (n + "=" + core setting(n)) | else(e) { out })
+  asked(c Dict): c parts filter(p -> p word = "servers") map(p -> p rest split " ") | reduce([], (out, l) -> out + l)
+  # the databases a case is run with: "" for one that says nothing about it. --- servers alone means all of them, and SQLite
+  kinds(c Dict): if not (c parts any(p -> p word = "servers")) { [""] } else {
+    named: asked(c) filter(k -> not (["", "sealed", "stranger", "six", "asked_md5", "asked_plainly", "wrong"] has k))
+    if named size > 0 { named } else { ["sqlite"] + core dict_keys(engines) } | filter(k -> k = "sqlite" || core dict_has(there, k))
+  }
+  missing(c Dict): c parts any(p -> p word = "servers") && core dict_size(there) < core dict_size(engines)
+
+  # {kind, name, settings}
+  room(c Dict, kind String): if kind = "" || kind = "sqlite" { {kind: kind, name: "", settings: []} } else {
+    name: "ore_case_" + chance roll(1000000000000) text
+    database: if kind = "postgres" {
+      told(kind, "create role $name login password '$password'")
+      taken(name)
+    } else {
+      for s in begun(name) { told(kind, s) }
+      name
+    }
+    # a password is kept in the way in which it is asked for
+    for way in asked(c) filter(w -> w starts "asked_") { told(kind, "set password_encryption = 'md5'; alter role $name password '$password'; grant $way to $name") }
+    safe: if asked(c) has "sealed" { ["TLS=on", "CA=" + core setting("SERVERS_CA")] } else { if asked(c) has "stranger" { ["TLS=on"] } else { [] } }
+    here: ["TYPE=" + kind, if asked(c) has "six" { "HOST=::1" } else { "HOST=localhost" }, "PORT=" + core dict_get(there, kind), "USER=" + name, "PASSWORD=" + (if asked(c) has "wrong" { "wrong" } else { password })] + safe
+    {kind: kind, name: name, database: database, settings: (here map(x -> "DB_" + x)) add "DB_NAME=" + database}
+  }
+  clear(room Dict): when {
+    room name = "" -> done
+    room kind = "postgres" -> {
+      given_back(room database, room name) | else(e) { done }
+      told("postgres", "drop role " + room name)
+    }
+    else -> { for s in ["drop database " + room name, "drop user '$(room name)'@'%'"] { told(room kind, s) | else(e) { done } } }
+  }
+  # the databases of PostgreSQL that serve nobody now
+  free: if core shared("free") = done { [] } else { core shared("free") }
+  taken(role String): {
+    core lock("free")
+    was: free
+    core share("free", lists part(was, 1, was size))
+    core unlock("free")
+    d: if was size > 0 { was _at 0 } else {
+      made: "ore_case_" + chance roll(1000000000000) text
+      told("postgres", "create database " + made)
+      told_in("postgres", made, "drop schema public cascade")
+      made
+    }
+    told_in("postgres", d, "alter database $d owner to $role; create schema public authorization $role")
+    d
+  }
+  given_back(d String, role String): {
+    told("postgres", "select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '$d'")
+    told_in("postgres", d, "alter database $d owner to root; drop owned by $role cascade")
+    core lock("free")
+    core share("free", free add d)
+    core unlock("free")
+  }
+  over: {
+    for d in free { told("postgres", "drop database $d with (force)") | else(e) { done } }
+    core share("free", [])
+  }
+  begun(n String): ["create user '$n'@'%' identified by '$password'", "create database $n", "grant all on $n.* to '$n'@'%'", "grant all on `ore\\_test\\_%`.* to '$n'@'%'"]
+  told(kind String, sql String): told_in(kind, if kind = "postgres" { "postgres" } else { "mysql" }, sql)
+  told_in(kind String, database String, sql String): {
+    h: links open_to(core dict_get(engines, kind), {
+      user: "root", password: password, name: database
+      host: "localhost", port: core dict_get(there, kind), sealed: false, authority: "", newest: true
+    })
+    lastly run(() -> links order(h, sql), () -> links shut(h))
+  }
+}
+
+# A server that is not what it says, for --- pretends
+pretenders {
+  # talks: what is said to the first who comes, to the second, and to all after the last one
+  serve(l Number, first String, talks List): {
+    c: core accept(l)
+    core task(() -> {
+      { said(c, first, talks _at 0 split "\n") } | else(e) { done }
+      core close(c)
+    })
+    serve(l, first, if talks size = 1 { talks } else { lists part(talks, 1, talks size) })
+  }
+  said(c Number, first String, lines List): {
+    if first = "" { done } else { core transmit(c, bytes(first, "")) }
+    lines reduce("", (heard, line) -> {
+      now: if heard = "" { core receive(c) } else { heard }
+      if line starts "hears " { as_told(c, now, bytes(line _cut(6, line _size), now)) } else {
+        core transmit(c, bytes(line, now))
+        ""
+      }
+    })
+    # an empty line at the end: it goes away without a word
+    if lines last = "" { done } else { core receive(c) }
+  }
+  # What is not as told gets no answer, so the case does not end. It may come in parts, or with what follows it
+  as_told(c Number, heard String, want String): when {
+    heard starts want -> heard
+    want starts heard -> {
+      more: core receive(c)
+      if more = "" { core failure("unexpected", "nothing more comes") } else { as_told(c, heard + more, want) }
+    }
+    else -> {
+      silent(c)
+      core failure("unexpected", "this is something else")
+    }
+  }
+  silent(c Number): if core receive(c) = "" { done } else { silent(c) }
+  bytes(line String, heard String): {
+    parts: heard split "r="
+    (line replace("(r)", parts last)) replace("\\\\x[0-9a-f][0-9a-f]" pattern, w -> links from_hex(w _cut(2, 4)))
+  }
+}

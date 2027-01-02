@@ -9,7 +9,8 @@
 squeeze {
   # the slot p of a root, or of a thing
   slot(p): if core g("step") = 1 { reach(core load(p, 0)) } else { thread(p) }
-  inside(v): v >= core g("begin") && v < core g("free")
+  inside(v): v >= core g("begin") && taken(v)
+  taken(v): v < core g("free") # no test: nobody points to the first free place
   reach(v): if core and(v, 1) = 0 {
     if not inside(v) { apart seen(v) } else {
       head: core load(v, 0)
@@ -24,8 +25,8 @@ squeeze {
   later(v): {
     n: core g("later used")
     if n = core g("later room") {
-      core s("later", core c_realloc(core g("later"), n * 16 + 8192))
-      core s("later room", n * 2 + 1024)
+      core s("later room", n * 2 + 1024) # no test: it changes only how often there is more room
+      core s("later", core c_realloc(core g("later"), 8 * core g("later room"))) # no test: more room than is needed changes nothing
     }
     core store(core g("later") + 8 * n, 0, v)
     core s("later used", n + 1)
@@ -91,7 +92,7 @@ squeeze {
     core s("step", 1)
     heap roots
     all_later(core g("later used"))
-    core s("step", 2)
+    core s("step", 2) # no test: everything but 1 is the same
     heap roots
     begin: core g("begin")
     end: core g("free")

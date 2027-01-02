@@ -2,7 +2,10 @@
 # When none of them fails, nobody would have noticed that mistake either, and a test is missing.
 #
 #   bin/ore --break        the lines that are new since the last ./make.sh, and the cases that are new
-#   bin/ore --break part 2 10   the lines that are new, all of them, in ten parts that GitHub tries at the same time. This is the second
+#   bin/ore --break rest 300   every place in ore that was not tried yet, for 300 minutes. GitHub does this, one after another (see check.yml).
+#                         What was noticed is kept in bin/tried, and is tried again only when its line changes
+#   bin/ore --break left   how many of them were not tried yet, and nothing else
+#   bin/ore --break list   every place there is
 #   bin/ore --break cases  only the cases that are new
 #   bin/ore --break 100    so many places anywhere. What nobody noticed is kept in tests/missed.txt
 #   bin/ore --break 100 json.ore   the same in one file. What tests/missed.txt holds already is left out
@@ -18,7 +21,15 @@ breaks {
     ok: when {
       given size > 0 && given _at 0 = "missed" -> once_more(place)
       given size > 0 && given _at 0 = "cases" -> if there(kept) { new_cases(place) } else { first_time }
-      given size = 3 && given _at 0 = "part" -> part(place, numbers read(given _at 1), numbers read(given _at 2))
+      given size = 2 && given _at 0 = "rest" -> rest(place, numbers read(given _at 1))
+      given size > 0 && given _at 0 = "left" -> {
+        core out(open_ones size text + "\n")
+        true
+      }
+      given size > 0 && given _at 0 = "list" -> {
+        for b in everywhere { core out(b key + "\n") }
+        true
+      }
       given size > 1 -> {
         known: lines_in(missed_file)
         anywhere(place, numbers read(given _at 0), files filter(f -> f ends ("/" + given _at 1)), known)
@@ -50,13 +61,38 @@ breaks {
     fine: none_missed(tried(place, some, []), some, all size)
     new_cases(place) && fine
   }
-  # the breaks n, n + of, n + 2 * of ... of all there can be in what is new
-  part(place String, n Number, of Number): {
-    all: files reduce([], (out, f) -> out + (places(f) filter(b -> not (b old))))
-    some: (lists numbers(0, all size, [])) filter(i -> core mod(i, of) = n - 1) | map(i -> all _at i)
-    # the computers of GitHub have three cores, which one ore keeps busy
-    none_missed(tried_by([1], place, some, []), some, all size)
+  # Every place in every file, and in the tools too. Two lines can be the same, so the second one has a number
+  everywhere: {
+    all: every_file reduce([], (out, f) -> out + places(f))
+    seen: all reduce({many: {}, list: []}, (s, b) -> {
+      n: (if core dict_has(s many, told(b)) { core dict_get(s many, told(b)) } else { 0 }) + 1
+      {many: core dict_put(s many, told(b), n), list: core list_add(s list, b with {key: told(b) + (if n = 1 { "" } else { "  #" + n text })})}
+    })
+    seen list
   }
+  # One after another, what is new first, until the minutes are over. What is found out is written down at once,
+  # so that the next one goes on from there. With 0 minutes nothing is tried, and it ends well only when nothing is left to do
+  rest(place String, minutes Number): {
+    { core folder_make(tried_folder) } | else(e) { done }
+    open: open_ones
+    core share("break until", core now() + minutes * 60000)
+    if minutes > 0 { tried_by([1], place, (open filter(b -> not (b old))) + (open filter(b -> b old)), []) } else { done }
+    core share("break until", done)
+    all: everywhere
+    noticed_now: as_set(lines_in(tried_folder + "/noticed"))
+    missed_now: as_set(lines_in(tried_folder + "/missed"))
+    missed: all filter(b -> core dict_has(missed_now, b key))
+    for b in missed { core out("no test notices this: " + b key + "\n") }
+    left: all filter(b -> not core dict_has(noticed_now, b key) && not core dict_has(missed_now, b key)) size
+    core out(all size text + " places, " + left text + " not tried yet, " + missed size text + " not noticed\n")
+    minutes > 0 || missed size = 0 && left = 0
+  }
+  open_ones: {
+    known: as_set(lines_in(tried_folder + "/noticed") + lines_in(tried_folder + "/missed"))
+    everywhere filter(b -> not core dict_has(known, b key))
+  }
+  tried_folder: "bin/tried"
+  as_set(lines List): lines reduce({}, (m, l) -> core dict_put(m, l, true))
   none_missed(missed List, some List, all Number): {
     for b in missed { core out("no test notices this: " + told(b) + "\n") }
     core out(some size text + " breaks of the " + all text + " there can be in what is new, " + missed size text + " not noticed\n")
@@ -110,9 +146,10 @@ breaks {
     }
   }
 
-  # the tools that are used only here are not a part of it
-  tools: ["src/itself.ore", "src/claims.ore", "src/breaks.ore", "src/coverage.ore", "src/talker.ore"]
-  files: ["src", "rt"] reduce([], (out, d) -> out + (core file_list(d) map(i -> d + "/" + i _at 0))) | filter(f -> f ends ".ore" && not (tools has f)) | sort
+  # the tools that are used only here. They are tried only where everything is (see everywhere)
+  tools: ["src/itself.ore", "src/claims.ore", "src/breaks.ore", "src/coverage.ore", "src/talker.ore", "src/servers.ore"]
+  files: every_file filter(f -> not (tools has f))
+  every_file: ["src", "rt"] reduce([], (out, d) -> out + (core file_list(d) map(i -> d + "/" + i _at 0))) | filter(f -> f ends ".ore") | sort
   signs: [[" < ", " <= "], [" <= ", " < "], [" > ", " >= "], [" >= ", " > "], [" = ", " != "], [" != ", " = "], [" && ", " || "], [" || ", " && "], [" + ", " - "], [" - ", " + "], ["not (", "("]]
   places(file String): {
     before: lines_in(kept + "/" + file) reduce({}, (m, l) -> core dict_put(m, l trim, true))
@@ -164,9 +201,15 @@ breaks {
   # First one is made without any break. When that one is noticed too, the cases fail for another reason
   tried(place String, all List, only List): tried_by([1, 2, 3, 4], place, all, only)
   tried_by(hands List, place String, all List, only List): if all size = 0 { [] } else {
-    if noticed(place + "/whole", {file: files _at 0, line: 0, at: 0, was: "", new: "", text: "", old: false}, only) {
-      core failure("unexpected", "the cases fail without any break too, so nothing can be said about the breaks")
-    } else { done }
+    core share("break longest", 600000)
+    start: core now()
+    for f in ["src/arm.ore", "src/itself.ore"] {
+      if noticed(place + "/whole", {file: f, line: 0, at: 0, was: "", new: "", text: "", old: false}, only) {
+        core failure("unexpected", "the cases fail without any break too, so nothing can be said about the breaks: " + core file_read(place + "/whole said"))
+      } else { done }
+    }
+    # what takes much longer than both of them together goes on for ever
+    core share("break longest", (core now() - start) * 2 + 60000)
     core share("breaks", all)
     core share("break", 0)
     core share("breaks missed", [])
@@ -179,13 +222,14 @@ breaks {
     i: core shared("break")
     core share("break", i + 1)
     core unlock("break")
-    if i >= core shared("breaks") size { done } else {
+    late: core shared("break until") != done && core now() > core shared("break until")
+    if i >= core shared("breaks") size || late { done } else {
       b: core shared("breaks") _at i
-      if noticed(place + "/b" + i text, b, only) { done } else {
-        core lock("break")
-        core share("breaks missed", core shared("breaks missed") add b)
-        core unlock("break")
-      }
+      found: noticed(place + "/b" + i text, b, only)
+      core lock("break")
+      if found { done } else { core share("breaks missed", core shared("breaks missed") add b) }
+      if core shared("break until") = done { done } else { core file_append(tried_folder + (if found { "/noticed" } else { "/missed" }), b key + "\n") }
+      core unlock("break")
       worker(place, only)
     }
   }
@@ -197,30 +241,66 @@ breaks {
     lines: core file_read(b file) split "\n"
     l: lines _at (b line)
     core file_write(folder + "/" + b file, (lists numbers(0, lines size, [])) map(n -> if n = b line { l _cut(0, b at) + b new + l _cut(b at + b was _size, l _size) } else { lines _at n }) | join "\n")
-    x: programs start(["/usr/bin/sandbox-exec", "-p", fence(folder), "bin/ore", "--notice", folder] + only, ".", ["TMPDIR=" + folder], folder + "/said")
+    core file_write(folder + "/broken", b file)
+    x: programs start(["/usr/bin/sandbox-exec", "-p", fence(folder), "bin/ore", "--notice", folder] + only, ".", ["TMPDIR=" + folder] + servers known, folder + "/said")
     programs type(x, "")
-    end: programs wait_for(x, core now() + 120000)
+    end: programs wait_for(x, core now() + core shared("break longest"))
     if end = done { programs stop(x) } else { done }
     # what the broken one has started may go on for ever
     y: programs start(["/usr/bin/pkill", "-9", "-f", folder + "/"], ".", [], "/dev/null")
     programs type(y, "")
     programs wait_for(y, core now() + 5000)
+    if b was = "" { core file_write(folder + " said", core file_read(folder + "/said")) } else { done }
     cases clear(folder)
     end != 0
   }
-  # ends well only when nothing was noticed: it makes itself as ./make.sh does, and passes the cases
+  # Ends well only when nothing was noticed. Most breaks are noticed by the first ore that has them, when it runs the cases.
+  # What makes the code is broken only in what that one makes. So it makes itself as ./make.sh does, and that one runs them again
   notice(given List): {
     folder: given _at 0
-    itself make(folder + "/src", folder + "/rt", folder + "/one")
-    again(folder, "one", "two")
-    again(folder, "two", "three")
-    same: core file_read(folder + "/two") = core file_read(folder + "/three")
+    broken: core file_read(folder + "/broken")
     names: lists part(given, 1, given size)
     wanted: (cases all_in("tests")) filter(c -> names size = 0 || (names has c name))
-    if same && cases quiet(folder + "/three", folder + "/room", wanted) { done } else { main leave(1) }
-    if names size = 0 { itself_too(folder) } else { done }
-    # once more, where there is hardly any memory
-    if itself made_narrow(folder + "/three", folder) && cases quiet(folder + "/narrow", folder + "/room", wanted) { done } else { main leave(1) }
+    itself make(folder + "/src", folder + "/rt", folder + "/one")
+    when {
+      tools has broken -> right(tool_fine(folder, folder + "/one"))
+      makers has broken -> done
+      else -> right(cases quiet(folder + "/one", folder + "/room", wanted))
+    }
+    if tools has broken { done } else {
+      again(folder, "one", "two")
+      again(folder, "two", "three")
+      right(core file_read(folder + "/two") = core file_read(folder + "/three"))
+      if makers has broken { right(cases quiet(folder + "/three", folder + "/room", wanted)) } else { done }
+      if names size = 0 { itself_too(folder) } else { done }
+      # once more, where there is hardly any memory
+      right(itself made_narrow(folder + "/three", folder) && cases quiet(folder + "/narrow", folder + "/room", wanted))
+    }
+  }
+  makers: ["src/arm.ore", "src/native.ore", "src/lower.ore"]
+  right(fine Bool): if fine { done } else { main leave(1) }
+  # The broken tools look at cases that are wrong, and have to find each of them. They have to know the same places as the ones
+  # that are not broken. And they look at an ore that is right, and say so
+  tool_fine(folder String, tool String): {
+    ore: core real_path("bin/ore")
+    broken: core file_read(folder + "/broken")
+    wrong: cases all_in("tests/wrong")
+    # this one takes twenty seconds
+    files: if broken = "src/servers.ore" { ["wrong.case", "silent.case"] } else { ["wrong.case"] }
+    core folder_make(folder + "/wrong")
+    cases copy("tests/wrong", folder + "/wrong/tests")
+    files all(f -> says(folder, tool, ["--check", ore, f], folder + "/wrong") ends ("0 passed, " + (wrong filter(c -> c file = f)) size text + " failed\n"))
+      && says(folder, tool, ["--break", "list"], ".") = says(folder, ore, ["--break", "list"], ".")
+      && says(folder, tool, ["--make", "src", "rt", folder + "/made"], ".") = ""
+      && core file_read(folder + "/made") = core file_read(ore)
+      && ["--check", "--narrow"] all(w -> says(folder, tool, [w, ore], ".") ends ((cases all_in("tests")) size text + " passed, 0 failed\n"))
+  }
+  says(folder String, tool String, words List, where String): {
+    x: programs start([tool] + words, where, ["TMPDIR=" + folder] + servers known, folder + "/told")
+    programs type(x, "")
+    end: programs wait_for(x, core now() + 300000)
+    if end = done { programs stop(x) } else { done }
+    core file_read(folder + "/told")
   }
   # Only ore itself starts other programs, so the broken one has to do that too, and to run some cases: those that ask, wait, and hold on
   itself_too(folder String): {

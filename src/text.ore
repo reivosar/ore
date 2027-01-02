@@ -163,7 +163,7 @@ texts {
     else -> place(s, i + 1, n - 1)
   }
   # what comes after n characters. How many there are in all does not matter
-  behind(s String, n Number): if n <= 0 { s } else { s _cut(core text_place(s, n), s _size) }
+  behind(s String, n Number): if n < 1 { s } else { s _cut(core text_place(s, n), s _size) }
   cut(s String, from Number, to Number): if to <= from { "" } else { s _cut(core text_place(s, if from < 0 { 0 } else { from }), core text_place(s, to)) }
   # the character with this number in Unicode
   encoded(n Number): {

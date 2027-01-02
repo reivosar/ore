@@ -33,7 +33,6 @@ SQLite for the database, and curl for asking other servers. Both come with macOS
 - An object that watches another and starts it again.
 - A batch that knows which items were already done.
 - Sending messages to another machine, other than over HTTP.
-- Another database, or an object of your own shared as `db`.
 - Any system other than macOS on Apple silicon.
 - Checking every read and write of the runtime while the tests run. Until then, [tests alone](memory.md#what-is-not-guaranteed) guard it.
 

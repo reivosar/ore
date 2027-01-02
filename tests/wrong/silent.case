@@ -1,0 +1,10 @@
+=== a database that hears something else says nothing
+--- file index.ore
+db run "select 1" | else(e) { "not heard" }
+--- file .env
+DB_TYPE=mysql
+DB_TLS=off
+--- pretends 8\x00\x00\x00\x0a9.9\x00\x01\x00\x00\x00abcdefgh\x00\xdf\xf7\xff\x02\x00\xff\xc1\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00ijklmnopqrst\x00
+hears something else
+--- ore .
+"heard"

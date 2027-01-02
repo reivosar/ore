@@ -1,4 +1,4 @@
-# The database: one file, asked in the same way as a list.
+# The database, asked in the same way as a list. In which one it is kept makes a difference only in engines.
 
 # The connections. One changes things, and everyone waits for their turn with it. The others only read, and wait for nobody.
 base {
@@ -8,46 +8,60 @@ base {
   } } else { core shared("database") }
   opened: {
     core lock("opening")
-    path: core shared("database file")
-    if path = done { core failure("unexpected", "there is no database here") } else {
-      if core shared("database") != done { done } else {
-        h: core sql_open(path)
-        # What is being changed is written next to the file, so that others can read what is there.
-        # It goes into the file at every commit, so that data.db alone is always everything
-        { core sql(h, "pragma journal_mode = wal", []) } | else(e) { done }
-        core sql(h, "pragma wal_autocheckpoint = 1", [])
-        core share("reader", views connection(path))
-        core share("database", h)
-      }
-      core unlock("opening")
-      core shared("database")
+    if core shared("database") != done { done } else {
+      h: engines now writer
+      core share("reader", engines now reader)
+      core share("database", h)
     }
+    core unlock("opening")
+    core shared("database")
   }
-  do(sql String): core sql(handle, sql, [])
-  ask(sql String, args List): if wholes inside { wholes going(sql, args) } else { core sql(views handle, sql, args) }
+  # a server may have ended the connection while nobody used it. Then there is a new one
+  renewed(name String, old, fresh Block): {
+    core lock("opening")
+    r: {
+      if core shared(name) = old {
+        engines now shut(old)
+        core share(name, core run(fresh))
+      } else { done }
+    } | else(e) { e }
+    core unlock("opening")
+    if r = done { core shared(name) } else { core failure("unexpected", r) }
+  }
+  do(sql String): engines now order(handle, sql)
+  ask(sql String, args List): if wholes inside { wholes going(sql, args) } else { asked(views handle, sql, args) }
+  asked(h, sql String, args List): { engines now ask(h, sql, args) } | else(e) {
+    if not (engines now gone(h)) { core passes(core cell("kind"), e) } else { done }
+    # what has looked at one moment cannot go on with another connection
+    if core shared("reader") != h { core passes(core cell("kind"), e) } else { done }
+    engines now ask(renewed("reader", h, () -> engines now reader), sql, args)
+  }
   change(sql String, args List): wholes run(() -> wholes going(sql, args))
   # many statements, such as a file that makes the tables
   run(sql String): {
     all: pieces(sql)
     words: all map(s -> sqls first_word(s))
     if words any(w -> ["begin", "commit", "end", "rollback", "savepoint", "release"] has w) { core failure("input", "write db transaction { } around what belongs together. ore does the rest") } else { done }
-    # these are about the connection or the whole file, and SQLite does not take them inside a transaction
-    if words any(w -> ["pragma", "vacuum", "attach", "detach"] has w) { all map(s -> alone(s)) } else { wholes run(() -> all map(s -> wholes going(s, []))) }
+    if words any(w -> engines now own_turn has w) { all map(s -> alone(s)) } else { wholes run(() -> all map(s -> wholes going(s, []))) }
+    changed
+  }
+  # the tables may be others now
+  changed: {
+    core share("shape", core ticks())
+    core share("columns", {})
     done
   }
-  alone(sql String): if wholes inside { wholes going(sql, []) } else {
+  alone(sql String): if wholes inside { engines now in_whole(sql) } else {
     core lock("database")
-    r: { ["", do(sql)] } | else(e) { [core cell("kind"), e] }
-    core unlock("database")
-    if r _at 0 = "" { r _at 1 } else { core passes(r _at 0, r _at 1) }
+    lastly run(() -> engines now ask(handle, sql, []), () -> core unlock("database"))
   }
   pieces(sql String): sqls pieces(sql, 0, 0, "", []) filter(s -> s trim != "")
   # a connection that is left open leaves its files behind
   close: {
     if core shared("reader") = done { done } else {
-      for h in (if core shared("spare") = done { [] } else { core shared("spare") }) { core sql_close(h) }
-      core sql_close(core shared("reader"))
-      core sql_close(core shared("database"))
+      for h in (if core shared("spare") = done { [] } else { core shared("spare") }) { engines now shut(h) }
+      engines now shut(core shared("reader"))
+      engines now shut(core shared("database"))
       core share("spare", done)
       core share("reader", done)
       core share("database", done)
@@ -55,18 +69,26 @@ base {
   }
 
   # the columns of a table, or an empty list when there is no such table
-  columns(name String): lists part(ask("select name, type from pragma_table_info(?)", [name]), 1, 1000000)
+  columns(name String): {
+    kept: if core shared("columns") = done { {} } else { core shared("columns") }
+    if core dict_has(kept, name) { core dict_get(kept, name) } else {
+      c: engines now heads_of(if wholes inside { handle } else { views handle }, name)
+      # what is not there yet may be made by somebody else
+      if c = [] { done } else { core share("columns", core dict_put(kept, name, c)) }
+      c
+    }
+  }
   names(name String): {
     c: columns(name)
-    if c size = 0 { core failure("unexpected", "there is no table " + name + " in the database. db tables makes it, from the type of that name or from tables.sql") } else { c map(r -> r _at 0) }
+    if c = [] { core failure("unexpected", "there is no table $name in the database. db tables makes it, from the type of that name or from tables.sql") } else { c map(x -> x name) }
   }
-  quoted(name String): "\"" + name replace("\"", "\"\"") + "\""
+  quoted(name String): engines now quoted(name)
 }
 
 # An operation that only reads sees the database as it was at its first look, until its end.
 views {
-  most: 64
   live: core cell("view") != done && core dict_has(all, core cell("view"))
+  # for each of them: the connection that looks, or done before the first look
   all: if core shared("views") = done { {} } else { core shared("views") }
   run(do Block): if wholes inside || live { core run(do) } else {
     core lock("views")
@@ -75,29 +97,27 @@ views {
     core share("views", core dict_put(all, n text, done))
     core unlock("views")
     core set_cell("view", n text)
-    r: { ["", core run(do)] } | else(e) { [core cell("kind"), e] }
-    core set_cell("view", done)
-    let_go(n text, false)
-    if r _at 0 = "" { r _at 1 } else { core passes(r _at 0, r _at 1) }
+    lastly run(do, () -> {
+      core set_cell("view", done)
+      let_go(n text, false)
+    })
   }
   # what is read after waiting for a time is read anew
   renew: if wholes inside || not live { done } else { let_go(core cell("view"), true) }
   let_go(id String, stays Bool): {
     h: core dict_get(all, id)
-    if h = done { done } else { core sql(h, "commit", []) }
+    if h = done { done } else { engines now order(h, "commit") | else(e) { done } }
     core lock("views")
     rest: all without id
     core share("views", if stays { core dict_put(rest, id, done) } else { rest })
-    if h = done { done } else { core share("spare", spare add h) }
+    if h = done { done } else { given_back(h) }
     core unlock("views")
     if h != done && core shared("behind") = true && opened = 0 { catch_up(h) } else { done }
   }
+  given_back(h): if engines now gone(h) { engines now shut(h) } else { core share("spare", spare add h) }
   opened: dicts values(all) filter(h -> h != done) size
   # what was changed while someone was reading goes into data.db when the last one has read to the end
-  catch_up(h Number): {
-    r: core sql(h, "pragma wal_checkpoint", []) _at 1
-    if r _at 0 = 0 && r _at 1 = r _at 2 { core share("behind", false) } else { done }
-  } | else(e) { done }
+  catch_up(h): { if engines now catch_up(h) { core share("behind", false) } else { done } } | else(e) { done } # no test: then it is tried again, which changes only the time
   spare: if core shared("spare") = done { [] } else { core shared("spare") }
 
   handle: {
@@ -126,20 +146,24 @@ views {
   # done when all of them are taken. The first look comes right after begin, so that the view starts here
   taken(id String): when {
     core dict_get(all, id) != done -> core dict_get(all, id)
-    spare size = 0 && opened >= most -> done
+    spare size = 0 && opened >= engines now most -> done
     else -> {
-      h: if spare size > 0 { spare last } else { connection(core shared("database file")) }
+      h: if spare size > 0 { spare last } else { engines now reader }
       if spare size > 0 { core share("spare", lists part(spare, 0, spare size - 1)) } else { done }
-      core sql(h, "begin", [])
-      core sql(h, "select 1 from sqlite_master limit 1", [])
-      core share("views", core dict_put(all, id, h))
-      h
+      seen: {
+        engines now watch(h)
+        h
+      } | else(e) {
+        if not engines now gone(h) { core failure("unexpected", e) } else { done }
+        # it was ended while nobody used it
+        engines now shut(h)
+        fresh: engines now reader
+        engines now watch(fresh)
+        fresh
+      }
+      core share("views", core dict_put(all, id, seen))
+      seen
     }
-  }
-  connection(path String): {
-    h: core sql_open(path)
-    core sql(h, "pragma query_only = 1", [])
-    h
   }
 }
 
@@ -149,7 +173,7 @@ kept {
     kind: core type_of(thing)
     kind when {
       "String", "Number", "Bool", "Done" -> thing
-      "Date" -> dates universal(thing)
+      "Date" -> engines now dated(thing)
       "Duration" -> thing _ms
       "Secret" -> thing _hidden
       "List", "Dict" -> json write(thing)
@@ -183,7 +207,7 @@ Database {
   _folder String
 
   run(sql String): base run(sql)
-  _otherwise(word String, values List): Table(_name: word, _kind: if values size > 0 { values _at 0 } else { "" }, _where: [], _args: [], _sort: [])
+  _otherwise(word String, values List): Table(_name: word, _kind: if values = [] { "" } else { values _at 0 }, _where: [], _args: [], _sort: [])
   text: "db"
 }
 
@@ -203,13 +227,17 @@ Table {
   } else { tables rows(self, " limit " + (if n < 0 { 0 } else { n floor }) text) }
   find(key): tables one(self, key)
   has(key): {
-    tables one(self, key)
+    find(key)
     true
   } | else(e) { if core cell("kind") = "notfound" { false } else { core passes(core cell("kind"), e) } }
   add(one): wholes run(() -> tables add(self, one, {}))
   update(key, changes Dict): wholes run(() -> tables update(self, key, changes))
   delete(key Optional[ID]): wholes run(() -> tables delete(self, key))
   sum(by Optional[Block]): _value sum by
+  last(n Optional[Number]): _value last n
+  largest(by Optional[Block]): _value largest by
+  smallest(by Optional[Block]): _value smallest by
+  join(between Optional[String]): _value join between
   sql: tables shown(self)
   _value: tables rows(self, "")
   _otherwise(word String, values List): core send(_value, word, values)
@@ -220,13 +248,14 @@ Table {
 Column {
   _sql String
   _optional Bool  # nothing may be kept there
+  _day Bool       # a server keeps only the date there
 
-  =(other): Condition(_sql: _sql + (if _optional { " is ?" } else { " = ?" }), _args: [kept value(other)])
-  !=(other): Condition(_sql: _sql + (if _optional { " is not ?" } else { " <> ?" }), _args: [kept value(other)])
-  <(other): Condition(_sql: _sql + " < ?", _args: [kept value(other)])
-  >(other): Condition(_sql: _sql + " > ?", _args: [kept value(other)])
-  <=(other): Condition(_sql: _sql + " <= ?", _args: [kept value(other)])
-  >=(other): Condition(_sql: _sql + " >= ?", _args: [kept value(other)])
+  =(other): filters same(self, other)
+  !=(other): filters different(self, other)
+  <(other): filters held(self, "<", filters value(self, other))
+  >(other): filters held(self, ">", filters value(self, other))
+  <=(other): filters held(self, "<=", filters value(self, other))
+  >=(other): filters held(self, ">=", filters value(self, other))
   _reverse(word String, other): {
     word when {
       "<" -> self > other
@@ -240,13 +269,22 @@ Column {
       }
     }
   }
-  has(part String): Condition(_sql: "instr(" + _sql + ", ?) > 0", _args: [part])
-  starts(part String): Condition(_sql: "substr(" + _sql + ", 1, length(?)) = ?", _args: [part, part])
-  ends(part String): if part = "" { core failure("unexpected", "this cannot be asked in SQL") } else { Condition(_sql: "substr(" + _sql + ", -length(?)) = ?", _args: [part, part]) }
+  has(part String): filters with(self, "has", [part])
+  starts(part String): filters with(self, "starts", [part, part])
+  ends(part String): if part = "" { core failure("unexpected", "this cannot be asked in SQL") } else { filters with(self, "ends", [part, part]) }
   &&(other): _true && other
   ||(other): _true || other
   not: not _true
-  _true: Condition(_sql: _sql + " = 1", _args: [])
+  _true: engines now is_true(self)
+}
+
+# what is said about a column, in the SQL of the database
+filters {
+  value(c Column, other): if c _day && core type_of(other) = "Date" { dates day_text(other _parts) } else { kept value(other) }
+  held(c Column, sign String, v): Condition(_sql: c _sql + " " + sign + " ?", _args: [v])
+  same(c Column, other): if c _optional { engines now same(c, value(c, other)) } else { held(c, "=", value(c, other)) }
+  different(c Column, other): if c _optional { engines now different(c, value(c, other)) } else { held(c, "<>", value(c, other)) }
+  with(c Column, word String, args List): Condition(_sql: core dict_get(engines now text_tests, word) replace("%s", c _sql), _args: args)
 }
 
 Condition {
@@ -265,7 +303,7 @@ conditions {
   plain(thing): core type_of(thing) when {
     "Condition" -> thing
     "Column" -> thing _true
-    "Bool" -> Condition(_sql: if thing { "1" } else { "0" }, _args: [])
+    "Bool" -> Condition(_sql: engines now truth(thing), _args: [])
     else -> core failure("unexpected", "this cannot be asked in SQL")
   }
   joined(a Condition, word String, b): {
@@ -276,7 +314,11 @@ conditions {
 
 tables {
   asked_for(t Table): if t _where size = 0 { "" } else { " where " + (t _where map(w -> w) | join " and ") }
-  order(t Table): " order by " + (t _sort add "rowid" | join ", ")
+  # what was added first comes first
+  order(t Table): {
+    by: t _sort + engines now first_added(t _name)
+    if by = [] { "" } else { " order by " + (by join ", ") }
+  }
   shown(t Table): "select * from " + t _name + asked_for(t) + (if t _sort size = 0 { "" } else { " order by " + (t _sort join ", ") })
 
   # what a record holds from other tables is read in the same look
@@ -291,7 +333,7 @@ tables {
     r: base ask("select * from " + base quoted(t _name) + asked_for(with_id(t, key)), t _args add kept value(key))
     if r size = 1 { core failure("notfound", shower text_of(key) + " is not found in " + t _name) } else { record(t _name, t _kind, r _at 0, r _at 1) }
   }
-  with_id(t Table, key): Table(_name: t _name, _kind: t _kind, _where: t _where add "\"id\" = ?", _args: t _args add kept value(key), _sort: t _sort)
+  with_id(t Table, key): Table(_name: t _name, _kind: t _kind, _where: t _where add base quoted("id") + " = ?", _args: t _args add kept value(key), _sort: t _sort)
 
   # a row becomes a record of its type
   record(table String, kind String, names List, row List): {
@@ -331,15 +373,16 @@ tables {
   # the thing a condition is asked about: its attributes are columns
   stand_in(t Table): {
     names: base names(t _name)
-    if t _kind = "" { names reduce({}, (m, n) -> core dict_put(m, n, Column(_sql: base quoted(n), _optional: false))) } else { columns_of(t _kind, "", names) }
+    days: base columns(t _name) filter(c -> c day) map(c -> c name)
+    if t _kind = "" { names reduce({}, (m, n) -> core dict_put(m, n, Column(_sql: base quoted(n), _optional: true, _day: days has n))) } else { columns_of(t _kind, "", days) }
   }
-  columns_of(kind String, of String, names List): core make(kind, core attributes(kind) map(a -> {
+  columns_of(kind String, of String, days List): core make(kind, core attributes(kind) map(a -> {
     name: a _at 0
     optional: a _at 1 starts "Optional["
     want: if optional { doors inner(a _at 1) } else { a _at 1 }
     when {
-      name = "_saved" -> ["id", "created", "updated"] reduce({}, (m, n) -> core dict_put(m, n, Column(_sql: column(of, n), _optional: false)))
-      kept scalar(want) -> Column(_sql: column(of, name), _optional: optional)
+      name = "_saved" -> ["id", "created", "updated"] reduce({}, (m, n) -> core dict_put(m, n, Column(_sql: column(of, n), _optional: false, _day: days has n)))
+      kept scalar(want) -> Column(_sql: column(of, name), _optional: optional, _day: days has name)
       want starts "List[" || of != "" -> done
       else -> columns_of(want, "(select %s from " + base quoted(conventions plural(conventions small(shower plain_name(want)))) + " where id = " + base quoted(name + "_id") + ")", [])
     }
@@ -360,7 +403,7 @@ tables {
       core set_cell("not in sql", false)
       c0: { core run(by, stand_in(t)) } | else(e) { done }
       c: if core cell("not in sql") = true { done } else { c0 }
-      if core type_of(c) = "Column" { Table(_name: t _name, _kind: t _kind, _where: t _where, _args: t _args, _sort: [c _sql] + t _sort) } else { t _value sort(x -> core run(by, x)) }
+      if core type_of(c) = "Column" { Table(_name: t _name, _kind: t _kind, _where: t _where, _args: t _args, _sort: [engines now sorted(c)] + t _sort) } else { t _value sort(x -> core run(by, x)) }
     }
   }
 
@@ -368,22 +411,35 @@ tables {
     if core type_of(one) = "List" { one map(x -> add(t, x, extra)) } else {
       columns: base columns(t _name)
       if columns size = 0 { base names(t _name) } else {
-        names: columns map(c -> c _at 0)
+        names: columns map(c -> c name)
         given: values_of(t, one, names)
-        noted: ["created", "updated"] reduce(given, (m, n) -> if names has n && not core dict_has(m, n) { core dict_put(m, n, dates universal(clock now)) } else { m })
-        counted: columns any(c -> c _at 0 = "id" && c _at 1 lower = "integer")
+        noted: ["created", "updated"] reduce(given, (m, n) -> if names has n && not core dict_has(m, n) { core dict_put(m, n, kept value(clock now)) } else { m })
+        counted: columns any(c -> c name = "id" && c fills)
         full: core dict_keys(extra) reduce(if names has "id" && not counted && not core dict_has(noted, "id") { core dict_put(noted, "id", ids new text) } else { noted }, (m, k) -> core dict_put(m, k, core dict_get(extra, k)))
         keys: core dict_keys(full)
         for k in keys { if names has k { k } else { missing(t _name, k) } }
-        if keys size = 0 { base change("insert into " + base quoted(t _name) + " default values", []) } else {
-          base change("insert into " + base quoted(t _name) + " (" + (keys map(k -> base quoted(k)) | join ", ") + ") values (" + (keys map(k -> "?") | join ", ") + ")", keys map(k -> core dict_get(full, k)))
-        }
-        r: base ask("select * from " + base quoted(t _name) + " where rowid = last_insert_rowid()", [])
+        r: engines now put(t _name, core dict_keys(full), days_of(t, full))
+        unchanged(t, full, row_dict(r))
         children(t, one, r)
         record(t _name, t _kind, r _at 0, r _at 1)
       }
     }
   }
+  # the values, with a date for a column that keeps only the day
+  days_of(t Table, full Dict): {
+    days: base columns(t _name) filter(c -> c day) map(c -> c name)
+    core dict_keys(full) map(k -> {
+      v: core dict_get(full, k)
+      if days has k && core type_of(v) = "Date" { dates day_text(v _parts) } else { v }
+    })
+  }
+  # a server rounds a number that its column has no room for, and says nothing
+  unchanged(t Table, full Dict, now Dict): for k in core dict_keys(full) {
+    v: core dict_get(full, k)
+    w: core dict_get(now, k)
+    if exactly(v) && exactly(w) && v != w { core failure("unexpected", "$v cannot be kept exactly in $k of the table $(t _name), which makes $w of it") } else { done }
+  }
+  exactly(v): core type_of(v) = "Number" && not core is_near(v)
   values_of(t Table, one, names List): {
     if core type_of(one) = "Dict" {
       if t _kind != "" { values_of(t, doors turned(one, t _kind, "what is added", false), names) } else { core dict_keys(one) reduce({}, (m, k) -> core dict_put(m, k, kept value(core dict_get(one, k)))) }
@@ -440,12 +496,14 @@ tables {
         else -> core dict_put(m, k + "_id", kept value(doors check(v, want, k)))
       }
     })
-    noted: if names has "updated" && not core dict_has(given, "updated") { core dict_put(given, "updated", dates universal(clock now)) } else { given }
+    noted: if names has "updated" && not core dict_has(given, "updated") { core dict_put(given, "updated", kept value(clock now)) } else { given }
     keys: core dict_keys(noted)
-    if keys size = 0 { done } else {
-      base change("update " + base quoted(t _name) + " set " + (keys map(k -> base quoted(k) + " = ?") | join ", ") + " where id = ?", keys map(k -> core dict_get(noted, k)) | add kept value(key))
+    if keys size = 0 { one(t, key) } else {
+      base change("update " + base quoted(t _name) + " set " + (keys map(k -> base quoted(k) + " = ?") | join ", ") + " where id = ?", days_of(t, noted) add kept value(key))
+      r: base ask("select * from " + base quoted(t _name) + " where id = ?", [kept value(key)])
+      unchanged(t, noted, row_dict(r))
+      record(t _name, t _kind, r _at 0, r _at 1)
     }
-    one(t, key)
   }
   # what is changed has to keep the rules of its type too
   kept_rules(old, changes Dict): if not core has_operation(old, "_check") { done } else {
@@ -468,14 +526,15 @@ tables {
 
 # A .sql file that is asked like a table. Its pieces are made by ore from what is written in the comments.
 queries {
-  ask(db, path String, given Dict, kind String): {
+  ask(db, path String, given Dict, kind String): asked(path, given, kind)
+  change(db, path String, given Dict, kind String): wholes run(() -> asked(path, given, kind))
+  asked(path String, given Dict, kind String): {
     parts: core send(core global("query/" + path), "parts", [given])
     sql: parts_text(parts) join
     args: parts_args(parts)
     r: base ask(sql, args map(a -> kept value(a)))
     lists part(r, 1, r size) map(x -> tables record(path, kind, r _at 0, x))
   }
-  change(db, path String, given Dict, kind String): wholes run(() -> ask(db, path, given, kind))
   parts_text(p): p reduce([], (out, x) -> {
     when {
       core type_of(x) = "String" -> out add x

@@ -176,11 +176,13 @@ prims {
   }
   # a list for which for stands: what is done with it is there to be seen, so nobody else begins before the first one is done
   in_turn(a): {
-    core s("in turn", 1)
+    core s("in turn", 1) # no test: everything but 0 is the same
     v(a, 0)
   }
+  # the most memory that the program which ended last has ever had (see others.ended)
+  program_most(a): make number(core g("most of it"))
   # how often the first thread did something that others could see
-  many_shown(a): core g("shown") * 2 + 1
+  many_shown(a): core g("shown") * 2 + 1 # no test: it is asked only whether it changed
   # the answer is where the code is now
   install(a): image install(v(a, 0) + 8, texts size(v(a, 0))) * 2 + 1
 
@@ -289,6 +291,58 @@ prims {
     core c_CC_SHA256(v(a, 0) + 8, texts size(v(a, 0)), t + 8)
     t
   }
+  # sums that servers ask a password with
+  md5(a): {
+    t: apart text(16)
+    core c_CC_MD5(v(a, 0) + 8, texts size(v(a, 0)), t + 8)
+    t
+  }
+  sha1(a): {
+    t: apart text(20)
+    core c_CC_SHA1(v(a, 0) + 8, texts size(v(a, 0)), t + 8)
+    t
+  }
+  # HMAC with SHA-256: the key and the text
+  keyed(a): {
+    t: apart text(32)
+    core c_CCHmac(2, v(a, 0) + 8, texts size(v(a, 0)), v(a, 1) + 8, texts size(v(a, 1)), t + 8)
+    t
+  }
+  # PBKDF2 with HMAC and SHA-256: the password, the salt, and how many times
+  stretched(a): {
+    salt: texts size(v(a, 1))
+    b: core c_calloc(1, salt + 40)
+    core c_memcpy(b + 32, v(a, 1) + 8, salt)
+    core set_byte(b + 32, salt + 3, 1)
+    core c_CCHmac(2, v(a, 0) + 8, texts size(v(a, 0)), b + 32, salt + 4, b)
+    t: apart text(32)
+    core c_memcpy(t + 8, b, 32) # no test: behind the text stands what nobody reads
+    stretch(v(a, 0), b, t + 8, whole(v(a, 2)) - 1)
+    core c_free(b)
+    t
+  }
+  # the sum of the last sum, and both mixed, again and again
+  stretch(p, b, to, n): if n != 0 {
+    core c_CCHmac(2, p + 8, texts size(p), b, 32, b)
+    mix(b, to, 4) # no test: one too many changes what stands behind it, and no case can say what that is
+    stretch(p, b, to, n - 1)
+  }
+  mix(from, to, n): if n != 0 {
+    x: core load(from, 0)
+    y: core load(to, 0)
+    core store(to, 0, core or(x, y) - core and(x, y))
+    mix(from + 8, to + 8, n - 1)
+  }
+  # eight bytes of a text that are a near number in the memory of this computer
+  from_double(a): sqls real(core load(v(a, 0), 8))
+  addresses(a): nets addresses(a)
+  addresses_forget(a): nets forget(a)
+  reach(a): nets reach(a)
+  reached(a): nets reached(a)
+  seal(a): nets seal(a)
+  sealed_receive(a): nets sealed_receive(a)
+  sealed_transmit(a): nets sealed_transmit(a)
+  sealed_close(a): nets sealed_close(a)
   number_text(a): if is number(v(a, 0)) {
     say begin
     numbers write(v(a, 0))
@@ -360,6 +414,7 @@ prims {
   mod(a): if two(a) && v(a, 1) != 1 { make number(core mod(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("mod") }
   bit_and(a): if two(a) { make number(core and(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("bit_and") }
   bit_or(a): if two(a) { make number(core or(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("bit_or") }
+  bit_xor(a): if two(a) { make number(core or(whole(v(a, 0)), whole(v(a, 1))) - core and(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("bit_xor") }
   shift_left(a): if two(a) { make number(core shl(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("shift_left") }
   shift_right(a): if two(a) { make number(core sar(whole(v(a, 0)), whole(v(a, 1)))) } else { wrong("shift_right") }
 
@@ -768,6 +823,55 @@ prims {
 
 # Connections. The number of a connection is the one the operating system gives.
 nets {
+  # The addresses of another computer: its name, and the port as a text. Nothing when there are none.
+  # They are kept until forget
+  addresses(a): {
+    hints: core c_calloc(1, 48)
+    core set_word(hints, 8, 1)
+    e: core int(core c_getaddrinfo(prims v(a, 0) + 8, prims v(a, 1) + 8, hints, core world("found")))
+    core c_free(hints)
+    if e != 0 { 10 } else { make number(core g("found")) }
+  }
+  forget(a): {
+    core c_freeaddrinfo(prims whole(prims v(a, 0)))
+    10
+  }
+  # A connection to one of them begins. The answer is nothing when there are no more, false when it fails at once,
+  # and otherwise the connection, which may not be there yet (see reached)
+  reach(a): {
+    x: address(prims whole(prims v(a, 0)), prims whole(prims v(a, 1)))
+    if x = 0 { 10 } else { begun(x) } # no test: whatever is told instead is no connection either, and ends in the same words
+  }
+  address(x, n): if n = 0 { x } else { address(core load(x, 40), n - 1) }
+  begun(x): {
+    f: quiet(core int(core c_socket(core sword(x, 4), core sword(x, 8), core sword(x, 12))))
+    core s("one", 1)
+    # what is sent goes out at once, and a computer that is gone is noticed
+    core c_setsockopt(f, 6, 1, core world("one"), 4) # no test: it changes only the time
+    core c_setsockopt(f, 65535, 8, core world("one"), 4) # no test: a case would have to take a computer away
+    core s("one", 30)
+    core c_setsockopt(f, 6, 16, core world("one"), 4) # no test: how many seconds are enough
+    # 0: it is there already, which hardly ever happens. 36: it is on its way
+    if core int(core c_connect(f, core load(x, 32), core word(x, 16))) = 0 || prims errno = 36 { f * 2 + 1 } else { # no test: nobody can make it be there at once
+      core c_close(f)
+      2
+    }
+  }
+  # nothing while the other side has not answered yet, and then whether it can be used
+  reached(a): {
+    p: core c_calloc(1, 16)
+    core set_word(p, 0, prims whole(prims v(a, 0)))
+    core set_word(p, 4, 4)
+    n: core int(core c_poll(p, 1, 0))
+    # what went wrong is told only once, so nobody may ask before it is over
+    r: if n = 0 { 10 } else {
+      core set_word(p, 12, 4)
+      core c_getsockopt(prims whole(prims v(a, 0)), 65535, 4103, p + 8, p + 12) # no test: a failure one byte further is not 0 either
+      make truth(core word(p, 8) = 0)
+    }
+    core c_free(p)
+    r
+  }
   quiet(f): {
     core v2_fcntl(f, 4, 4)
     core v2_fcntl(f, 2, 1)
@@ -833,6 +937,103 @@ nets {
   }
   close(a): {
     core c_close(prims whole(prims v(a, 0)))
+    10
+  }
+
+  # From here on nobody else can read a connection that is there already, and the other side has shown who it is: the connection,
+  # https:// and the name and the port of the other side, the file with those who may speak for it, or "", and whether TLS may be newer than 1.2.
+  # curl does it, in another thread. What it needs: {address, file, curl, connection, what went wrong, pipe, pipe, versions}
+  seal(a): {
+    r: core c_calloc(1, 56)
+    core store(r, 48, if prims v(a, 3) = make truth(true) { 6 } else { 393222 })
+    core store(r, 0, core c_strdup(prims v(a, 1) + 8))
+    core store(r, 8, core c_strdup(prims v(a, 2) + 8))
+    core store(r, 24, prims whole(prims v(a, 0)))
+    core c_pipe(r + 40)
+    core c_pthread_create(core world("asker"), 0, core address("nets.sealer"), r)
+    core c_pthread_detach(core g("asker"))
+    turn readable(core word(r, 40))
+    core c_close(core word(r, 40))
+    core c_close(core word(r, 44)) # no test: it would only stay open
+    c: core load(r, 16)
+    e: core load(r, 32)
+    core c_free(core load(r, 0))
+    core c_free(core load(r, 8))
+    if e = 0 {
+      core c_free(r)
+      make number(c)
+    } else {
+      core c_curl_easy_cleanup(c)
+      if core load(r, 24) != 0 - 1 { core c_close(core load(r, 24)) } # no test: it would only stay open
+      core c_free(r)
+      say begin
+      say words(core c_curl_easy_strerror(e))
+      fails told("unexpected")
+    }
+  }
+  sealer(r): {
+    c: core c_curl_easy_init()
+    core store(r, 16, c)
+    core v2_curl_easy_setopt(c, 10002, core load(r, 0))
+    core v2_curl_easy_setopt(c, 99, 1)
+    # only the connection, for 10 seconds, with TLS 1.2 at least, past no proxy, and without a word about HTTP
+    core v2_curl_easy_setopt(c, 141, 1)
+    core v2_curl_easy_setopt(c, 155, 10000)
+    core v2_curl_easy_setopt(c, 32, core load(r, 48))
+    core v2_curl_easy_setopt(c, 10004, core load(r, 0) + core c_strlen(core load(r, 0)))
+    core v2_curl_easy_setopt(c, 226, 0)
+    core v2_curl_easy_setopt(c, 20163, core address("nets.handed"))
+    core v2_curl_easy_setopt(c, 10164, r)
+    core v2_curl_easy_setopt(c, 20148, core address("nets.there"))
+    if core byte(core load(r, 8), 0) != 0 { core v2_curl_easy_setopt(c, 10065, core load(r, 8)) }
+    core store(r, 32, core int(core c_curl_easy_perform(c)))
+    core c_write(core word(r, 44), r, 1)
+    0
+  }
+  # curl gets the connection once. It closes it too
+  handed(r, purpose, address): {
+    f: core load(r, 24)
+    core store(r, 24, 0 - 1)
+    f
+  }
+  # 2: it is connected already
+  there(r, f, purpose): 2
+  # the same as receive, transmit, and close: what seal has answered, and the connection
+  sealed_receive(a): {
+    b: core c_malloc(65536)
+    n: core c_calloc(1, 8)
+    e: core int(core c_curl_easy_recv(prims whole(prims v(a, 0)), b, 65536, n))
+    t: if e = 81 { 0 } else { make text(b, if e = 0 { core load(n, 0) } else { 0 }) }
+    core c_free(b)
+    core c_free(n)
+    if t != 0 { t } else {
+      turn readable(prims whole(prims v(a, 1)))
+      sealed_receive(a)
+    }
+  }
+  sealed_transmit(a): {
+    n: core c_calloc(1, 8)
+    r: sealed_sent(a, n, 0)
+    core c_free(n)
+    r
+  }
+  sealed_sent(a, n, from): {
+    left: texts size(prims v(a, 2)) - from
+    if left = 0 { 10 } else {
+      core store(n, 0, 0)
+      e: core int(core c_curl_easy_send(prims whole(prims v(a, 0)), prims v(a, 2) + 8 + from, left, n))
+      when {
+        e = 0 -> sealed_sent(a, n, from + core load(n, 0))
+        e = 81 -> {
+          turn writable(prims whole(prims v(a, 1)))
+          sealed_sent(a, n, from)
+        }
+        else -> fails with("unexpected", "the other side has gone away")
+      }
+    }
+  }
+  sealed_close(a): {
+    core c_curl_easy_cleanup(prims whole(prims v(a, 0)))
     10
   }
 
@@ -958,7 +1159,7 @@ sqls {
       s: core g("statement")
       r: when {
         core int(core c_sqlite3_bind_parameter_count(s)) != core load(prims v(a, 2), 8) -> {
-          fails with("unexpected", "the SQL asks for a value with ?, :name, @name, or \$name, and nothing is given there. In a .sql file, write /* name */")
+          fails with("unexpected", "the SQL asks for a value with ?, and nothing is given there. In a .sql file, write /* name */")
         }
         bound(s, a, 0) -> rows(db, s)
         else -> 0

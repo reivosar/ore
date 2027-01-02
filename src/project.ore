@@ -170,7 +170,8 @@ projects {
     items: app reduce([], (out, r) -> out + (r nodes filter(x -> x node kind != "gap") map(x -> {file: r file, node: x node, marks: x marks})))
     policy_things: items filter(x -> x node kind = "object" && x node text = "policies")
     things: items filter(x -> x node kind = "typedef" || x node kind = "object" && x node text != "policies")
-    named: items filter(x -> x node kind = "named")
+    shared: core dict_put(shares(things, testing), "settings", things filter(x -> x node kind = "object" && x node text = "settings") map(x -> x file folder))
+    named: items filter(x -> x node kind = "named") + choice_lines(shared, app)
     others: items filter(x -> not (["typedef", "object", "named"] has x node kind))
 
     # the types of each folder, and the ones that other folders show
@@ -180,7 +181,6 @@ projects {
     kinds_of: folder -> own_types filter(x -> x file folder = folder) reduce({}, (m, x) -> core dict_put(m, x node text, id_of(folder, x node text)))
     shown: own_types filter(x -> x file name = "index.ore" && is_interface(x node))
     shown_names: shown reduce([], (out, x) -> (out add [x file folder, x node text]) + (mentioned(x node) map(t -> [x file folder, t])))
-    shared: core dict_put(shares(things, testing), "settings", things filter(x -> x node kind = "object" && x node text = "settings") map(x -> x file folder))
     lent: core dict_keys(folders) reduce({}, (m, f) -> core dict_put(m, f, from_others(things + named, f, shared list)))
     kinds: core dict_keys(folders) reduce({}, (m, f) -> {
       own: core run(kinds_of, f)
@@ -199,7 +199,7 @@ projects {
     world0: World(types: {}, names: {}, kinds: kinds, lent: lent, queries: {}, policies: {}, lib: false, stops: false) # no test: whether it stops is settled below
     policies: policy_things map(x -> {folder: x file folder, found: checking policies_of(x)})
     world1: world0 with {policies: policies reduce({}, (m, p) -> core dict_put(m, p folder, p found named))}
-    outside: known objects reduce({}, (m, o) -> core dict_put(m, o, {how: if o = "db" { "db" } else { "global" }, id: o, kind: o, does: 0}))
+    outside: known objects reduce({}, (m, o) -> core dict_put(m, o, by_ore(o)))
     everyone: shared list filter(s -> not (shared list any(o -> o name = s name && o id != s id))) reduce(outside, (m, s) -> core dict_put(m, s name, target(s)))
     made: things map(x -> {
       d: def(x, world1, shared)
@@ -228,6 +228,7 @@ projects {
     mine: items filter(x -> x file folder = folder) reduce(core dict_get(lent, folder) names, (m, x) -> core dict_put(m, x node text, folder))
     core dict_keys(clear_names(everyone, core dict_get(lent, folder) twins)) reduce({network: {how: "global", id: "network", kind: "network", does: 0}}, (m, w) -> if core dict_has(mine, w) { m } else { core dict_put(m, w, core dict_get(everyone, w)) })
   }
+  by_ore(name String): {how: if name = "db" { "db" } else { "global" }, id: name, kind: name, does: 0}
   target(s Dict): {how: "global", id: s id, kind: s kind, does: 0}
 
   is_interface(n Node): n kids size > 0 && n kids all(k -> k kind = "promise")
@@ -270,13 +271,16 @@ projects {
     if mark(x marks, "share") size > 0 && x file name != "index.ore" && x file name != entrance { out add mistake(x file path, x node line, "@share can be written only in index.ore") } else { out }
   })
 
+  shared_as(x Dict, m Node): {
+    names: given(m)
+    if names size = 0 || names = ["test"] { x node text } else { names _at 0 }
+  }
+
   # the container: what is marked with @share, and the interface it is known by
   shares(things List, testing Bool): {
     all: things reduce([], (out, x) -> {
       mark(x marks, "share") reduce(out, (o, m) -> {
-        names: given(m)
-        name: if names size = 0 || names _at 0 = "test" && names size = 1 { x node text } else { names _at 0 }
-        o add {name: name, test: names has "test", id: id_of(x file folder, x node text), folder: x file folder, file: x file path, line: m line, object: x node kind = "object"}
+        o add {name: shared_as(x, m), test: given(m) has "test", id: id_of(x file folder, x node text), folder: x file folder, file: x file path, line: m line, object: x node kind = "object"}
       })
     })
     objects: all filter(s -> s object)
@@ -288,15 +292,32 @@ projects {
       namesakes: objects filter(o -> o name = s name && o folder = s folder)
       same: namesakes any(o -> o test = s test && o id != s id)
       when {
-        same -> {list: r list, wrong: r wrong add mistake(s file, s line, "two objects are shared as " + s name)}
+        # several for the app are a choice, but there is only one stand-in, and one of what ore has itself
+        same && (own || s test) -> {list: r list, wrong: r wrong add mistake(s file, s line, "two objects are shared as " + s name)}
         not own && not there -> {list: r list, wrong: r wrong add mistake(s file, s line, "@share(" + s name + ") needs the interface " + face)}
         else -> {list: r list add core dict_put(s, "kind", if own { s name } else { id_of(s folder, face) }), wrong: r wrong}
       }
     })
     # in a test, the stand-in comes first
     chosen: checked list filter(s -> s test = testing || not (s test) && not (checked list any(o -> o test && o name = s name))) filter(s -> testing || not (s test))
-    {list: chosen, wrong: checked wrong, tables: all filter(s -> not (s object))}
+    {list: in_choices(chosen), each: chosen, wrong: checked wrong, tables: all filter(s -> not (s object))}
   }
+  # What several objects of a folder share is one thing with a name of its own, and the settings choose (see choices).
+  # names: what can be chosen, or nothing when there is only one
+  in_choices(chosen List): chosen reduce([], (out, s) -> {
+    alike: chosen filter(o -> o name = s name && o folder = s folder)
+    when {
+      alike size = 1 -> out add s with {names: []}
+      (alike _at 0) id = s id -> out add s with {id: id_of(s folder, choice_name(s name)), names: alike map(o -> (o id split "/") last)}
+      else -> out
+    }
+  })
+  choice_name(name String): "_chosen_" + name
+  choice_lines(shared Dict, read List): shared list filter(s -> s names != []) map(s -> {
+    words: kind -> s names map(n -> node(kind, n, [], s line))
+    file: (read filter(r -> r file path = s file)) _at 0 file
+    {file: file, marks: [], node: node("named", choice_name(s name), [node("inner", "choices.made", [node("str", s name, [], s line), node("list", "", core run(words, "str"), s line), node("list", "", core run(words, "word"), s line)], s line)], s line)}
+  })
 
   # a type or an object, with the kinds of all its parts
   def(x Dict, world World, shared Dict): {
@@ -381,7 +402,7 @@ projects {
           found size = 1 -> {uses: core dict_put(r uses, name, target(found _at 0)), wrong: r wrong}
           # the settings { } of the same folder
           name = "settings" && (shared settings has x file folder) -> {uses: core dict_put(r uses, name, {how: "global", id: id_of(x file folder, name), kind: id_of(x file folder, name), does: 0}), wrong: r wrong}
-          known objects has name || name = "network" -> {uses: core dict_put(r uses, name, {how: if name = "db" { "db" } else { "global" }, id: name, kind: name, does: 0}), wrong: r wrong}
+          known objects has name || name = "network" -> {uses: core dict_put(r uses, name, by_ore(name)), wrong: r wrong}
           else -> {uses: r uses, wrong: r wrong add mistake(x file path, u line, name + " is not in the container. Nothing is shared as " + name)}
         }
       })
@@ -481,7 +502,7 @@ projects {
       + asked reduce([], (out, v) -> out + v piece wrong)
       + tests reduce([], (out, v) -> out + v piece wrong)
       + kept(world, shared)
-      + circles(defs)
+      + circles(defs, shared list)
       + owned(world, defs, queries, shared)
     types: bodies map(b -> Made(id: b def id, attrs: b def attrs, kinds: b def kinds, object: b def object, ops: b ops map(o -> op(o sig word, o sig params size + 1, o piece, b def file))))
       + [Made(id: "/_lines", attrs: [], kinds: [], object: true, ops: lines map(v -> op(v word, 1, v piece, v file)))]
@@ -514,7 +535,7 @@ projects {
   }
 
   # what is shared has to answer what its interface lists
-  kept(world World, shared Dict): shared list reduce([], (out, s) -> {
+  kept(world World, shared Dict): shared each reduce([], (out, s) -> {
     l: Lowerer(world: world, file: s file, folder: s folder, cur: "", within: "", op: "")
     if core text_find(s kind, "/", 0) < 0 { out } else {
       lost: l not_kept(s id, s kind)
@@ -522,15 +543,15 @@ projects {
     }
   })
   # two objects that wait for each other
-  circles(defs List): defs reduce([], (out, d) -> {
-    if d object && reaches(defs, d id, d id, []) { out add mistake(d file, d line, d name + " needs itself in the end, through @use") } else { out }
+  circles(defs List, shares List): defs reduce([], (out, d) -> {
+    if d object && reaches(defs, shares, d id, d id, []) { out add mistake(d file, d line, d name + " needs itself in the end, through @use") } else { out }
   })
-  reaches(defs List, from String, goal String, seen List): {
-    d: defs filter(x -> x id = from)
-    if d size = 0 { false } else {
-      dicts values(d _at 0 uses) any(t -> t id = goal || not (seen has t id) && reaches(defs, t id, goal, seen add t id))
-    }
-  }
+  reaches(defs List, shares List, from String, goal String, seen List): needed_by(defs, shares, from) any(id -> id = goal || not (seen has id) && reaches(defs, shares, id, goal, seen add id))
+  # what an object asks for. Of several that the settings choose from, it can be any
+  needed_by(defs List, shares List, from String): defs filter(x -> x id = from) reduce([], (out, d) -> dicts values(d uses) reduce(out, (o, t) -> {
+    chosen: shares filter(s -> s id = t id) reduce([], (m, s) -> m + (s names map(n -> id_of(s folder, n))))
+    if chosen size = 0 { o add t id } else { o + chosen }
+  }))
   # a table belongs to the folder that holds its type
   owned(world World, defs List, queries List, shared Dict): {
     tables: defs filter(d -> not (d object) && (d attrs has "_saved")) map(d -> {name: conventions plural(conventions small(d name)), folder: d folder})

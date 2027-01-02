@@ -1,0 +1,91 @@
+# SQLite: one file in the folder of the app. A connection is a number.
+sqlite {
+  # the file is always data.db, in the folder of the app
+  settle: done
+  writer: {
+    path: core shared("database file")
+    if path = done { core failure("unexpected", "there is no database here") } else { done }
+    h: core sql_open(path)
+    # What is being changed is written next to the file, so that others can read what is there.
+    # It goes into the file at every commit, so that data.db alone is always everything
+    { core sql(h, "pragma journal_mode = wal", []) } | else(e) { done }
+    core sql(h, "pragma wal_autocheckpoint = 1", [])
+    h
+  }
+  reader: {
+    h: core sql_open(core shared("database file"))
+    core sql(h, "pragma query_only = 1", [])
+    h
+  }
+  shut(h): core sql_close(h)
+  most: 64 # no test: how many is enough
+
+  ask(h, sql String, args List): core sql(h, sql, args)
+  order(h, sql String): core sql(h, sql, [])
+  explain(h, sql String, given Number): core sql(h, "explain " + sql, [])
+  hole: "null"
+
+  enter(h): core sql(h, "begin immediate", [])
+  let_go(h): done
+  watch(h): {
+    core sql(h, "begin", [])
+    core sql(h, "select 1 from sqlite_master limit 1", [])
+  }
+  is_open(h): core sql_whole(h)
+  gone(h): false
+  # what was changed while someone was reading goes into data.db when the last one has read to the end
+  catch_up(h): {
+    r: core sql(h, "pragma wal_checkpoint", []) _at 1 # no test: it is done by now. What it says tells only whether another app was in the way
+    r _at 0 = 0 && r _at 1 = r _at 2 # no test: and then it is tried again after the next one who reads
+  }
+
+  together(do Block): wholes run(do)
+  # these are about the connection or the whole file, and are not taken inside a transaction
+  own_turn: ["pragma", "vacuum", "attach", "detach"]
+  in_whole(sql String): wholes going(sql, [])
+
+  quoted(name String): "\"" + name replace("\"", "\"\"") + "\""
+  heads_of(h, name String): {
+    r: core sql(h, "select name, type, \"notnull\" from pragma_table_info(?)", [name])
+    lists part(r, 1, r size) map(x -> {name: x _at 0, type: x _at 1, needed: x _at 2 = 1, fills: x _at 1 lower = "integer", day: false})
+  }
+  # what SQLite makes of the word behind the name of a column
+  sort_of(declared String): {
+    w: declared upper
+    when {
+      w has "INT" -> "number"
+      ["CHAR", "CLOB", "TEXT"] any(x -> w has x) -> "text"
+      w = "" || w has "BLOB" -> "other"
+      else -> "number"
+    }
+  }
+  kept_as(c Dict): c declared
+  # an older SQLite does not know how. Then stores misfits tells it
+  loosened(table String, c Dict): "alter column " + quoted(c name) + " drop not null"
+  lacks(said String): {
+    after: before -> if said starts before { said _cut(before _size, said _size) lower } else { "" }
+    {table: core run(after, "the database says: no such table: "), column: core run(after, "the database says: no such column: ") split "." | last}
+  }
+
+  truth(thing Bool): if thing { "1" } else { "0" }
+  is_true(c Column): Condition(_sql: c _sql + " = 1", _args: [])
+  dated(d Date): dates universal(d)
+  same(c Column, v): filters held(c, "is", v)
+  different(c Column, v): filters held(c, "is not", v)
+  text_tests: {has: "instr(%s, ?) > 0", starts: "substr(%s, 1, length(?)) = ?", ends: "substr(%s, -length(?)) = ?"}
+  sorted(c Column): c _sql
+  first_added(table String): ["rowid"]
+  put(table String, keys List, args List): {
+    base change("insert into " + quoted(table) + (if keys size = 0 { " default values" } else { rows values(self, keys) }), args)
+    base ask("select * from " + quoted(table) + " where rowid = last_insert_rowid()", [])
+  }
+
+  present: prompt exists(core shared("database file"))
+  test_room: core sql_open(":memory:")
+  leave(h): done
+}
+
+# what both kinds of databases write in the same way
+rows {
+  values(engine, keys List): " (" + (keys map(k -> engine quoted(k)) | join ", ") + ") values (" + (keys map(k -> "?") | join ", ") + ")"
+}

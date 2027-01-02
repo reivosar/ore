@@ -106,5 +106,33 @@ where ( /* words | map(w -> { */ name like /* w */ /* }) | join match */ )
 
 ## Where it is kept
 
-- The database is SQLite, in the file `data.db` in the folder of the app. While the app runs, `data.db-wal` and `data.db-shm` stand beside it. After Ctrl-C they stay, and the next run goes on with them.
+`DB_TYPE` in the settings says which database it is. Without it, it is SQLite.
+
+```
+DB_TYPE=postgres
+DB_HOST=db.example.com
+DB_PORT=5432
+DB_NAME=shop
+DB_USER=app
+DB_PASSWORD=abc123
+```
+
+| `DB_TYPE` | |
+|---|---|
+| `sqlite` | one file. Nothing else is needed |
+| `postgres` | PostgreSQL |
+| `mysql`, `mariadb` | MySQL and MariaDB |
+
+- The app stays the same, except for SQL that only one of them knows.
+- Without `DB_HOST` it is this computer, and without `DB_PORT` the usual port.
+- The connection to another computer is always encrypted, and its certificate has to be right. `DB_CA=ca.pem` names the file of whoever signed it, when macOS does not know them. `DB_TLS=off` turns this off, and then others on the way can read everything.
+- Transactions wait for each other, also when several computers run the app.
+- Without `sort`, a server answers in the order of `id`.
+- A server keeps a date as a moment in UTC. A column of the type `date` keeps only the day.
+- MariaDB does not say which column a value in a `.sql` file goes to. For a column of the type `date`, give it the day as a text: `db on {d: day text}`.
+- A number that its column would round is told, and not kept.
+- MySQL cannot put back a change of a table. So `db tables` and `create table` cannot be used inside `db transaction { }` there.
+- `ore test` uses SQLite, unless `.env.test` names a server. There, each file of tests gets an empty database of its own, which is dropped at the end. The user of MySQL has to be allowed to create databases for that.
+- A server with OpenSSL 4 that asks for a certificate, as MySQL does, is reached with TLS 1.2, because macOS cannot read how it asks in TLS 1.3.
+- SQLite keeps everything in the file `data.db` in the folder of the app. While the app runs, `data.db-wal` and `data.db-shm` stand beside it. After Ctrl-C they stay, and the next run goes on with them.
 - Numbers stay exact. A whole number of more than about 18 digits cannot be kept, and is told.

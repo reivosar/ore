@@ -1,5 +1,5 @@
 # The instructions of the arm64 processor, as numbers of 32 bits.
-# A place in memory is counted in steps of 8 bytes. One that is not reaches into the other parts, and the instruction is wrong.
+# A place in memory is counted in steps of 8 bytes.
 arm {
   movz(d Number, v Number, part Number): 3531603968 + part * 2097152 + v * 32 + d
   movk(d Number, v Number, part Number): 4068474880 + part * 2097152 + v * 32 + d
@@ -43,8 +43,10 @@ arm {
   csel(d Number, n Number, m Number, c Number): 2592079872 + m * 65536 + c * 4096 + n * 32 + d
   conditions: {eq: 0, ne: 1, vs: 6, vc: 7, hi: 8, ls: 9, ge: 10, lt: 11, gt: 12, le: 13, hs: 2, lo: 3}
 
-  ldr(t Number, n Number, at Number): 4181721088 + at * 128 + n * 32 + t
-  str(t Number, n Number, at Number): 4177526784 + at * 128 + n * 32 + t
+  ldr(t Number, n Number, at Number): 4181721088 + steps(at) * 1024 + n * 32 + t
+  # an instruction with a place between two steps would be another one
+  steps(at Number): if core mod(at, 8) = 0 { core div(at, 8) } else { core failure("unexpected", "no step leads to $at") }
+  str(t Number, n Number, at Number): 4177526784 + steps(at) * 1024 + n * 32 + t
   ldur(t Number, n Number, at Number): 4164943872 + nine(at) * 4096 + n * 32 + t
   stur(t Number, n Number, at Number): 4160749568 + nine(at) * 4096 + n * 32 + t
   nine(at Number): if at < 0 { at + 512 } else { at }

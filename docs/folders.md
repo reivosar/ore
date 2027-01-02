@@ -73,7 +73,40 @@ shop {
 - `@share` stands only in `index.ore`. `@share(mail)` needs the interface `Mail`, and only what `Mail` lists can be used.
 - Without a name in the parentheses, the object is shared under its own name.
 - An object asks with `@use` for `db`, `files`, `settings`, `screen`, and the network too. So what it can touch is seen at the top of it.
+- Several objects can be shared under one name. Then the settings choose, as told below.
 - `@share(mail, test)` is a stand-in that takes the same name during [tests](testing.md).
 - If a name is not shared, if two share the same one, or if two wait for each other, it is reported before running. `@use(backup mail)` takes the one in the folder `backup`.
 - A type that appears in an interface shows its attributes in every folder, and nothing more.
 - A table belongs to the folder of its type, and no other folder can change it. `@share(orders)` on the type `Order`, in `index.ore`, lets others read it in their SQL.
+
+## Several that fit
+
+When several objects answer the same interface, each is shared under the same name:
+
+```
+Payment {
+  pay(amount Number) String
+}
+
+@share(payment)
+card {
+  pay(amount Number): ...
+}
+
+@share(payment)
+cash {
+  pay(amount Number): ...
+}
+```
+
+The settings say which one it is, in the environment or in `.env`:
+
+```
+PAYMENT_TYPE=cash
+```
+
+- Whoever writes `@use(payment)` gets that one, and does not know which it is.
+- The name of the setting is the shared name in capital letters, with `_TYPE` behind it. What is written there is the name of the object.
+- When it is missing, or is none of them, nothing runs, and the message lists what can be chosen.
+- Each of them is held against the interface before running, not only the chosen one.
+- [Tests](testing.md) read `.env.test`. A stand-in needs no setting.

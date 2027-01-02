@@ -326,7 +326,7 @@ prims {
     inside: val(a, 2) = 6
     k: core load(val(a, 1), 8)
     n: k / 2 + (not inside)
-    heap room(8 * n + 64 + short_ones(val(a, 0), val(a, 1), k, inside, 0, 0, 0) + 24 * n)
+    heap room(8 * n + 64 + short_ones(val(a, 0), val(a, 1), k, inside, 0, 0, 0) + 24 * n) # no test: it changes only when the memory is cleaned, as long as there is room behind the end
     b: heap take(16 + 8 * n, n * 256 + 7)
     core store(b, 8, n)
     cuts(val(a, 0), val(a, 1), k, b + 16, inside, 0, 0)

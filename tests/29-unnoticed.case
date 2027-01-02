@@ -615,8 +615,9 @@ Number does not take Box with <
 (exit 1)
 
 === a table that is shared can be read by others, and is still not changed by them
+--- servers
 --- file tables.sql
-create table if not exists orders (id text primary key, name text);
+create table if not exists orders (id varchar(40) primary key, name text);
 --- file shop/index.ore
 @share(orders)
 Order {

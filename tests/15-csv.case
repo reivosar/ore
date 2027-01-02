@@ -106,8 +106,9 @@ true
 "only a list of records or Dicts can be written as CSV, not of Number"
 
 === the database goes out as CSV and comes in again
+--- servers
 --- file tables.sql
-create table if not exists orders (id text primary key, name text, price real);
+create table if not exists orders (id varchar(40) primary key, name text, price real);
 --- file index.ore
 Order {
   name String

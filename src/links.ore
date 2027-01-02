@@ -1,0 +1,221 @@
+# Connections to a database on another computer, and what PostgreSQL and MySQL have in common.
+# A connection is {id, socket, engine}. What changes about it is kept under its id: known, count, whole, gone, shape, rest.
+links {
+  # port: where the server is when nothing is said
+  settle(port String): {
+    said: name -> choices written("DB_" + name)
+    near: ["", "localhost", "127.0.0.1", "::1"] has core run(said, "HOST")
+    lost: ["NAME", "USER"] filter(n -> core run(said, n) = "") map(n -> checks wording("missing", {name: "DB_" + n}))
+    given: core run(said, "PORT")
+    wrong: if given has ("^[0-9]*$" pattern) { lost } else { lost add "DB_PORT" + " has to be a number" }
+    wrong_too: wrong + (if ["", "on", "off"] has core run(said, "TLS") { [] } else { ["DB_TLS" + " has to be on or off"] })
+    unread: if core run(said, "CA") = "" || prompt exists(core run(said, "CA")) { wrong_too } else { wrong_too add ("DB_CA" + ": there is no file " + core run(said, "CA")) }
+    if unread = [] { done } else { core failure("input", unread join "\n") }
+    core share("server", {
+      user: core run(said, "USER"), password: core run(said, "PASSWORD"), name: core run(said, "NAME")
+      host: if core run(said, "HOST") = "" { "localhost" } else { core run(said, "HOST") }
+      port: if given = "" { port } else { given }
+      # nobody can listen on the way to this computer itself
+      sealed: if core run(said, "TLS") = "" { not near } else { core run(said, "TLS") = "on" }
+      authority: core run(said, "CA"), newest: true
+    })
+  }
+  # small letters, as hex makes them
+  from_hex(s String): {
+    digit: i -> core text_find("0123456789abcdef", s _cut(i, i + 1), 0)
+    core text_of((lists numbers(0, core div(s _size, 2), [])) map(i -> core run(digit, 2 * i) * 16 + core run(digit, 2 * i + 1)))
+  }
+
+  # ------------------------------------------------ the connection
+  # LibreSSL, which comes with macOS, cannot read how a server with OpenSSL 4 asks for a certificate in TLS 1.3, and MySQL always asks.
+  # With TLS 1.2 it can, so that is tried next, and is right away from then on
+  open(engine): {
+    to: core shared("server")
+    open_to(engine, to) | else(e) {
+      if not (e ends ": SSL connect error") { core passes(core cell("kind"), e) } else { done }
+      older: to with {newest: false}
+      h: open_to(engine, older)
+      core share("server", older)
+      h
+    }
+  }
+  open_to(engine, to Dict): {
+    socket: connected(to)
+    core lock("links")
+    n: (if core shared("links") = done { 0 } else { core shared("links") }) + 1 # no test: any number that was not there before
+    core share("links", n)
+    core unlock("links")
+    h: {id: "link " + n text, socket: socket, engine: engine}
+    open: false # no test: the first answer of the server says it
+    core share(h id, {known: {}, whole: open, gone: false, wire: open_wire, rest: "", shape: core shared("shape")})
+    { engine start(h, to) } | else(e) {
+      shut(h)
+      core failure("unexpected", if get(h, "gone") { cannot(to) } else { e })
+    }
+    h
+  }
+  # Nobody else can read what comes now. The engine has asked for it already
+  seal(h Dict, to Dict): {
+    put(h, "wire", no_wire)
+    host: if to host has ":" { "[" + to host + "]" } else { to host }
+    c: core seal(h socket, "https://" + host + ":" + to port + "/", to authority, to newest) | else(e) {
+      core failure("unexpected", "the connection to the database at " + to host + ":" + to port + " is not safe: " + e)
+    }
+    put(h, "seal", c)
+    put(h, "wire", sealed_wire)
+  }
+  unsealed(to Dict): core failure("unexpected", "the database at " + to host + ":" + to port + " does not encrypt. With " + "DB_TLS" + "=off everybody on the way can read what is said")
+  cannot(to Dict): "the database at " + to host + ":" + to port + " cannot be reached"
+  # a name can have several addresses, and the first one that answers is taken
+  connected(to Dict): {
+    all: core addresses(to host, to port)
+    if all = done { core failure("unexpected", cannot(to)) } else { done }
+    until: core now() + 10000 # no test: how long is long enough
+    s: reached(all, 0, until)
+    core addresses_forget(all)
+    if s = done { core failure("unexpected", cannot(to)) } else { s }
+  }
+  reached(all Number, i Number, until Number): {
+    s: core reach(all, i)
+    when {
+      s = done -> done
+      s = false -> next(all, i, until)
+      awaited(s, until) -> s
+      else -> {
+        core close(s)
+        next(all, i, until)
+      }
+    }
+  }
+  next(all Number, i Number, until Number): reached(all, i + 1, until)
+  awaited(s Number, until Number): {
+    r: core reached(s)
+    if r != done { r } else {
+      if core now() > until { false } else { # no test: a case for it would take ten seconds
+        core wait(2) # no test: it changes only the time
+        awaited(s, until)
+      }
+    }
+  }
+  shut(h Dict): get(h, "wire") close(h)
+  get(h Dict, name String): core dict_get(core shared(h id), name)
+  put(h Dict, name String, value): core share(h id, core dict_put(core shared(h id), name, value))
+
+  send(h Dict, text String): get(h, "wire") send(h, text) | else(e) { lost(h) }
+  # so many bytes at least, with those that are here already
+  more(h Dict, have String, need Number): core text_join(gathered(h, need - have _size, [have]))
+  gathered(h Dict, left Number, out List): if left <= 0 { out } else {
+    t: get(h, "wire") receive(h)
+    if t = "" { lost(h) } else { gathered(h, left - t _size, out add t) }
+  }
+  lost(h Dict): {
+    put(h, "gone", true)
+    core failure("unexpected", "the connection to the database is lost")
+  }
+
+  # ------------------------------------------------ one at a time
+  # Work that asks at the same moment waits here, so that no answer goes to somebody else
+  alone(h Dict, do Block): {
+    core lock(h id)
+    lastly run(do, () -> core unlock(h id))
+  }
+  order(h Dict, sql String): alone(h, () -> h engine command(h, sql))
+  ask(h Dict, sql String, args List): alone(h, () -> {
+    # what was explained before a table was changed may be wrong now
+    full: core dict_size(get(h, "known")) > 200 # no test: how many is enough
+    if full || get(h, "shape") != core shared("shape") { forget(h) } else { done }
+    h engine question(h, sql, args map(a -> unrounded(a)))
+  })
+  forget(h Dict): {
+    h engine forget(h)
+    put(h, "known", {})
+    put(h, "shape", core shared("shape"))
+  }
+  # only whether the database understands it
+  explain(h Dict, sql String, given Number): every_one(alone(h, () -> h engine prepared(h, sql)), given)
+  every_one(p Dict, given Number): if p asks != given { core failure("unexpected", "the SQL asks for a value with ?, and nothing is given there. In a .sql file, write /* name */") } else { done }
+  unrounded(thing): when {
+    core type_of(thing) != "Number" || core is_near(thing) -> thing
+    numbers read(thing text) = thing -> thing
+    else -> core failure("unexpected", thing text + " cannot be kept exactly in the database")
+  }
+
+  # ------------------------------------------------ what both of them need
+  # the columns of a table, from what the database answers
+  heads_from(r List): lists part(r, 1, r size) map(x -> {name: x _at 0, type: x _at 1 lower, needed: yes(x _at 2), fills: yes(x _at 3), day: yes(x _at 4)})
+  yes(x): x = 1 || x = true
+  sort_of(declared String): when {
+    declared has "char" || declared has "text" -> "text"
+    declared has ("^((small|big|tiny|medium)?int(eger)?\\b|numeric|decimal|real|double|float|bool)" pattern) -> "number"
+    else -> "other"
+  }
+  # which of the words of a database makes the column c of a type: {text, id, number, yes_no, moment, counted, counts}
+  word_for(words Dict, c Dict): {
+    whole: c declared starts "integer"
+    says: stores plain(c says)
+    when {
+      c name = "id" && whole -> words counts
+      c name = "id" -> words id + " primary key"
+      says = "Bool" -> words yes_no
+      c sort = "number" -> words number
+      says = "Date" -> words moment
+      c sort = "text" || ["List", "Dict", "MultiDict", "URL", "Money", "File"] any(x -> says starts x) -> words text
+      whole -> words counted
+      else -> words id
+    }
+  }
+  same(c Column, v): if v = done { Condition(_sql: c _sql + " is null", _args: []) } else { filters held(c, "=", v) }
+  different(c Column, v): if v = done { Condition(_sql: c _sql + " is not null", _args: []) } else { Condition(_sql: "(" + c _sql + " <> ? or " + c _sql + " is null)", _args: [v]) }
+  # A server does not remember what was added first, but the id of a later record is larger
+  first_added(table String): base columns(table) filter(c -> c name = "id") map(c -> base quoted("id"))
+  named_by(said String, what String): {
+    c: texts captured(said, patterns read(what))
+    if c size = 0 { "" } else { c _at 0 _at 0 lower }
+  }
+  test_name: "ore_test_" + chance roll(1000000000000) text # no test: any number will do
+  # code: what the database calls this failure
+  fail(code String, said String): {
+    core set_cell("db code", code)
+    core failure("unexpected", if code = "crossed" { "somebody else changed the same in the database at this moment, so nothing was kept. Try it again" } else { "the database says: " + said })
+  }
+  # two texts of the same length, each byte of one with that of the other
+  crossed(a String, b String): core text_of((lists numbers(0, a _size, [])) map(i -> core bit_xor(a _byte i, b _byte i)))
+  # Each ? outside of texts, names, and notes becomes what do makes of its number
+  marked(sql String, do Block): core text_join(pieces(sql, 0, 0, 1, do, []))
+  pieces(s String, from Number, i Number, n Number, do Block, out List): if i >= s _size { out add s _cut(from, s _size) } else {
+    c: s _byte i
+    two: if i + 1 < s _size { s _cut(i, i + 2) } else { "" } # no test: nothing begins with the last sign of all
+    end: when {
+      two = "--" -> after(s, "\n", i)
+      two = "\$\$" -> after(s, two, i + 2)
+      c = 39 || c = 34 || c = 96 -> after(s, s _cut(i, i + 1), i + 1)
+      else -> i + 1
+    }
+    if c = 63 { pieces(s, i + 1, i + 1, n + 1, do, (out add s _cut(from, i)) add core run(do, n)) } else { pieces(s, from, end, n, do, out) }
+  }
+  # where a text is that ends with this sign. The last one may end without it
+  after(s String, sign String, from Number): core text_find(s + sign, sign, from) + sign _size
+  # "2026-12-31 10:15:02.5+00" as ore writes a moment. It is in UTC already
+  moment(s String): if not (s has ("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(\\+00)?$" pattern)) { s } else {
+    rest: s _cut(19, s _size) replace("\\+00$|\\." pattern, "")
+    s _cut(0, 10) + "T" + s _cut(11, 19) + "." + (rest + "000") _cut(0, 3) + "Z"
+  }
+}
+
+# What carries the bytes of a connection
+open_wire {
+  send(h Dict, text String): core transmit(h socket, text)
+  receive(h Dict): core receive(h socket)
+  close(h Dict): core close(h socket)
+}
+sealed_wire {
+  send(h Dict, text String): core sealed_transmit(links get(h, "seal"), h socket, text)
+  receive(h Dict): core sealed_receive(links get(h, "seal"), h socket)
+  close(h Dict): core sealed_close(links get(h, "seal"))
+}
+# it is closed already
+no_wire {
+  send(h Dict, text String): core failure("unexpected", "the connection is closed")
+  receive(h Dict): ""
+  close(h Dict): done
+}

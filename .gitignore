@@ -11,3 +11,4 @@ __pycache__/
 examples/mail/letters.txt
 examples/sales/totals.csv
 bin/before/
+bin/tried/

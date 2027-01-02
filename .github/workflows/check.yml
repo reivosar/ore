@@ -1,22 +1,19 @@
-# Every push: ore makes itself, passes all cases, and everything that is new is broken on purpose, one place after another.
-# A break that no case notices is told in the log, and fails the run.
+# Every push: ore makes itself and passes all cases. Then every place in it is broken on purpose, one after another.
+# What was noticed once is remembered, so a later push tries only what is new or was not noticed.
+# Only one of these runs at a time, and each part of it waits for the one before.
 name: check
 
 on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      since:
-        description: what is new since this commit is broken
-        default: HEAD~1
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  group: check
+  cancel-in-progress: false
 
 jobs:
   cases:
@@ -30,6 +27,14 @@ jobs:
         run: |
           bin/ore --make src rt "$RUNNER_TEMP/ore"
           cmp bin/ore "$RUNNER_TEMP/ore"
+      - name: the databases that some cases are asked with
+        run: brew install --quiet postgresql@17 mysql@8.4 mariadb@11.4
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+      - name: start them
+        run: |
+          found=$(tests/servers.sh start "$RUNNER_TEMP/servers")
+          echo "$found" >> "$GITHUB_ENV"
       - name: every case
         run: bin/ore --check bin/ore
       - name: every case, with hardly any memory
@@ -39,26 +44,68 @@ jobs:
   breaks:
     needs: cases
     runs-on: macos-26
-    timeout-minutes: 120
+    # a job may take six hours at most
+    timeout-minutes: 350
     strategy:
-      fail-fast: false
+      max-parallel: 1
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: what was there before
-        env:
-          SINCE: ${{ inputs.since || github.event.pull_request.base.sha || github.event.before }}
+      - &remembered
+        name: what was tried already
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin/tried
+          key: tried-none
+          restore-keys: tried-
+      - name: what nobody noticed is tried again, once for each push
+        if: ${{ matrix.part == 1 }}
         run: |
-          # a new branch has no commit before, and the one before a forced push may be gone
-          if ! git rev-parse --verify --quiet "$SINCE^{commit}"; then
-            SINCE=$(git merge-base HEAD origin/main)
-            [ "$SINCE" != "$(git rev-parse HEAD)" ] || SINCE=HEAD~1
-          fi
+          mkdir -p bin/tried
+          : > bin/tried/missed
+      - name: how much is left
+        id: open
+        run: echo "left=$(bin/ore --break left)" | tee -a "$GITHUB_OUTPUT"
+      - name: what was there before
+        if: ${{ steps.open.outputs.left != '0' }}
+        env:
+          SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # what is new since then is tried first. A new branch has no commit before, and the one before a forced push may be gone
+          git rev-parse --verify --quiet "$SINCE^{commit}" || SINCE=HEAD~1
           mkdir -p bin/before
           git archive "$SINCE" src rt tests | tar -x -C bin/before
-      - name: break what is new
-        run: bin/ore --break part ${{ matrix.part }} 10
+      - name: the databases that some cases are asked with
+        if: ${{ steps.open.outputs.left != '0' }}
+        run: brew install --quiet postgresql@17 mysql@8.4 mariadb@11.4
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+      - name: start them
+        if: ${{ steps.open.outputs.left != '0' }}
+        run: |
+          found=$(tests/servers.sh start "$RUNNER_TEMP/servers")
+          echo "$found" >> "$GITHUB_ENV"
+      - name: break one place after another
+        if: ${{ steps.open.outputs.left != '0' }}
+        run: bin/ore --break rest 300
+      - name: remember it
+        if: ${{ always() && steps.open.outputs.left != '0' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin/tried
+          key: tried-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.part }}
+
+  noticed:
+    needs: breaks
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - *code
+      - *remembered
+      - name: nothing is left, and the cases noticed all of it
+        run: bin/ore --break rest 0

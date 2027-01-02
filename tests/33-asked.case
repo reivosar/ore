@@ -648,6 +648,7 @@ a.ore is laid out
 3
 
 === a query with the name of an operation that takes none
+--- servers
 --- file recent.sql
 select 1 as x where 1 = /* n */ 1
 --- file index.ore

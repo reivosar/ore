@@ -1,0 +1,1074 @@
+=== an app answers the same with every database
+--- servers
+--- file index.ore
+Order {
+  name String
+  price Number
+  paid Bool
+  memo Optional[String]
+  due Optional[Date]
+}
+db tables
+db orders delete
+db orders add Order(name: "melon", price: 1500.5, paid: true)
+db orders add {name: "pear", price: 300, paid: false, memo: "x"}
+db orders add {name: "Apple", price: 900, paid: true, due: "2026-12-01"}
+db orders filter price > 500 | sort price | map name
+db orders filter paid | map name
+db orders filter not paid | map name
+db orders filter memo = "x" | map name
+db orders filter memo != "x" | map name
+db orders filter price > 100 && name starts "p" | map name
+db orders filter name has "P" | size
+db orders filter name ends "n" | size
+db orders filter due = "2026-12-01" date | map name
+db orders sort name | map name
+db orders sum price
+first: db orders sort price | first
+paid: db orders update (first id) {price: 0.1}
+paid price + 0.2
+db orders has (first id)
+db orders delete (first id)
+db orders has (first id)
+shop {
+  @use(db)
+  lose: db transaction {
+    db orders add {name: "lost", price: 1, paid: true}
+    if db orders size > 1 { fail "no" } else { "kept" }
+  }
+}
+shop lose | else(e) { e }
+db orders size
+db cheap {most: 1000, names: ["Apple", "melon"]} | map(r -> "$(r name) $(r price)")
+--- file cheap.sql
+select name, price from orders where price < /* most */ and name in /* names */
+--- ore .
+Order(name: "melon", price: 1500.5, paid: true)
+Order(name: "pear", price: 300, paid: false, memo: "x")
+Order(name: "Apple", price: 900, paid: true, due: 2026-12-01)
+["Apple", "melon"]
+["melon", "Apple"]
+["pear"]
+["pear"]
+["melon", "Apple"]
+["pear"]
+0
+1
+["Apple"]
+["Apple", "melon", "pear"]
+2700.5
+0.3
+true
+false
+"no"
+2
+["Apple 900"]
+
+=== every kind of value comes back as it was
+--- servers
+--- file index.ore
+Thing {
+  name String
+  size Number
+  fine Bool
+  when Date
+  took Duration
+  tags List[String]
+  extra Dict[String, Number]
+  none Optional[String]
+  more Optional[Number]
+}
+# how many of them come back as they were
+same(t Thing): db transaction {
+  db things delete
+  db things add t
+  b: db things first
+  [b name = t name, b size = t size, b fine = t fine, b when = t when, b took = t took, b tags = t tags, b extra = t extra, b none = t none, b more = t more] filter(x -> x) | size
+}
+thing(name String, size Number): Thing(name: name, size: size, fine: size > 0, when: 2026-12-31, took: 90 minutes, tags: [name, ""], extra: {a: size}, more: size)
+db tables
+db transaction { ["", "a'b\"c\\d`e", "%_?:x \$1 /* y */ -- z", "é澄音", " a ", "A", "a\nb\tc"] map(n -> same(thing(n, 1))) }
+db transaction { [0, -1, 0.1, -0.000001, 9007199254740993, 99999999.5] map(n -> same(thing("n", n))) }
+same(thing("long," repeat 200000, 1))
+db things filter(t -> t name ends "long,") | size
+db things add thing("a", 1)
+db things add thing("A", 2)
+db things add thing("é", 3)
+db things filter(t -> t name = "a") | map size
+db things filter(t -> t name has "A") | map size
+db things filter(t -> t size < 3) | sort name | map size
+db things filter(t -> t none = done && t size >= 2) | sort size | map size
+--- ore .
+[9, 9, 9, 9, 9, 9, 9]
+[9, 9, 9, 9, 9, 9]
+9
+1
+Thing(name: "a", size: 1, fine: true, when: 2026-12-31, took: 90 minutes, tags: ["a", ""], extra: {a: 1}, more: 1)
+Thing(name: "A", size: 2, fine: true, when: 2026-12-31, took: 90 minutes, tags: ["A", ""], extra: {a: 2}, more: 2)
+Thing(name: "é", size: 3, fine: true, when: 2026-12-31, took: 90 minutes, tags: ["é", ""], extra: {a: 3}, more: 3)
+[1]
+[2]
+[2, 1, 1]
+[2, 3]
+
+=== what a server cannot keep is told
+--- servers postgres mysql mariadb
+--- file index.ore
+Thing {
+  size Number
+}
+db tables
+db things add Thing(size: 1 / 3) | else(e) { e }
+db things size
+# SQLite takes no whole number this large
+db things add Thing(size: 123456789012345678901234567890) | size
+--- ore .
+"0.3333333333 cannot be kept exactly in the database"
+0
+123456789012345678901234567890
+
+=== many ask at once, and a connection that the server has ended is made again
+--- servers postgres
+--- file index.ore
+Item {
+  id String
+  count Number
+}
+Shop {
+  list() List[String]
+  fill() Item
+  twice() Item
+  end() String
+}
+shop {
+  @use(db)
+  list(): db items sort(i -> i id) | map(i -> "$(i id) $(i count)")
+  fill(): db transaction {
+    db items delete
+    db items add Item(id: "a", count: 1)
+    db items add Item(id: "b", count: 2)
+  }
+  twice(): db transaction {
+    db items add Item(id: "c", count: 3)
+    db items add Item(id: "a", count: 4)
+  }
+  end(): {
+    db run "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database()"
+    "ended"
+  }
+}
+db tables
+api open shop
+--- file .wide/index.ore
+db run "alter table items add column extra int"
+--- serve .
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+--- ask POST /shop/twice
+500 {"error":"something went wrong"}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask POST /shop/end
+500 {"error":"something went wrong"}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask POST /shop/twice
+500 {"error":"something went wrong"}
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ore .wide
+--- ask GET /shop/list
+500 {"error":"something went wrong"}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+
+=== many ask at once, and a connection that the server has ended is made again, with MySQL too
+--- servers mysql mariadb
+--- file index.ore
+Item {
+  id String
+  count Number
+}
+Shop {
+  list() List[String]
+  fill() Item
+  twice() Item
+  end() String
+}
+shop {
+  @use(db)
+  list(): db items sort(i -> i id) | map(i -> "$(i id) $(i count)")
+  fill(): db transaction {
+    db items delete
+    db items add Item(id: "a", count: 1)
+    db items add Item(id: "b", count: 2)
+  }
+  twice(): db transaction {
+    db items add Item(id: "c", count: 3)
+    db items add Item(id: "a", count: 4)
+  }
+  end(): {
+    db run "kill connection_id()"
+    "ended"
+  }
+}
+db tables
+api open shop
+--- file .wide/index.ore
+db run "alter table items add column extra int"
+--- serve .
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+--- ask POST /shop/twice
+500 {"error":"something went wrong"}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask POST /shop/end
+500 {"error":"something went wrong"}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask POST /shop/twice
+500 {"error":"something went wrong"}
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ore .wide
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask GET /shop/list
+200 ["a 1","b 2"]
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+--- ask POST /shop/fill
+200 {"id":"b","count":2}
+
+=== a test has an empty database of its own on a server too
+--- servers
+--- file index.ore
+Item {
+  id String
+}
+Part {
+  id String
+}
+work {
+  @use(db)
+  both(n String): db transaction {
+    db items add Item(id: n)
+    db parts add Part(id: n)
+    "$(db items size) $(db parts size)"
+  }
+}
+--- file index.test.ore
+work both("a")
+"1 1"
+
+work both("b")
+"1 1"
+
+db items size
+0
+--- ore test
+3 passed, 0 failed
+
+=== a connection is encrypted, and a long text goes through it
+--- servers postgres mysql mariadb sealed
+--- file index.ore
+Item {
+  text String
+}
+db tables
+t: "0123456789" repeat 300000
+db items add Item(text: t) | text size
+(db items first) text = t
+--- ore .
+3000000
+true
+
+=== the certificate of a stranger is not taken
+--- servers postgres mysql mariadb stranger
+--- file index.ore
+db run "select 1" | else(e) { e replace("[0-9]+" pattern, n -> "PORT") }
+--- ore .
+"the connection to the database at localhost:PORT is not safe: SSL peer certificate or SSH remote key was not OK"
+
+=== the newest encryption is used where macOS can read what the server says
+--- servers postgres sealed
+--- file index.ore
+db how | map(r -> r version) | unique
+--- file how.sql
+select version from pg_stat_ssl where pid = pg_backend_pid()
+--- ore .
+["TLSv1.3"]
+
+=== the kinds of columns that only PostgreSQL has
+--- servers postgres
+--- file index.ore
+db tables
+db fill
+db all_of | filter(r -> r n < 3) | map(r -> [r a, r b, r c, r d, r e, r f, r g, r h, r i, r j, r k, r l, r m])
+db all_of | last
+--- file tables.sql
+create table kinds (n int, a smallint, b int, c bigint, d real, e double precision, f numeric(12,4), g boolean, h date, i timestamp, j timestamptz, k bytea, l varchar(10), m interval)
+--- file fill.sql
+insert into kinds values (1, -32768, -2147483648, -9223372036854775808, 1.5, -0.1, -12.3400, true, '2026-12-31', '2026-12-31 10:15:02.5', '2026-12-31 10:15:02.123456+09', '\x4f4b41', 'a''é', '1 day 02:00'), (2, 32767, 2147483647, 9223372036854775807, 1e30, 1e-300, 0, false, '0001-01-01', '2026-12-31 00:00:00', '1969-12-31 23:59:59+00', '', '', '0'), (3, null, null, null, null, null, null, null, null, null, null, null, null, null)
+--- file all_of.sql
+select * from kinds order by n
+--- ore .
+[]
+[-32768, -2147483648, -9223372036854775808, 1.5, -0.1, -12.34, true, "2026-12-31", "2026-12-31T10:15:02.500Z", "2026-12-31T01:15:02.123Z", "OKA", "a'é", "1 day 02:00:00"]
+[32767, 2147483647, 9223372036854775807, 1e+30, 1e-300, 0, false, "0001-01-01", "2026-12-31T00:00:00.000Z", "1969-12-31T23:59:59.000Z", "", "", "00:00:00"]
+{n: 3}
+
+=== the kinds of columns that only MySQL has
+--- servers mysql mariadb
+--- file index.ore
+db tables
+db fill
+db all_of | filter(r -> r n < 3) | map(r -> [r a, r b, r c, r d, r e, r f, r g, r h, r i, r j, r k, r l, r m, r o, r p, r q])
+db all_of | last
+db wide
+--- file tables.sql
+create table kinds (n int not null, a tinyint, b smallint, c mediumint, d int, e bigint, f bigint unsigned, g float, h double, i decimal(12,4), j bit(12), k date, l datetime(6), m time, o year, p varbinary(10), q enum('x', 'y'))
+--- file fill.sql
+insert into kinds values (-1, -128, -32768, -8388608, -2147483648, -9223372036854775808, 18446744073709551615, -1.5, -0.1, -12.3400, 2565, '2026-12-31', '2026-12-31 10:15:02.123456', '-30:01:02', 1999, 0x4f4b, 'y'), (2, 127, 32767, 8388607, 2147483647, 9223372036854775807, 0, 0, 1e-300, 0, 0, '1000-01-01', '2026-12-31 00:00:00', '00:00:00', 2155, '', 'x'), (3, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)
+--- file all_of.sql
+select * from kinds order by n
+--- file wide.sql
+select 0 as c0, null as c1, 2 as c2, 3 as c3, 4 as c4, 5 as c5, null as c6, 7 as c7, 8 as c8, 9 as c9, 10 as c10, 11 as c11, 12 as c12, 13 as c13, null as c14, 15 as c15
+--- ore .
+[]
+[-128, -32768, -8388608, -2147483648, -9223372036854775808, 18446744073709551615, -1.5, -0.1, -12.34, 2565, "2026-12-31", "2026-12-31T10:15:02.123Z", "-30:01:02", 1999, "OK", "y"]
+[127, 32767, 8388607, 2147483647, 9223372036854775807, 0, 0, 1e-300, 0, 0, "1000-01-01", "2026-12-31T00:00:00.000Z", "00:00:00", 2155, "", "x"]
+{n: 3}
+c0  c2  c3  c4  c5  c7  c8  c9  c10  c11  c12  c13  c15
+ 0   2   3   4   5   7   8   9   10   11   12   13   15
+
+=== many values at once, and many questions one after another
+--- servers postgres mysql mariadb
+--- file index.ore
+Wide {
+  a Number
+  b Optional[String]
+  c Number
+  d Optional[Number]
+  e Number
+  f Optional[Date]
+  g Bool
+  h Optional[String]
+  i Optional[Bool]
+  j Number
+}
+db tables
+db wides add Wide(a: 1, c: 3, e: 5, g: true, j: 10)
+db wides add Wide(a: 1, b: "b", c: 3, d: 0, e: 5, f: 2026-12-31, g: false, h: "", i: false, j: 300)
+db wides sort(w -> w j) | first 2
+# more questions than a connection remembers
+1 to 450 | map(n -> db wides first n | size) | sum
+db wides size
+--- ore .
+Wide(a: 1, c: 3, e: 5, g: true, j: 10)
+Wide(a: 1, b: "b", c: 3, d: 0, e: 5, f: 2026-12-31, g: false, h: "", i: false, j: 300)
+id                                    a  b  c  d  e  f           g      h  i        j
+(id)  1     3     5              true              10
+(id)  1  b  3  0  5  2026-12-31  false     false  300
+899
+2
+
+=== a text that is longer than one packet of MySQL
+--- servers mysql mariadb
+--- file index.ore
+Item {
+  text String
+}
+db tables
+long: "0123456789abcdef" repeat 1048576
+db items add Item(text: long) | text size
+(db items first) text = long
+db items add Item(text: long + "more") | text size
+db items filter(i -> i text ends "more") | map(i -> i text = long + "more")
+--- ore .
+16777216
+true
+16777220
+[true]
+
+=== what the server refuses is told, and the connection goes on
+--- servers
+--- file index.ore
+Item {
+  id String
+  size Number
+}
+bad {
+  @use(db)
+  twice: db transaction {
+    db items add Item(id: "b", size: 2)
+    r: db run "select * from nowhere" | else(e) { "nothing there" }
+    db items add Item(id: "c", size: 3)
+    "$r, $(db items size)"
+  }
+  fails: db transaction {
+    db items add Item(id: "d", size: 4)
+    db run "select * from nowhere"
+  }
+}
+db tables
+db items add Item(id: "a", size: 1)
+bad twice
+bad fails | else(e) { "put back" }
+db items map id
+db maybe {name: done} | map id
+db maybe {name: "b"} | map id
+--- file maybe.sql
+select id from items where /* name */ is null or id = /* name */
+--- ore .
+Item(id: "a", size: 1)
+"nothing there, 3"
+"put back"
+["a", "b", "c"]
+["a", "b", "c"]
+["b"]
+
+=== a table that is made by hand, with a day, an empty column, and one column alone
+--- servers
+--- file index.ore
+Meeting {
+  id String
+  day Date
+}
+db run "create table meetings (id varchar(20) primary key, day date)"
+db run "create table words (word varchar(20))"
+db run "create table places (id varchar(20) primary key, room varchar(20), day date)"
+db meetings add Meeting(id: "a", day: 2026-12-31)
+db meetings add Meeting(id: "b", day: 2027-01-01)
+db meetings filter day = 2026-12-31 | map id
+db meetings filter day > 2026-12-31 | map id
+db meetings update "a" {day: 2027-02-03}
+db meetings filter day = 2027-02-03 | map id
+db places add {id: "a", room: "x", day: 2026-12-31} | size
+db places add {id: "b"} | size
+db places add {id: "c", room: "", day: 2027-01-02} | size
+db places filter(p -> p day = 2026-12-31) | map(p -> p id)
+db places filter(p -> p day > 2026-12-31) | map(p -> p id)
+db places sort(p -> p room) | map(p -> p id)
+db places filter(p -> p room != "x") | map(p -> p id)
+db places filter(p -> p room = done) | map(p -> p id)
+db places filter(p -> p id ends "") | map(p -> p id)
+db places filter(p -> p id ends "a" || p id ends "c") | map(p -> p id)
+db places first 0
+db places first(0 - 2)
+db places first 1 | map(p -> p id)
+db words add {word: "one"}
+db words add {word: "two"}
+db words filter(w -> w word = "two") | map(w -> w word)
+db words size
+db nowhere add {word: "a"} | else(e) { e }
+--- ore .
+Meeting(id: "a", day: 2026-12-31)
+Meeting(id: "b", day: 2027-01-01)
+["a"]
+["b"]
+Meeting(id: "a", day: 2027-02-03)
+["a"]
+3
+1
+3
+["a"]
+["c"]
+["b", "c", "a"]
+["b", "c"]
+["b"]
+["a", "b", "c"]
+["a", "c"]
+[]
+[]
+["a"]
+{word: "one"}
+{word: "two"}
+["two"]
+2
+"there is no table nowhere in the database. db tables makes it, from the type of that name or from tables.sql"
+
+=== no more connections than a server has room for, and each is used again
+--- servers postgres
+--- file index.ore
+shop {
+  @use(db)
+  look(n Number): {
+    db run_slowly {seconds: n}
+    db open_now | first | n
+  }
+}
+# one that changes things, one that reads, and one that looks at a moment
+[0, 0, 0] map(n -> shop look(n))
+for i in 1 to 12 { @async shop look(0.8) }
+clock wait 0.6 seconds
+db open_now | first | n
+clock wait 1.6 seconds
+[0, 0, 0] map(n -> shop look(n))
+--- file run_slowly.sql
+select 1 as one, pg_sleep(/* seconds */)
+--- file open_now.sql
+select count(*) as n from pg_stat_activity where datname = current_database()
+--- ore .
+[3, 3, 3]
+12
+[12, 12, 12]
+
+=== an address of version 6 is encrypted too
+--- servers postgres sealed six
+--- file index.ore
+db how | map(r -> r version)
+--- file how.sql
+select version from pg_stat_ssl where pid = pg_backend_pid()
+--- ore .
+["TLSv1.3"]
+
+=== the password is asked for in an old way: asked_md5
+--- servers postgres asked_md5
+--- file index.ore
+db run "create table notes (text text)"
+db notes add {text: "in"}
+--- ore .
+{text: "in"}
+
+=== the password is asked for in an old way: asked_plainly
+--- servers postgres asked_plainly
+--- file index.ore
+db run "create table notes (text text)"
+db notes add {text: "in"}
+--- ore .
+{text: "in"}
+
+=== the wrong password is refused, and told
+--- servers postgres mysql mariadb wrong
+--- file index.ore
+db run "select 1" | else(e) { e has "password authentication failed" || e has "Access denied" }
+--- ore .
+true
+
+=== the same where the connection is encrypted
+--- servers postgres mysql mariadb wrong sealed
+--- file index.ore
+db run "select 1" | else(e) { e has "password authentication failed" || e has "Access denied" }
+--- ore .
+true
+
+=== a connection that was ended while nobody used it is made again, and one in the middle of something is not
+--- servers postgres
+--- file index.ore
+Item {
+  id String
+}
+shop {
+  @use(db)
+  cut_off: db transaction {
+    db items add Item(id: "b")
+    db run "select pg_terminate_backend(pg_backend_pid())" | else(e) { e }
+    db items add Item(id: "c")
+  }
+  # two looks at one moment
+  twice: {
+    a: db items size
+    db end_mine | else(e) { e }
+    "$a and $(db items size)"
+  }
+}
+db run "create table items (id text, created timestamptz, updated timestamptz)"
+db items add Item(id: "a")
+db run "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()"
+db items size
+shop cut_off | else(e) { e }
+db items size
+shop twice | else(e) { e }
+db items size
+db items add Item(id: "d")
+db nowhere size | else(e) { "no such table" }
+db items map id
+--- file end_mine.sql
+select pg_terminate_backend(pg_backend_pid())
+--- ore .
+Item(id: "a")
+1
+"the connection to the database is lost"
+1
+"the connection to the database is lost"
+1
+Item(id: "d")
+"no such table"
+["a", "d"]
+
+=== when two wait for each other, nothing is kept, and that is told
+--- servers postgres
+--- file index.ore
+db run "create table items (id text)"
+shop {
+  @use(db)
+  crossed: db transaction {
+    db items add {id: "a"}
+    db cross
+  }
+  waiting: db transaction {
+    db items add {id: "a"}
+    db wait
+  }
+}
+shop crossed | else(e) { e }
+shop waiting | else(e) { e }
+db items size
+--- file cross.sql
+do $$ begin raise exception 'this one' using errcode = '40001'; end $$
+--- file wait.sql
+do $$ begin raise exception 'this one' using errcode = '40P01'; end $$
+--- ore .
+"somebody else changed the same in the database at this moment, so nothing was kept. Try it again"
+"somebody else changed the same in the database at this moment, so nothing was kept. Try it again"
+0
+
+=== the same with MySQL
+--- servers mysql mariadb
+--- file index.ore
+db run "create table items (id int)"
+shop {
+  @use(db)
+  crossed(n Number): db transaction {
+    db run "insert into items values (1)"
+    db run "signal sqlstate '40001' set mysql_errno = $n, message_text = 'this one'"
+  }
+}
+shop crossed 1213 | else(e) { e }
+shop crossed 1205 | else(e) { e }
+shop crossed 1020 | else(e) { e }
+shop crossed 1644 | else(e) { e }
+db items size
+--- ore .
+"somebody else changed the same in the database at this moment, so nothing was kept. Try it again"
+"somebody else changed the same in the database at this moment, so nothing was kept. Try it again"
+"somebody else changed the same in the database at this moment, so nothing was kept. Try it again"
+"the database says: this one"
+0
+
+=== a function of PostgreSQL holds statements of its own
+--- servers postgres
+--- file .first/index.ore
+db run "create function twice(n int) returns int as \$\$ begin n := n * 2; return n; end \$\$ language plpgsql; create table notes (text text)"
+--- file index.ore
+db doubled {n: 4} | first | n
+db notes size
+--- file doubled.sql
+select twice(cast(/* n */ as int)) as n, $$is this; a question?$$ as said
+--- ore .first
+--- ore .
+8
+0
+
+=== records that are counted, near numbers, and a record with nothing in it
+--- servers
+--- file index.ore
+Stock {
+  id Number
+  name String
+}
+Point {
+  x Number
+  y Optional[Number]
+}
+Note {
+  text Optional[String]
+}
+db tables
+db stocks add {name: "tea"} | id
+db stocks add Stock(id: 7, name: "ink") | id
+db stocks find 7 | name
+db stocks map(s -> s id)
+a: 0.1 near
+b: 2.25 near root
+db points add Point(x: a, y: b)
+db points first | y
+db points add Point(x: 1.5)
+db points filter y = done | map x
+db points filter y != done | map x
+db points filter y != 2 | map x
+db notes add {} | text | else "nothing"
+db notes size
+--- ore .
+1
+7
+"ink"
+[1, 7]
+Point(x: 0.1, y: 1.5)
+1.5
+Point(x: 1.5)
+[1.5]
+[0.1]
+[0.1, 1.5]
+"nothing"
+1
+
+=== a table that is there is held against its type on a server too
+--- servers postgres mysql mariadb
+--- file index.ore
+Order {
+  amount Number
+  name String
+  long Duration
+}
+db tables
+db orders size
+--- file tables.sql
+create table if not exists orders (id varchar(40) primary key, amount varchar(10), name int, long_one int, other varchar(10) not null)
+--- ore .
+the column amount of the table orders keeps text, and Order says Number. ore does not change a column that is there: change it with db run
+the column name of the table orders keeps numbers, and Order says String. ore does not change a column that is there: change it with db run
+  index.ore line 6: db tables
+(exit 1)
+--- ore .
+index.ore line 1: the table orders has no column long
+index.ore line 1: the column amount of the table orders keeps text, and Order says Number. ore does not change a column that is there: change it with db run
+index.ore line 1: the column name of the table orders keeps numbers, and Order says String. ore does not change a column that is there: change it with db run
+(exit 2)
+
+=== marks of questions stand in texts, names, and notes
+--- servers
+--- file index.ore
+db asked {n: 3}
+db asked {n: 4} | size
+--- file asked.sql
+-- what's this?
+select 'why?' as "what?", 3 as n where 3 = /* n */ -- it's "the" end?
+--- ore .
+what?  n
+why?   3
+0
+
+=== texts of every size that MySQL writes in its own way
+--- servers mysql mariadb
+--- file index.ore
+back(n Number): {
+  t: "x" repeat n
+  (db again {t: t} | first | t) = t
+}
+# the last ones fill a packet to its end, on the way there and on the way back
+[0, 1, 250, 251, 252, 65535, 65536, 65537, 16777197, 16777209, 16777215, 16777216] map(n -> back(n))
+--- file again.sql
+select /* t */ as t
+--- ore .
+[true, true, true, true, true, true, true, true, true, true, true, true]
+
+=== what had to be there may be left out later
+--- servers postgres mysql mariadb
+--- file .first/index.ore
+Order {
+  id Number
+  code String
+  amount Number
+  day Date
+  paid Bool
+}
+db tables
+db orders add Order(id: 1, code: "a", amount: 2, day: 2026-12-31, paid: true) | code
+db orders add {id: 5, code: "b", amount: 3, day: 2026-12-31, paid: false} | code
+--- file index.ore
+Order {
+  id Number
+  code Optional[String]
+  amount Optional[Number]
+  day Optional[Date]
+  paid Optional[Bool]
+}
+db tables
+db orders add {} | id
+db orders map(o -> o code | else "none")
+db orders first
+--- ore .first
+"a"
+"b"
+--- ore .
+6
+["a", "b", "none"]
+Order(id: 1, code: "a", amount: 2, day: 2026-12-31, paid: true)
+
+=== no more connections to MySQL than it has room for
+--- servers mysql mariadb
+--- file index.ore
+shop {
+  @use(db)
+  look(n Number): db run_slowly {seconds: n} | size
+}
+for i in 1 to 14 { @async shop look(0.8) }
+clock wait 0.6 seconds
+db open_now | first | n
+clock wait 1.6 seconds
+--- file run_slowly.sql
+select 1 as one, sleep(/* seconds */) as two
+--- file open_now.sql
+select count(*) as n from information_schema.processlist where db = database()
+--- ore .
+12
+
+=== a change waits for the change of another computer
+--- servers mysql mariadb
+--- file index.ore
+Item { text String }
+shop {
+  @use(db, clock)
+  other: db as_another | size
+  add(start Date): {
+    db items add Item(text: "a")
+    clock now - start > 0.3 seconds
+  }
+}
+db tables
+@async shop other
+clock wait 0.2 seconds
+shop add(clock now)
+--- file as_another.sql
+select get_lock(concat('ore ', left(sha2(database(), 256), 32)), 0) as a, sleep(0.8) as b, release_all_locks() as c
+--- ore .
+true
+
+=== a question for which nothing is given is told before anything runs
+--- servers
+--- file index.ore
+Item { text String }
+db tables
+db run "select ?" | else(e) { e }
+--- ore .
+"the SQL asks for a value with ?, and nothing is given there. In a .sql file, write /* name */"
+--- file index.ore
+"this is not reached"
+db ask {p: 1}
+--- file ask.sql
+select 1 as a where 1 = ? and 1 = /* p */
+--- ore .
+ask.sql line 1: the SQL asks for a value with ?, and nothing is given there. In a .sql file, write /* name */
+(exit 2)
+
+=== what belongs together is kept as a whole, or not at all
+--- servers
+--- file index.ore
+Order {
+  item String
+  count Number
+}
+Stock {
+  id String
+  count Number
+}
+shop {
+  @use(db)
+  buy(item String, n Number) Order: db transaction {
+    s: db stocks find item
+    db stocks update item {count: s count - n}
+    if s count < n { fail "only $(s count) left" }
+    db orders add Order(item: item, count: n)
+  }
+  # what is caught is put back, and the rest is kept
+  try_buy(item String, n Number): db transaction {
+    db stocks update "tea" {count: 50}
+    r: buy(item, n) | else(e) { e }
+    db orders add Order(item: "note", count: 1)
+    r
+  }
+  look: "$(db orders map(o -> "$(o item) $(o count)") | sort | join ", ") / $(db stocks sort(s -> s id) | map(s -> "$(s id) $(s count)") | join ", ")"
+}
+db tables
+db stocks add Stock(id: "tea", count: 5)
+db stocks add Stock(id: "rice", count: 9)
+shop buy("tea", 2)
+shop buy("tea", 9) | else(e) { e }
+shop look
+shop try_buy("rice", 100)
+shop look
+--- ore .
+Stock(id: "tea", count: 5)
+Stock(id: "rice", count: 9)
+Order(item: "tea", count: 2)
+"only 3 left"
+"tea 2 / rice 9, tea 3"
+"only 9 left"
+"note 1, tea 2 / rice 9, tea 50"
+
+=== what the database refuses only at the end is put back
+--- servers postgres
+--- file index.ore
+shop {
+  @use(db)
+  take(again Number): db transaction {
+    for i in [1, again] { db run "insert into parts values ($i)" }
+    "taken"
+  }
+}
+db run "create table parts (n int unique deferrable initially deferred)"
+shop take 2
+shop take 1 | else(e) { e split "\"" | first }
+db parts size
+--- ore .
+"taken"
+"the database says: duplicate key value violates unique constraint "
+2
+
+=== near numbers in four bytes, and a moment that MySQL shortens
+--- servers mysql mariadb
+--- file index.ore
+db run "create table f (n int, a float, d datetime(6), e datetime(6), k int)"
+db run "insert into f values (1, 1, '2026-12-31', '2026-12-31 10:15:02', 5), (2, -2.5, '2026-12-31 00:00:00.999000', '2026-12-31 00:00:07', 9), (3, 1e-40, null, '2026-12-31', 3), (4, -1e-45, null, null, 3), (5, 3.4e38, null, null, 3), (6, 1.17549435e-38, null, null, 3), (7, 0, null, null, 3)"
+db f filter(r -> r n < 3) | map(r -> [r a, r d, r e, r k])
+db f filter(r -> r n > 2) | map a
+--- ore .
+[1, "2026-12-31T00:00:00.000Z", "2026-12-31T10:15:02.000Z", 5]
+[-2.5, "2026-12-31T00:00:00.999Z", "2026-12-31T00:00:07.000Z", 9]
+[9.99994610111476e-41, -1.401298464324817e-45, 3.3999999521443642e+38, 1.1754943508222875e-38, 0]
+
+=== lengths of time, large numbers, and empty values far back in a question, with MySQL
+--- servers mysql mariadb
+--- file index.ore
+db run "create table t (n int, a time, k int)"
+db run "insert into t values (1, '00:00:00', 1), (2, '838:59:58', 1), (3, '-00:00:01', 2), (4, '05:06:07', 3)"
+db t map(r -> [r a, r k])
+[999999999999999999, -999999999999999999, 9223372036854775807, 9223372036854775808, -9223372036854775808, -9223372036854775809, 9999999999999999999] map(n -> (db same {n: n} | first | n) = n)
+db far {x: 5, y: 1} | first
+db far {x: done, y: 1} | first
+db far {x: 5, y: done} | first
+--- file same.sql
+select /* n */ as n
+--- file far.sql
+select /* x */ is null as a, /* y */ is null as b, 1 = /* y */ as c0, 1 = /* y */ as c1, 1 = /* y */ as c2, 1 = /* y */ as c3, 1 = /* y */ as c4, 1 = /* y */ as c5, /* x */ as i8, /* y */ as i9, 1 = /* y */ as d0, 1 = /* y */ as d1, 1 = /* y */ as d2, 1 = /* y */ as d3, 1 = /* y */ as d4, 1 = /* y */ as d5, /* x */ as i16
+--- ore .
+[["00:00:00", 1], ["838:59:58", 1], ["-00:00:01", 2], ["05:06:07", 3]]
+[true, true, true, true, true, true, true]
+{a: 0, b: 0, c0: 1, c1: 1, c2: 1, c3: 1, c4: 1, c5: 1, i8: 5, i9: 1, d0: 1, d1: 1, d2: 1, d3: 1, d4: 1, d5: 1, i16: 5}
+{a: 1, b: 0, c0: 1, c1: 1, c2: 1, c3: 1, c4: 1, c5: 1, i9: 1, d0: 1, d1: 1, d2: 1, d3: 1, d4: 1, d5: 1}
+{a: 0, b: 1, i8: 5, i16: 5}
+
+=== a day stays the day in a .sql file, wherever the computer stands
+--- servers postgres mysql
+--- file index.ore
+db tables
+db put_one {id: "a", d: 2026-12-31, b: true}
+db put_one {id: "b", d: 2027-01-01, b: false}
+db meets sort(m -> m id) | map(m -> [m id, m day, m n])
+db on {d: 2026-12-31} | map id
+db on {d: 2026-12-31 text} | map id
+--- file tables.sql
+create table if not exists meets (id varchar(20) primary key, day date, n int)
+--- file put_one.sql
+insert into meets values (/* id */, /* d */, /* b */)
+--- file on.sql
+select id from meets where day = /* d */
+--- ore .
+[]
+[]
+[["a", "2026-12-31", 1], ["b", "2027-01-01", 0]]
+["a"]
+["a"]
+
+=== with MariaDB a day is given as a text
+--- servers sqlite mariadb
+--- file index.ore
+db tables
+db put_one {id: "a", d: 2026-12-31 text}
+db meets map(m -> [m id, m day])
+db on {d: 2026-12-31 text} | map id
+--- file tables.sql
+create table if not exists meets (id varchar(20) primary key, day date)
+--- file put_one.sql
+insert into meets values (/* id */, /* d */)
+--- file on.sql
+select id from meets where day = /* d */
+--- ore .
+[]
+[["a", "2026-12-31"]]
+["a"]
+
+=== after two have waited for each other, nothing goes on in the same transaction
+--- servers mysql mariadb
+--- file index.ore
+db run "create table items (id int)"
+shop {
+  @use(db)
+  go: db transaction {
+    db run "insert into items values (1)"
+    db run "signal sqlstate '40001' set mysql_errno = 1213, message_text = 'this one'" | else(e) { done }
+    db run "insert into items values (2)"
+  }
+}
+shop go | else(e) { e }
+db items size
+--- ore .
+"the database has put back everything in db transaction { }: somebody else changed the same in the database at this moment, so nothing was kept. Try it again"
+0
+
+=== PostgreSQL waits for a file, and gets none
+--- servers postgres
+--- file index.ore
+db run "create table words (word text)"
+db run "copy words from stdin" | else(e) { e split "\n" | first }
+db words size
+--- ore .
+"the database says: COPY from stdin failed: ore sends no file"
+0
+
+=== what PostgreSQL is asked, and how signs, texts and bytes get there
+--- servers postgres
+--- file index.ore
+Note {
+  text Optional[String]
+  size Number
+}
+Visit {
+  id String
+  who String
+  long String
+}
+db tables
+db notes filter(n -> n text = done) | sql
+db notes filter(n -> n text != done) | sql
+db notes filter(n -> n text = "a") | sql
+db notes filter(n -> n text != "a") | sql
+db signs {n: 1}
+db visits add Visit(id: "a", who: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", long: "1 day")
+--- file tables.sql
+create table if not exists visits (id text primary key, who uuid, long interval)
+--- file signs.sql
+select 3 -/* n */ as less, $$it's ? or
+-- $$ as said, '\x304a00ff'::bytea = decode('304a00ff', 'hex') as same, '\x304a'::bytea as bytes, 4 - /* n */ as last -- the end?
+--- ore .
+"select * from notes where \"text\" is null"
+"select * from notes where \"text\" is not null"
+"select * from notes where \"text\" = ?"
+"select * from notes where (\"text\" <> ? or \"text\" is null)"
+less  said              same  bytes  last
+   2  "it's ? or\n-- "  true  0J        3
+Visit(id: "a", who: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", long: "1 day")
+
+=== a table that somebody else makes later is seen
+--- servers postgres mysql mariadb
+--- file index.ore
+Notes {
+  put(word String) String
+}
+notes {
+  @use(db)
+  put(word String): {
+    db later add {word: word}
+    "$(db later size)"
+  }
+}
+api open notes
+--- file .make/index.ore
+db run "create table later (word varchar(20))"
+--- serve .
+--- ask POST /notes/put {"word": "a"}
+500 {"error":"something went wrong"}
+--- ore .make
+--- ask POST /notes/put {"word": "b"}
+200 "1"

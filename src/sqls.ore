@@ -1,6 +1,6 @@
 # Reads a .sql file: the SQL itself, and the ore that is written in its comments.
 sqls {
-  # statements are parted by ; outside texts and comments
+  # statements are parted by ; outside texts and comments. A text may also stand between $$ and $$, as the functions of PostgreSQL do
   pieces(s String, from Number, i Number, inside String, out List): {
     if i >= s _size { out add s _cut(from, s _size) } else {
       c: s _byte i
@@ -8,8 +8,9 @@ sqls {
       when {
         inside = "--" -> pieces(s, from, i + 1, if c = 10 { "" } else { inside }, out)
         inside = "/*" -> if two = "*/" { pieces(s, from, i + 2, "", out) } else { pieces(s, from, i + 1, inside, out) }
+        inside = "\$\$" -> if two = inside { pieces(s, from, i + 2, "", out) } else { pieces(s, from, i + 1, inside, out) }
         inside != "" -> pieces(s, from, i + 1, if s _cut(i, i + 1) = inside { "" } else { inside }, out)
-        two = "--" || two = "/*" -> pieces(s, from, i + 2, two, out)
+        ["--", "/*", "\$\$"] has two -> pieces(s, from, i + 2, two, out)
         else -> c when {
           39, 34 -> pieces(s, from, i + 1, s _cut(i, i + 1), out)
           59 -> pieces(s, i + 1, i + 1, "", out add s _cut(from, i))
@@ -42,9 +43,13 @@ sqls {
             cut(s, next, next, line + breaks(s, i, next), (out add piece(false, before, line)) add piece(true, text, line))
           }
         }
-        c = 39 || c = 34 -> {
-          end: core text_find(s, s _cut(i, i + 1), i + 1)
-          if end < 0 { core failure("input", "line " + line text + ": this text is never closed") } else { cut(s, from, end + 1, line + breaks(s, i, end + 1), out) }
+        c = 39 || c = 34 || two = "\$\$" -> {
+          sign: if two = "\$\$" { two } else { s _cut(i, i + 1) }
+          end: core text_find(s, sign, i + sign _size)
+          if end = 0 - 1 { core failure("input", "line " + line text + ": this text is never closed") } else {
+            next: end + sign _size
+            cut(s, from, next, line + breaks(s, i, next), out)
+          }
         }
         else -> cut(s, from, i + 1, if c = 10 { line + 1 } else { line }, out)
       }

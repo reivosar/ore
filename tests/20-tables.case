@@ -56,6 +56,7 @@ Stock(id: 1, name: "tea")
 ""
 
 === a new attribute becomes a column, and nothing that is kept is lost
+--- servers
 --- file first.ore
 base: "db tables\ndb orders add {code: \"a\"} | code\ndb orders add {} | else(e) e\n"
 files write("myapp/index.ore", "Order {\n  code String\n}\n" + base) | size
@@ -141,8 +142,9 @@ Order(code: "a")
 "the database says: UNIQUE constraint failed: orders.code"
 
 === a table that is written by hand is left alone, and is held against its type
+--- servers
 --- file tables.sql
-create table if not exists orders (id text primary key, amount text, paid numeric);
+create table if not exists orders (id varchar(40) primary key, amount text, paid numeric);
 --- file index.ore
 Order {
   amount Number
@@ -159,6 +161,7 @@ index.ore line 1: the column amount of the table orders keeps text, and Order sa
 (exit 2)
 
 === two types cannot be kept in one table
+--- servers
 --- file index.ore
 Order { x String }
 db tables
@@ -174,6 +177,7 @@ shop/index.ore line 1: Order and Order in index.ore are both kept in the table o
 (exit 2)
 
 === each test has its own tables
+--- servers
 --- file index.ore
 Order { x String }
 orders_kept {
@@ -192,6 +196,7 @@ orders_kept count
 2 passed, 0 failed
 
 === tables at the prompt
+--- servers
 --- type
 Order { x Number }
 db tables

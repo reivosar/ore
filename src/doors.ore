@@ -38,6 +38,7 @@ doors {
       else -> wrong(thing, want, name)
     }
   }
+  an_id(thing): turned(thing, "ID", "id", false) # no test: an ID is read in one way only
   # what stands in the brackets of List[Number] or Optional[Number], and what a Dict[String, Number] holds for each name.
   # A MultiDict[String, Number] holds a List[Number] for each
   inner(want String): when {
@@ -154,7 +155,8 @@ doors {
       n: a _at 0
       checks tried(n, () -> {
         if core dict_has(m, n) { if row { from_cell(core dict_get(m, n), a _at 1, n) } else { turned(core dict_get(m, n), a _at 1, n, false) } } else { n when {
-          "_saved" -> if core dict_has(m, "id") { {id: turned(core dict_get(m, "id"), "ID", "id", false)} } else { done }
+          # an id that the type has itself is read with the others
+          "_saved" -> if core dict_has(m, "id") && not (names any(a -> a _at 0 = "id")) { {id: an_id(core dict_get(m, "id"))} } else { done }
           "id", "created", "updated" -> done
           else -> absent(n, a _at 1)
         } }

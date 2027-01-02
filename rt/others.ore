@@ -50,10 +50,14 @@ others {
   }
 
   # nothing while it runs, and then what it ended with. Below 0 is the signal that stopped it
-  ended(a): if core int(core c_waitpid(prims whole(prims v(a, 0)), core world("end of it"), 1)) = 0 { 10 } else {
-    s: core word(core world("end of it"), 0)
-    make number(if core and(s, 127) = 0 { core and(core shr(s, 8), 255) } else { 0 - core and(s, 127) })
+  ended(a): {
+    used: core c_calloc(1, 144)
+    n: core int(core c_wait4(prims whole(prims v(a, 0)), core world("end of it"), 1, used))
+    core s("most of it", core load(used, 32)) # no test: a limit that is too high only lets a case pass
+    core c_free(used)
+    if n = 0 { 10 } else { told(core word(core world("end of it"), 0)) }
   }
+  told(s): make number(if core and(s, 127) = 0 { core and(core shr(s, 8), 255) } else { 0 - core and(s, 127) })
   stop(a): {
     core c_kill(prims whole(prims v(a, 0)), 9)
     10

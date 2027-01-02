@@ -71,9 +71,14 @@ main {
   ready(p Program, database String, testing Bool): {
     lost: environs read(database _cut(0, database _size - 7), testing)
     if lost size > 0 { refused(lost map(w -> told(w))) } else { done }
+    core share("testing", testing)
+    unfit: choices unset(p shares, testing) + ({
+      engines choose
+      []
+    } | else(e) { e split "\n" })
+    if unfit size > 0 { refused(unfit map(w -> "settings: " + w)) } else { done }
     coverage start
     machine load(p unit)
-    core share("testing", testing)
     if testing { done } else { core share("database file", database) }
     shared(p)
   }
@@ -90,7 +95,7 @@ main {
   }
 
   # the types and the SQL of the app, held against the database that is there. makes: db tables will add what is missing
-  compared(p Program, makes Bool): if not (prompt exists(core shared("database file"))) { [] } else {
+  compared(p Program, makes Bool): if not (engines now present) { [] } else {
     added: if makes { p stores filter(t -> not (t hand)) } else { [] }
     types: dicts values(p world types) filter(d -> not (d object) && (d attrs has "_saved") && not (added any(t -> t file = d file && t type = d name))) reduce([], (out, d) -> out + lacking(d, p makes && (p stores any(t -> t type = d name && not (t hand)))))
     strange: p stores reduce([], (out, t) -> {
@@ -100,7 +105,9 @@ main {
     })
     to_make: {makers: dicts values(p world queries) filter(q -> q making), stores: p stores filter(t -> not (t hand)), added: added}
     queries: dicts values(p world queries) filter(q -> not (q making)) reduce([], (out, q) -> {
-      tried: { base ask("explain " + (queries_text(q tree) join), []) } | else(e) { e }
+      said: queries_text(q tree)
+      hole: engines now hole
+      tried: { engines now explain(base handle, said join, said filter(w -> w = hole || w = "($hole)") size) } | else(e) { e }
       if core type_of(tried) = "String" && not to_come(tried, to_make) { out add {file: q path, line: 1, text: tried} } else { out }
     })
     types + strange + queries
@@ -108,7 +115,7 @@ main {
   # made: db tables would add it, and does not run now
   lacking(d Def, made Bool): {
     table: stores table_of(d)
-    columns: base columns(table) map(c -> c _at 0)
+    columns: base columns(table) map(c -> c name)
     if columns size = 0 { [] } else {
       lost: (lists numbers(0, d attrs size, [])) filter(i -> {
         want: d kinds _at i
@@ -120,9 +127,9 @@ main {
   }
   # what is not there yet, but is made when the app runs
   to_come(said String, to_make Dict): {
-    after: before -> if said starts before { said _cut(before _size, said _size) lower } else { "" }
-    table: core run(after, "the database says: no such table: ")
-    column: core run(after, "the database says: no such column: ") split "." | last
+    lost: engines now lacks(said)
+    table: core dict_get(lost, "table")
+    column: core dict_get(lost, "column")
     when {
       table != "" -> to_make makers any(q -> projects mentions(q sql, table)) || (to_make stores any(t -> t name = table))
       column != "" -> to_make added any(t -> t columns any(c -> c name = column))
@@ -137,7 +144,10 @@ main {
       "then" -> queries_text(n kids _at 1)
       else -> {
         n text when {
-          "queries.put" -> [if n kids _at 1 text = "true" { "(null)" } else { "null" }]
+          "queries.put" -> {
+            value: engines now hole
+            [if n kids _at 1 text = "true" { "($value)" } else { value }]
+          }
           "queries.joined" -> queries_text(n kids _at 0 kids _at 1 kids _at 1)
           else -> []
         }
@@ -231,11 +241,13 @@ main {
     makers: dicts values(p world queries) filter(q -> q making)
     core set_cell("tests", [])
     for t in p tests {
-      core share("database", core sql_open(":memory:"))
+      core share("database", engines now test_room)
+      base changed
       stores make("")
       for q in makers { base run(q sql) }
       core share("again", p unit names map(n -> n id))
       core set_cell("tests", core cell("tests") + results(p, t))
+      engines now leave(base handle)
     }
     all: core cell("tests")
     bad: all filter(r -> not (r _at 0))

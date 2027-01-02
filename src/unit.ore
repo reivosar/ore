@@ -50,6 +50,8 @@ own_source {
 
   lowered(trees List): {
     nodes: trees reduce([], (out, t) -> out + (t nodes map(n -> {file: t file, node: n})))
+    once(nodes map(x -> x node text) filter(w -> w != ""), "ore")
+    for x in nodes { once(x node kids filter(k -> k kind = "operation") map(k -> k text), x node text) }
     defs: nodes filter(x -> x node kind = "object" || x node kind = "typedef") | map(x -> def(x node, x file))
     types: defs reduce({}, (m, d) -> core dict_put(m, d id, d))
     named: nodes filter(x -> x node kind = "named")
@@ -66,6 +68,11 @@ own_source {
       MadeName(id: x node text, slots: irs room(p ir, 0), body: p ir, file: x file)
     })
     Unit(types: made, names: values)
+  }
+  # the last of two would be taken, and nobody would see it
+  once(words List, where String): {
+    sorted: words sort
+    for i in lists numbers(1, sorted size, []) { if sorted _at i = sorted _at (i - 1) { core failure("input", sorted _at i + " is written twice in " + where) } else { done } }
   }
   operation(l Lowerer, s Sig): {
     ps: s node kids _at 0 kids

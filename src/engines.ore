@@ -1,0 +1,111 @@
+# The databases ore can ask. Engine lists everything in which they differ, and sqlite, postgres, and mysql answer it.
+# A connection is handed to every word that needs one. Only the engine that made it knows what it is.
+Engine {
+  # reads from the settings what it needs
+  settle()
+  # a connection that changes things, one that only reads, and how many of those there may be
+  writer()
+  reader()
+  most() Number
+  shut(h)
+  is_open(h) Bool
+  gone(h) Bool
+
+  # a question with its values, a command, and whether the database understands a question. hole stands in it for a value
+  ask(h, sql String, args List) List
+  order(h, sql String)
+  # given: how many values the app gives
+  explain(h, sql String, given Number)
+  hole() String
+
+  # All or nothing: the beginning, and what comes after the end. watch begins to see everything at one moment
+  enter(h)
+  let_go(h)
+  watch(h)
+  catch_up(h) Bool
+
+  # changes of tables: several at once, the first words that are not taken inside a transaction, and what happens to them there
+  together(do Block)
+  own_turn() List
+  in_whole(sql String)
+
+  # tables: {name, type, needed, fills, day} of every column. fills: the database has a value when none is given. day: only a date is kept
+  quoted(name String) String
+  heads_of(h, name String) List
+  sort_of(declared String) String
+  kept_as(c Dict) String
+  loosened(table String, c Dict) String
+  lacks(said String) Dict
+
+  # values and conditions
+  truth(thing Bool) String
+  is_true(c Column) Condition
+  dated(d Date)
+  same(c Column, v) Condition
+  different(c Column, v) Condition
+  text_tests() Dict
+  sorted(c Column) String
+  first_added(table String) List
+  # a new row goes in, and is read again
+  put(table String, keys List, args List) List
+
+  # whether there is a database already, and an empty one for a test
+  present() Bool
+  test_room()
+  leave(h)
+}
+
+# DB_TYPE chooses one of them by its name. Everything else asks engines now, and does not know which one it is.
+# For another database: a file with an object that answers Engine, and its name here
+engines {
+  all: {sqlite: sqlite, postgres: postgres, mysql: mysql, mariadb: mysql}
+  # without DB_TYPE, an app keeps its data in data.db
+  choose: {
+    name: choices written("DB_TYPE")
+    if name = "" && choices written("DB_HOST") + choices written("DB_NAME") != "" { core failure("input", choices needed("DB_TYPE", core dict_keys(all))) } else { done }
+    engine: choices one("DB_TYPE", if name = "" { "sqlite" } else { name }, core dict_keys(all), dicts values(all))
+    engine settle
+    core share("engine", engine)
+  }
+  now: {
+    # a database that is first named at the prompt
+    if core shared("engine") = done { choose } else { done }
+    core shared("engine")
+  }
+}
+
+# One of several objects that answer the same interface, chosen in the settings: @share(payment) on card and on cash, and PAYMENT_TYPE=cash
+choices {
+  # What is written for this name, or "". A test reads .env.test alone, so that it never meets what the app really uses
+  written(name String): {
+    kept: core shared("settings file")
+    text: when {
+      core shared("testing") != true -> environs text(name) | else(e) { "" }
+      core dict_has(kept, name) -> core dict_get(kept, name)
+      else -> ""
+    }
+    text trim
+  }
+  type_name(name String): environs outside_name(name) + "_TYPE"
+  needed(name String, names List): name + " has to be one of " + (names join ", ")
+  one(name String, given String, names List, objects List): {
+    i: lists place(names, given, 0)
+    if i < 0 { core failure("input", needed(name, names)) } else { objects _at i }
+  }
+  # the value of a name that several objects share
+  made(name String, names List, objects List): one(type_name(name), written(type_name(name)), names, objects)
+  # what is wrong with the settings, before anything runs. A test may do without, as long as it does not ask
+  unset(shares List, testing Bool): shares filter(s -> s names != []) map(s -> {name: type_name(s name), names: s names}) filter(s -> {
+    given: written(s name)
+    not (s names has given) && not (testing && given = "")
+  }) map(s -> needed(s name, s names))
+}
+
+# do, and then after it what has to come however it ended
+lastly {
+  run(do Block, after Block): {
+    r: { {is: core run(do)} } | else(e) { {failed: e, kind: core cell("kind")} }
+    core run(after)
+    if core dict_has(r, "is") { core dict_get(r, "is") } else { core passes(core dict_get(r, "kind"), core dict_get(r, "failed")) }
+  }
+}
