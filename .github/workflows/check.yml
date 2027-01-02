@@ -30,8 +30,9 @@ jobs:
       - name: the databases that some cases are asked with
         run: |
           brew install --quiet postgresql@17 mysql@8.4
-          # what it does at the end is for the place where MySQL is already, and nobody needs it here
-          brew install --quiet --skip-post-install mariadb@11.4
+          # beside MySQL there is no place for its commands and its data, so it only lies there
+          brew install --quiet --skip-post-install --skip-link mariadb@11.4
+          echo "MARIADB=$(ls -d "$(brew --cellar mariadb@11.4)"/*)" >> "$GITHUB_ENV"
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
       - name: start them
@@ -87,8 +88,9 @@ jobs:
         if: ${{ steps.open.outputs.left != '0' }}
         run: |
           brew install --quiet postgresql@17 mysql@8.4
-          # what it does at the end is for the place where MySQL is already, and nobody needs it here
-          brew install --quiet --skip-post-install mariadb@11.4
+          # beside MySQL there is no place for its commands and its data, so it only lies there
+          brew install --quiet --skip-post-install --skip-link mariadb@11.4
+          echo "MARIADB=$(ls -d "$(brew --cellar mariadb@11.4)"/*)" >> "$GITHUB_ENV"
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
       - name: start them
