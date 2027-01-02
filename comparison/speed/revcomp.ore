@@ -1,7 +1,7 @@
 strands {
   @use(screen)
   begin: {
-    for t in screen read split ">" | skip 1 | map(s -> turned(s)) { screen show t }
+    for s in screen read split ">" | skip 1 { screen show turned(s) }
     done
   }
   turned(s String): {

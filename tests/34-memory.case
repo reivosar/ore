@@ -236,3 +236,124 @@ rows last
 1251275000
 --- ore test
 2 passed, 0 failed
+
+=== long texts have a place of their own, and a list with nothing in it is the same everywhere
+--- file index.ore
+# the same list with nothing in it is used everywhere, and nobody can write into it
+ends(l List[Number], n Number): l add n
+store {
+  @use(screen)
+  lists: {
+    a: ends([], 1)
+    b: ends([], 2)
+    c: ends(a, 3)
+    screen show "$a $b $c $([] size)"
+    screen show (1 to 400 | map(i -> ends([], i)) | sum(l -> (l size) * (l first)))
+    screen show ("" split "," | size)
+  }
+  begin: {
+    a: "ab" repeat 700000
+    screen show (a split "b" | size)
+    screen show (1 to 40 | sum(i -> "$i," repeat 400000 | size))
+    kept: 1 to 12 | map(i -> "$i-" repeat 600000)
+    screen show (kept map(t -> t first 4))
+    screen show (kept sum(t -> t size))
+    screen show (a = ("ab" repeat 700000))
+    for i in 1 to 30 { screen add ((a replace("a", "c") split "c" | size) - 700000) }
+    screen show ""
+    screen show (a skip 1399997)
+    screen show ("$(a)é" skip 1399999)
+    screen show (a place_of "ab")
+    screen show (a place_of "ba")
+    screen show ((a place_of "x") | else(e) { e })
+  }
+}
+store lists
+store begin
+--- ore .
+[1] [2] [1, 3] 0
+80200
+1
+700001
+44400000
+["1-1-", "2-2-", "3-3-", "4-4-", "5-5-", "6-6-", "7-7-", "8-8-", "9-9-", "10-1", "11-1", "12-1"]
+16200000
+true
+111111111111111111111111111111
+bab
+bé
+1
+2
+"x" is not found
+
+=== much that is in use moves together where it is
+--- file index.ore
+# so much is in use that it is not copied, but moves together where it is
+Item {
+  name String
+  next List[Number]
+}
+store {
+  @use(screen)
+  # every second one is forgotten, so that there are holes between them
+  kept(n Number): 1 to n | map(i -> Item(name: "item $i", next: [i, i + 0.5])) | filter(x -> (x next first) remainder 2 = 0)
+  junk(n Number): 1 to n | reduce("", (last, i) -> "$i $(last size)")
+  begin: {
+    a: kept 200000
+    b: a first 3
+    for i in 1 to 4 { screen show junk(150000 + i) }
+    screen show (a size)
+    screen show (a sum(x -> x next last))
+    screen show (a sum(x -> x name size))
+    screen show b
+    screen show (a last)
+    c: kept 20000
+    screen show junk 150000
+    screen show "$(c last) $(a at 77777)"
+  }
+}
+store begin
+--- ore .
+150001 8
+150002 8
+150003 8
+150004 8
+100000
+10000150000
+1044450
+[Item(name: "item 2", next: [2, 2.5]), Item(name: "item 4", next: [4, 4.5]), Item(name: "item 6", next: [6, 6.5])]
+Item(name: "item 200000", next: [200000, 200000.5])
+150000 8
+Item(name: "item 20000", next: [20000, 20000.5]) Item(name: "item 155554", next: [155554, 155554.5])
+
+=== a list is cut, turned around, and joined the quick way and the long way
+--- file index.ore
+# what a block is given can be anything, so the quick way has to look first
+flip(x List[Number], k Number): (x first k | reverse) + (x skip k)
+# asked until the memory is cleaned in the middle of it
+again(x List[Number], n Number): if n = 0 { x } else { again(flip(x, (n remainder 9) + 1), n - 1) }
+numbers: [4, 5, 6]
+[[4, 5, 6], "abc", [7], "d"] map(x -> [x first, x last, x reverse, x size])
+[[], "", [1]] map(x -> [x first | else 7, x last | else 8, x size, x reverse])
+[-1, 0, 1, 2, 3, 4] map(n -> [[1, 2, 3], "abc"] map(x -> "$(x first n) $(x skip n)"))
+[[1, 2], "ab"] map(x -> x first 1.5) | else(e) { e }
+[[1, 2], "ab"] map(x -> x skip 1.5) | else(e) { e }
+[[[1], [2, 3]], [[], [1]], [[1], []], ["a", "b"], [1, 0.5], [[1, 2] first 1, [9]]] map(x -> (x first) + (x last))
+[[[1, 2], "ab"]] map(x -> (x first) + (x last)) | else(e) { e }
+again([1, 2, 3, 4, 5, 6, 7, 8, 9], 200000)
+"$numbers $(numbers first 2) $((numbers first 2) + [7]) $numbers"
+--- ore .
+[[4, 6, [6, 5, 4], 3], ["a", "c", "cba", 3], [7, 7, [7], 1], ["d", "d", "d", 1]]
+[[7, 8, 0, []], ["", "", 0, ""], [1, 1, 1, [1]]]
+["[] [1, 2, 3]", " abc"]
+["[] [1, 2, 3]", " abc"]
+["[1] [2, 3]", "a bc"]
+["[1, 2] [3]", "ab c"]
+["[1, 2, 3] []", "abc "]
+["[1, 2, 3] []", "abc "]
+"a whole number is needed here, not 1.5"
+"a whole number is needed here, not 1.5"
+[[1, 2, 3], [1], [1], "ab", 1.5, [1, 9]]
+"a List is needed here, not a String"
+[5, 6, 4, 7, 1, 8, 3, 9, 2]
+"[4, 5, 6] [4, 5] [4, 5, 7] [4, 5, 6]"

@@ -2,6 +2,8 @@
 # When none of them fails, nobody would have noticed that mistake either, and a test is missing.
 #
 #   bin/ore --break        the lines that are new since the last ./make.sh, and the cases that are new
+#   bin/ore --break part 2 10   the lines that are new, all of them, in ten parts that GitHub tries at the same time. This is the second
+#   bin/ore --break cases  only the cases that are new
 #   bin/ore --break 100    so many places anywhere. What nobody noticed is kept in tests/missed.txt
 #   bin/ore --break 100 json.ore   the same in one file. What tests/missed.txt holds already is left out
 #   bin/ore --break missed only what is in tests/missed.txt. What is noticed now leaves it
@@ -15,6 +17,8 @@ breaks {
     place: cases room
     ok: when {
       given size > 0 && given _at 0 = "missed" -> once_more(place)
+      given size > 0 && given _at 0 = "cases" -> if there(kept) { new_cases(place) } else { first_time }
+      given size = 3 && given _at 0 = "part" -> part(place, numbers read(given _at 1), numbers read(given _at 2))
       given size > 1 -> {
         known: lines_in(missed_file)
         anywhere(place, numbers read(given _at 0), files filter(f -> f ends ("/" + given _at 1)), known)
@@ -43,12 +47,25 @@ breaks {
   since(place String): {
     all: files reduce([], (out, f) -> out + (places(f) filter(b -> not (b old))))
     some: picked(all, 60)
-    missed: tried(place, some, [])
+    fine: none_missed(tried(place, some, []), some, all size)
+    new_cases(place) && fine
+  }
+  # the breaks n, n + of, n + 2 * of ... of all there can be in what is new
+  part(place String, n Number, of Number): {
+    all: files reduce([], (out, f) -> out + (places(f) filter(b -> not (b old))))
+    some: (lists numbers(0, all size, [])) filter(i -> core mod(i, of) = n - 1) | map(i -> all _at i)
+    # the computers of GitHub have three cores, which one ore keeps busy
+    none_missed(tried_by([1], place, some, []), some, all size)
+  }
+  none_missed(missed List, some List, all Number): {
     for b in missed { core out("no test notices this: " + told(b) + "\n") }
+    core out(some size text + " breaks of the " + all text + " there can be in what is new, " + missed size text + " not noticed\n")
+    missed size = 0
+  }
+  new_cases(place String): {
     idle: idle_cases(place)
     for c in idle { core out("this case has never failed, so nothing shows that it finds anything: " + c file + ": " + c name + "\n") }
-    core out(some size text + " breaks of the " + all size text + " there can be in what is new, " + missed size text + " not noticed\n")
-    missed size = 0 && idle size = 0
+    idle size = 0
   }
   anywhere(place String, n Number, inside List, but List): {
     some: picked(inside reduce([], (out, f) -> out + places(f)) filter(b -> not (but has told(b))), n)
@@ -145,14 +162,15 @@ breaks {
 
   # the breaks that none of the cases notices. only: the names of the cases, or [] for all.
   # First one is made without any break. When that one is noticed too, the cases fail for another reason
-  tried(place String, all List, only List): if all size = 0 { [] } else {
+  tried(place String, all List, only List): tried_by([1, 2, 3, 4], place, all, only)
+  tried_by(hands List, place String, all List, only List): if all size = 0 { [] } else {
     if noticed(place + "/whole", {file: files _at 0, line: 0, at: 0, was: "", new: "", text: "", old: false}, only) {
       core failure("unexpected", "the cases fail without any break too, so nothing can be said about the breaks")
     } else { done }
     core share("breaks", all)
     core share("break", 0)
     core share("breaks missed", [])
-    workers: [1, 2, 3, 4] map(i -> core task(() -> worker(place, only)))
+    workers: hands map(i -> core task(() -> worker(place, only)))
     for w in workers { core settle(w) }
     core shared("breaks missed")
   }

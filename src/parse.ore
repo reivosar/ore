@@ -543,7 +543,7 @@ Reader {
     b: knowing([x text]) answer_in(all next, "for order in orders { screen show order }")
     after: i + 2 # no test: nobody goes on from a name that is already read
     block: node("block", "", [node("params", "", [node("param", x text, [], after)], after), b], b next)
-    node("steps", "", [node("send", "map", [all, block], b next) with {line: x line}, node("word", "done", [], b next)], b next) with {line: x line}
+    node("steps", "", [node("send", "map", [node("prim", "in_turn", [all], all next), block], b next) with {line: x line}, node("word", "done", [], b next)], b next) with {line: x line}
   }
   # sum: sum + n, where sum comes from outside
   adds_up(p Node, names List): not (names has p text) && p kids _at 0 kind = "send" && ["+", "-", "*", "/"] has p kids _at 0 text && {

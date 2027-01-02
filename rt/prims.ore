@@ -174,6 +174,13 @@ prims {
     core set_top(notes)
     r
   }
+  # a list for which for stands: what is done with it is there to be seen, so nobody else begins before the first one is done
+  in_turn(a): {
+    core s("in turn", 1)
+    v(a, 0)
+  }
+  # how often the first thread did something that others could see
+  many_shown(a): core g("shown") * 2 + 1
   # the answer is where the code is now
   install(a): image install(v(a, 0) + 8, texts size(v(a, 0))) * 2 + 1
 
@@ -185,8 +192,7 @@ prims {
       i: whole(v(a, 1))
       j: whole(v(a, 2))
       if i < 0 || j < i || j > texts size(v(a, 0)) { wrong("text_cut") } else {
-        heap room(j - i + 32)
-        t: make blank(j - i)
+        t: apart text(j - i)
         core c_memcpy(t + 8, v(a, 0) + 8 + i, j - i)
         t
       }
@@ -227,8 +233,7 @@ prims {
   text_join(a): if is list(v(a, 0)) {
     n: total(core load(v(a, 0), 16) + 16, core load(v(a, 0), 8), 0)
     if n < 0 { wrong("text_join") } else if heap refused(n) { 0 } else {
-      heap room(n + 32)
-      t: make blank(n)
+      t: apart text(n)
       joined(core load(v(a, 0), 16) + 16, core load(v(a, 0), 8), t + 8)
       t
     }
@@ -257,8 +262,7 @@ prims {
   text_words(a): if is list(v(a, 0)) { packed(a, whole(v(a, 1))) } else { wrong("text_words") }
   packed(a, size): {
     n: core load(v(a, 0), 8)
-    heap room(n * size + 32)
-    t: make blank(n * size)
+    t: apart text(n * size)
     pack(core load(v(a, 0), 16) + 16, n, t + 8, size)
     t
   }
@@ -270,8 +274,7 @@ prims {
   # the text with numbers added to the 32 bits at some places: [place, number, place, number ...]
   text_patch(a): {
     n: texts size(v(a, 0))
-    heap room(n + 32)
-    t: make blank(n)
+    t: apart text(n)
     core c_memcpy(t + 8, v(a, 0) + 8, n)
     patch(core load(v(a, 1), 16) + 16, core load(v(a, 1), 8), t + 8)
     t
@@ -282,8 +285,7 @@ prims {
     patch(p + 16, n - 2, t)
   }
   sha256(a): {
-    heap room(64)
-    t: make blank(32)
+    t: apart text(32)
     core c_CC_SHA256(v(a, 0) + 8, texts size(v(a, 0)), t + 8)
     t
   }
@@ -419,8 +421,7 @@ prims {
   }
   random(a): {
     n: whole(v(a, 0))
-    heap room(n + 32)
-    t: make blank(n)
+    t: apart text(n)
     core c_arc4random_buf(t + 8, n)
     t
   }
@@ -714,12 +715,9 @@ prims {
   }
   # a long file goes right to its place in memory. When it turns out to have another length, it is read again from the beginning
   straight(f, n): {
-    heap room(n + 32)
-    before: core g("free")
-    t: make blank(n)
+    t: apart text(n)
     k: straight_on(f, t + 8, n)
     if k = n && core c_read(f, core world("one more"), 1) = 0 { t } else {
-      core s("free", before)
       core c_lseek(f, 0, 0)
       0
     }

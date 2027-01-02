@@ -34,10 +34,9 @@ texts {
   join(a): {
     n: size(core load(a, 0)) + size(core load(a, 8))
     if heap refused(n + 32) { 0 } else { # no test: it would need a text of half the memory
-      heap room(n + 32) # no test: there is always more room behind the end
+      t: apart text(n)
       x: core load(a, 0)
       y: core load(a, 8)
-      t: make blank(n)
       core c_memcpy(t + 8, x + 8, size(x))
       core c_memcpy(t + 8 + size(x), y + 8, size(y))
       t

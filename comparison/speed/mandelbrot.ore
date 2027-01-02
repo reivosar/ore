@@ -1,6 +1,9 @@
 picture {
   @use(screen)
-  run(n Number): screen add "P4\n$n $n\n$(0 to (n - 1) | map(y -> row(2 near * y / n - 1, n)) | join)"
+  run(n Number): {
+    screen add "P4\n$n $n\n"
+    for part in 0 to (n - 1) | pieces 500 { screen add (part map(y -> row(2 near * y / n - 1, n)) | join) }
+  }
   # eight points are one byte
   row(y Number, n Number): 0 to ((n - 1) quotient 8) | map(i -> {
     (i * 8) to (i * 8 + 7) | reduce(0, (bits, x) -> bits * 2 + (if x < n && stays(2 near * x / n - 1.5, y, 0, 0, 50) { 1 } else { 0 }))

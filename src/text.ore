@@ -40,7 +40,7 @@ String {
   pad_right(width): texts pad(self, texts whole(width))
   first(n Optional[Number]): texts cut(self, 0, if n = done { 1 } else { texts whole(n) })
   last(n Optional[Number]): texts cut(self, size - (if n = done { 1 } else { texts whole(n) }), size)
-  skip(n): texts cut(self, texts whole(n), size)
+  skip(n): texts behind(self, texts whole(n))
   # from one place to another, both of them included
   cut(from, to): texts cut(self, texts whole(from) - 1, texts whole(to))
   code: if size = 1 { texts code(self) } else { core failure("unexpected", "only one character has a code, not " + texts quoted(self)) }
@@ -162,6 +162,8 @@ texts {
     n <= 0 -> i
     else -> place(s, i + 1, n - 1)
   }
+  # what comes after n characters. How many there are in all does not matter
+  behind(s String, n Number): if n <= 0 { s } else { s _cut(core text_place(s, n), s _size) }
   cut(s String, from Number, to Number): if to <= from { "" } else { s _cut(core text_place(s, if from < 0 { 0 } else { from }), core text_place(s, to)) }
   # the character with this number in Unicode
   encoded(n Number): {

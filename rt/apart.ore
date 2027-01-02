@@ -1,0 +1,67 @@
+# Long texts. Each one has a place of its own, which is never moved and is given back as soon as nobody uses it.
+# A heap would copy them again and again, and keep the old ones for a long time.
+#
+# Each thread has a list of them. In front of each text: {the one before, how much was taken, the round in which it was seen, _}
+apart {
+  front: 32
+  # a text of n bytes that is not written yet. Anything in the heap may move before it is there
+  text(n): if n < rooms long {
+    heap room(n + 32) # no test: there is always more room behind the end
+    make blank(n)
+  } else {
+    if heap beyond(n) { boot stop("there is no memory left") }
+    if many_new(n) { heap collect(0) } # no test: it changes only when the memory is cleaned
+    new(n)
+  }
+  # to look for what is still in use takes as long as there is much of it in the heap
+  many_new(n): core g("long new") + n > rooms long * 16 + core g("free") - core g("begin") # no test: it changes only when the memory is cleaned
+  # before others begin, as nothing is given back while they work
+  tidied: if many_new(0) { heap collect(0) } # no test: it changes only when the memory is cleaned
+  # the same where nothing may move
+  new(n): {
+    size: core and(n + front + 16383 + 16, 0 - 16384)
+    p: heap dict(size)
+    core store(p, 0, core g("longs"))
+    core store(p, 8, size)
+    core s("longs", p)
+    core s("long new", core g("long new") + size) # no test: it changes only when the memory is cleaned
+    core store(p, front, n * 256 + 3)
+    p + front
+  }
+  # v is outside of the heap that is cleaned. Is it one of these?
+  seen(v): {
+    if core and(v, 16383) = front { mark(core g("longs"), v - front) }
+    v
+  }
+  mark(l, p): when {
+    l = 0 -> 0
+    l = p -> core store(p, 16, core g("round"))
+    else -> mark(core load(l, 0), p)
+  }
+  # the ones that were not seen in this round are given back
+  sweep: {
+    l: core g("longs")
+    core s("longs", 0)
+    core s("long new", 0) # no test: it changes only when the memory is cleaned
+    core s("long kept", 0) # no test: it changes only when the memory is cleaned
+    swept(l)
+  }
+  swept(l): if l != 0 {
+    before: core load(l, 0)
+    size: core load(l, 8)
+    if core load(l, 16) = core g("round") {
+      core store(l, 0, core g("longs"))
+      core s("longs", l)
+      core s("long kept", core g("long kept") + size) # no test: it changes only when the memory is cleaned
+    } else { core c_munmap(l, size) }
+    swept(before)
+  }
+  # the ones of another thread become those of this one
+  taken(l): if l != 0 {
+    before: core load(l, 0)
+    core store(l, 0, core g("longs"))
+    core s("longs", l)
+    core s("long new", core g("long new") + core load(l, 8)) # no test: it changes only when the memory is cleaned
+    taken(before)
+  }
+}

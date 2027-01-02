@@ -30,16 +30,13 @@ heap {
   }
   # asked before anything is taken, so that nothing moves in the middle of a piece of work
   room(n): if core g("free") + n > core g("end") { more(n) } # no test: it changes only when the memory is cleaned, as long as there is room behind the end
-  # Moving something long costs more than leaving it where it is. So for long things there is more room before that
-  more(n): if beyond(n) { boot stop("there is no memory left") } else { enough(n) }
+  more(n): if beyond(n) { boot stop("there is no memory left") } else { collect(n) }
   # Asked where a few words can make something very long. It is true when that was refused, and then nothing may be taken
   refused(n): if beyond(n) {
     fails with("unexpected", "this is too long for the memory of this computer")
     true
   }
   beyond(n): n > 1073741824 && n > core c_sysconf(200) * core c_sysconf(29) # no test: where it begins depends on the computer
-  enough(n): if stays(n) { core s("end", core g("free") + n + core g("young")) } else { collect(n) } # no test: it changes only when the memory is cleaned
-  stays(n): n > 1048576 && core g("free") + n - core g("begin") < core g("dict_literal") / 5 # no test: it changes only the time
   # whether this is a place in the heap of this thread
   mine(p): p >= core g("begin") && p < core g("free") # no test: what stands in the very first and in the very last place is chance
   take(n, head): {
@@ -49,7 +46,27 @@ heap {
     p
   }
 
+  # copied to another place, or moved together where it is
   collect(n): {
+    used: core g("free") - core g("begin")
+    core s("round", core g("round") + 1)
+    if rooms in_place(used) && used + used / 2 + n + 67108864 < core g("dict_literal") { squeezed(used, n) } else { copied(n) } # no test: both do the same
+  }
+  squeezed(used, n): {
+    squeeze go
+    live: core g("free") - core g("begin")
+    core s("end", core g("free") + (rooms more(live)) + n + core g("young")) # no test: it changes only when the memory is cleaned again
+    from: core and(core g("end") + 16383, 0 - 16384)
+    until: core and(core g("begin") + used, 0 - 16384)
+    if from < until { # no test: what is not given back takes only room
+      core c_mmap(from, until - from, 3, 4114, 0 - 1, 0)
+    }
+    if core g("other") != 0 {
+      core c_munmap(core g("other"), core g("other size"))
+      core s("other", 0)
+    }
+  }
+  copied(n): {
     old: core g("begin")
     used: core g("free") - old
     asked: core and(used * 4 + n + 67108864, 0 - 65536) # no test: it changes only how often the memory is cleaned
@@ -67,10 +84,11 @@ heap {
     core s("dict_literal", size)
     roots
     core limb_trace(p)
+    apart sweep
     live: core g("free") - p
     core s("end", p + (rooms full(live)) + n + core g("young")) # no test: it changes only when the memory is cleaned again
     # the old place is used again the next time, unless much of it was touched
-    if used > 268435456 { # no test: it changes only the time
+    if used > 33554432 { # no test: it changes only the time
       core c_munmap(old, was)
       core s("other", 0) # no test: it takes two times this much memory to come back here
     } else {
@@ -82,8 +100,8 @@ heap {
     core store(core g("now"), 24, core top())
     threads(core g("threads"))
     lazies(core g("lazies"))
-    core s("shared", copy(core g("shared")))
-    core s("answer", copy(core g("answer")))
+    slot(core world("shared"))
+    slot(core world("answer"))
   }
   threads(t): if t != 0 {
     range(core load(t, 8), core load(t, 24))
@@ -105,12 +123,13 @@ heap {
   }
   # every word from p up to q
   range(p, q): if p < q { # no test: one word more is never a place in the old heap
-    core store(p, 0, copy(core load(p, 0)))
+    slot(p)
     range(p + 8, q)
   }
+  slot(p): if core g("step") { squeeze slot(p) } else { core store(p, 0, copy(core load(p, 0))) }
   copy(v): if core and(v, 1) { v } else { moved(v) }
   behind(v): v >= core g("old end") # no test: whether something begins right there is chance
-  moved(v): if v < core g("old") || behind(v) { v } else {
+  moved(v): if v < core g("old") || behind(v) { apart seen(v) } else {
     head: core load(v, 0)
     if core and(head, 1) = 0 { head } else {
       n: size(head)
@@ -129,11 +148,11 @@ heap {
       17 -> 16 + 8 * n
       5, 1 -> 24
       7, 25 -> 16 + 8 * n
-      23 -> 16 # no test: it is copied in native.ore already (see often)
-      9, 11 -> 32 # no test: to copy more takes only room
+      23 -> 16
+      9, 11 -> 32
       19 -> 24 + 8 * n
       15 -> 8 + 32 * n
-      13 -> 8 + 8 * n # no test: to copy more takes only room
+      13 -> 8 + 8 * n
       else -> 48
     }
   }
@@ -157,8 +176,7 @@ heap {
 make {
   # n bytes that are not in the heap become a text
   text(p, n): {
-    heap room(n + 24) # no test: there is always more room behind the end
-    t: blank(n)
+    t: apart text(n)
     core c_memcpy(t + 8, p, n)
     t
   }
@@ -183,14 +201,25 @@ make {
     heap room(8 * n + 48) # no test: there is always more room behind the end
     raw_list(a, n)
   }
-  raw_list(a, n): {
+  raw_list(a, n): if n = 0 { no_list } else {
     b: heap take(16 + 8 * n, n * 256 + 7)
     core store(b, 8, n)
     heap words(a, b + 16, 8 * n)
     over(b, n)
   }
+  # Values never change, so one list with nothing in it is enough for all. It is not in the heap
+  no_list: {
+    if core g("no list") = 0 {
+      l: core c_calloc(1, 48)
+      core store(l, 0, 5)
+      core store(l, 16, l + 24)
+      core store(l, 24, 7)
+      core s("no list", l)
+    }
+    core g("no list")
+  }
   # a list of the first n things of a buffer
-  over(b, n): {
+  over(b, n): if n = 0 { no_list } else {
     l: heap take(24, 5)
     core store(l, 8, n)
     core store(l, 16, b)

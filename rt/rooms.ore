@@ -4,9 +4,14 @@ rooms {
   # a heap spreads over at least so much. What is not touched costs nothing
   least: 4294967296 # no test: it changes only how often the memory is cleaned
   # it fits in the fast memory of the processor
-  young: 12582912 # no test: it changes only the time
+  young: 1048576 # no test: it changes only the time
+  # a text that is as long as this has a place of its own
+  long: 1048576 # no test: it changes only the time
   # the cores share it
-  each_core: 1572864 # no test: it changes only the time
+  each_core: 131072 # no test: it changes only the time
   # how much there may be, when so much is still in use
   full(live): live * 3 # no test: it changes only the time
+  # with so much in a heap nothing is copied any more (see squeeze.ore), and how much there may be more before the next time
+  in_place(used): used > 16777216 # no test: it changes only the time
+  more(live): live / 2 # no test: it changes only the time
 }

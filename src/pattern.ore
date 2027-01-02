@@ -32,7 +32,13 @@ patterns {
   spans(s String, what, most Number): when {
     core type_of(what) = "Pattern" -> core pattern_spans(s, what _source, most)
     what = "" -> core failure("unexpected", "nothing cannot be looked for in a text")
+    most = 1 -> first_span(s, texts one_of_two(what)) # no test: to look for all of them takes only longer
     else -> core text_spans(s, texts one_of_two(what))
+  }
+  # only where the first one begins
+  first_span(s String, what String): {
+    i: core text_find(s, what, 0)
+    if i < 0 { [] } else { [i] }
   }
 
   # A step, with places counted from itself: [what, next, other, the 256 bits as 32 bytes]

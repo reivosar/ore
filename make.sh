@@ -1,5 +1,6 @@
 #!/bin/sh
 # ore makes itself. The new one has to make itself again without a difference, and pass every test, before it takes the place of the old one.
+# What takes long, to break all that is new on purpose, is done by GitHub after a push (see .github/workflows/check.yml).
 set -e
 cd "$(dirname "$0")"
 new=$(mktemp -d)
@@ -11,8 +12,8 @@ cmp "$new/again" "$new/third"
 bin/ore --check "$new/again"
 # once more with hardly any memory, so that everything moves all the time
 bin/ore --narrow "$new/again"
-# what is new is broken on purpose. A mistake that no test notices, or a case that could never fail, ends this here
-bin/ore --break
+# a new case that could never fail ends this here
+"$new/again" --break cases
 mv "$new/again" bin/ore
 # what the next ./make.sh compares with
 bin/ore --keep

@@ -5,7 +5,7 @@ ore asks two questions. Can a language stay simple enough to write on the first 
 | Idea | What it costs |
 |---|---|
 | **Start from the shell.** A line that works is never thrown away. It gets a name, and is opened as an API, a page, or a batch | Answers are objects, not text. `ls`, `git`, and bash scripts do not run in it |
-| **Let nothing change.** What cannot change needs no guard: no locks, no ownership to learn | There is no counter in memory. ore is faster than Python, and well behind Rust |
+| **Let nothing change.** What cannot change needs no guard: no locks, no ownership to learn. [Memory](memory.md) | There is no counter in memory. ore is faster than Python, and well behind Rust |
 | **Let failure travel by itself.** Only the place that can do something says so | The code does not show which lines can fail |
 | **Need nothing else.** Whoever runs an app can know and control all of it | No libraries from other languages. What ore does not bring, you write |
 | **Let names do the work of settings.** `Order` gives `order`, `orders`, and a table | A convention is not written in the code. You have to know it |
@@ -35,9 +35,10 @@ SQLite for the database, and curl for asking other servers. Both come with macOS
 - Sending messages to another machine, other than over HTTP.
 - Another database, or an object of your own shared as `db`.
 - Any system other than macOS on Apple silicon.
+- Checking every read and write of the runtime while the tests run. Until then, [tests alone](memory.md#what-is-not-guaranteed) guard it.
 
 How long to wait for an answer before giving up is an open question.
 
 ## Where they come from
 
-The line at a prompt comes from the shell, and messages from Smalltalk. Expecting failure comes from Erlang, catching mistakes before running from Rust, and names that stand for expressions from Haskell.
+The line at a prompt comes from the shell, and messages from Smalltalk. Expecting failure comes from Erlang, safe memory and catching mistakes before running from Rust, and names that stand for expressions from Haskell.

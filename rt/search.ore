@@ -322,15 +322,27 @@ prims {
   span(l, i): core sar(core load(core load(l, 16) + 16, 8 * i), 1)
   # the texts between the places, or with the third value true, the texts at the places
   text_cuts(a): {
+    apart tidied
     inside: val(a, 2) = 6
     k: core load(val(a, 1), 8)
     n: k / 2 + (not inside)
-    heap room(8 * n + 64 + texts size(val(a, 0)) + 24 * n)
+    heap room(8 * n + 64 + short_ones(val(a, 0), val(a, 1), k, inside, 0, 0, 0) + 24 * n)
     b: heap take(16 + 8 * n, n * 256 + 7)
     core store(b, 8, n)
     cuts(val(a, 0), val(a, 1), k, b + 16, inside, 0, 0)
     make over(b, n)
   }
+  # how many bytes there are in those that go to the heap
+  short_ones(t, l, k, inside, i, from, sum): {
+    s: if inside { span(l, i) } else { from }
+    when {
+      i = k && inside -> sum # no test: there is always more room behind the end
+      i = k -> sum + short(texts size(t) - s) # no test: there is always more room behind the end
+      inside -> short_ones(t, l, k, inside, i + 2, 0, sum + short(span(l, i + 1) - s)) # no test: there is always more room behind the end
+      else -> short_ones(t, l, k, inside, i + 2, span(l, i + 1), sum + short(span(l, i) - s)) # no test: there is always more room behind the end
+    }
+  }
+  short(n): if n < rooms long { n } else { 0 } # no test: there is always more room behind the end
   cuts(t, l, k, to, inside, i, from): {
     done_: i = k
     if done_ && inside { 0 } else {
@@ -340,7 +352,8 @@ prims {
         done_ -> texts size(t)
         else -> span(l, i)
       }
-      c: make blank(e - s)
+      size: e - s
+      c: if size < rooms long { make blank(size) } else { apart new(size) } # no test: a text can be in either place
       core c_memcpy(c + 8, t + 8 + s, e - s)
       core store(to, 0, c)
       if not done_ { cuts(t, l, k, to + 8, inside, i + 2, span(l, i + 1)) }
@@ -352,14 +365,13 @@ prims {
     n: texts size(val(a, 0))
     m: texts size(val(a, 1))
     if m = 0 || texts size(val(a, 2)) > m { 10 } else {
-      heap room(n + 32)
-      r: heap take(core and(n + 16, 0 - 8), 3)
+      r: apart text(n)
       size: changed(val(a, 0) + 8, val(a, 0) + 8 + n, val(a, 1) + 8, m, val(a, 2) + 8, texts size(val(a, 2)), r + 8) - r - 8
       # what was not needed is given back
       all: core and(size + 16, 0 - 8)
       core c_memset(r + 8 + size, 0, all - 8 - size)
       core store(r, 0, size * 256 + 3)
-      core s("free", r + all)
+      if heap mine(r) { core s("free", r + all) }
       r
     }
   }
@@ -378,8 +390,7 @@ prims {
     k: core load(val(a, 1), 8)
     n: texts size(val(a, 0)) - taken(val(a, 1), 0, k, 0) + k / 2 * texts size(val(a, 2))
     if heap refused(n) { 0 } else {
-      heap room(n + 32)
-      r: make blank(n)
+      r: apart text(n)
       filled(val(a, 0), val(a, 1), k, val(a, 2), r + 8, 0, 0)
       r
     }
@@ -439,8 +450,7 @@ prims {
   }
   text_reverse(a): {
     n: texts size(val(a, 0))
-    heap room(n + 32)
-    r: make blank(n)
+    r: apart text(n)
     if length(val(a, 0) + 8, n, 0) = n { core limb_text_turn(r + 8 + n, val(a, 0) + 8, n) } else { turned(val(a, 0) + 8, n, r + 8 + n) }
     r
   }
@@ -452,8 +462,7 @@ prims {
   # every byte goes through a table of 256
   text_swap(a): {
     n: texts size(val(a, 0))
-    heap room(n + 32)
-    r: make blank(n)
+    r: apart text(n)
     core limb_text_table(r + 8, val(a, 0) + 8, n, val(a, 1) + 8)
     r
   }
@@ -461,8 +470,7 @@ prims {
     n: texts size(val(a, 0))
     k: num(a, 1)
     if heap refused(n * k) { 0 } else {
-      heap room(n * k + 32)
-      r: make blank(n * k)
+      r: apart text(n * k)
       if k != 0 {
         core c_memcpy(r + 8, val(a, 0) + 8, n)
         doubled(r + 8, n, n * k)
@@ -677,8 +685,7 @@ prims {
     n: prims total(core load(val(a, 0), 16) + 16, many, 0)
     if n < 0 || is text(val(a, 1)) = 0 { 10 } else {
       all: n + (if many < 2 { 0 } else { (many - 1) * texts size(val(a, 1)) })
-      heap room(all + 32)
-      t: make blank(all)
+      t: apart text(all)
       one_by_one(core load(val(a, 0), 16) + 16, many, t + 8, val(a, 1) + 8, texts size(val(a, 1)))
       t
     }
@@ -696,8 +703,7 @@ prims {
     m: texts size(val(a, 2))
     if length(val(a, 0) + 8, n, 0) != n || is text(val(a, 2)) = 0 { 10 } else {
       all: n + (if n = 0 { 0 } else { (n - 1) / size * m })
-      heap room(all + 32)
-      t: make blank(all)
+      t: apart text(all)
       parted(val(a, 0) + 8, n, size, t + 8, val(a, 2) + 8, m)
       t
     }

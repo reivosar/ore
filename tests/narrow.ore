@@ -4,8 +4,13 @@ rooms {
   # so that the end is soon reached by what forgets to look for room
   least: 67108864
   young: 8192
+  # a text that is as long as this has a place of its own
+  long: 256
   each_core: 8192
   # A deep stack is looked through each time, so it counts too. A sixteenth of what is there comes on top: without it,
   # a long list would be moved again after every few things that are added to it, and take for ever
   full(live): live + core shr(live, 4) + core load(core g("now"), 24) - core load(core g("now"), 8)
+  # every other time
+  in_place(used): core and(core g("round"), 1)
+  more(live): core shr(live, 4) + core load(core g("now"), 24) - core load(core g("now"), 8)
 }

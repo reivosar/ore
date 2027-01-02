@@ -48,4 +48,4 @@ screen show [user, orders]
 - `map`, and `sum`, `largest`, `smallest`, and `sort` with a block, use every core when the work is worth it. The answers keep their order. When a block shows, writes, asks the network, or fails, ore goes on one after the other.
 - A failure in a named line that only reads shows up where its answer is used.
 - `@async mail send "Thank you"` does not wait for the answer. Its failure is still written down.
-- Values never change, so nothing has to be locked.
+- Values never change, so nothing has to be locked. See [Memory](memory.md).

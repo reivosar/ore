@@ -1,0 +1,63 @@
+# Every push: ore makes itself, passes all cases, and everything that is new is broken on purpose, one place after another.
+# A break that no case notices is told in the log, and fails the run.
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: what is new since this commit is broken
+        default: HEAD~1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cases:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: bin/ore is what src and rt make
+        run: |
+          bin/ore --make src rt "$RUNNER_TEMP/ore"
+          cmp bin/ore "$RUNNER_TEMP/ore"
+      - name: every case
+        run: bin/ore --check bin/ore
+      - name: every case, with hardly any memory
+        run: bin/ore --narrow bin/ore
+
+  breaks:
+    needs: cases
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: what was there before
+        env:
+          SINCE: ${{ inputs.since || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # a new branch has no commit before, and the one before a forced push may be gone
+          if ! git rev-parse --verify --quiet "$SINCE^{commit}"; then
+            SINCE=$(git merge-base HEAD origin/main)
+            [ "$SINCE" != "$(git rev-parse HEAD)" ] || SINCE=HEAD~1
+          fi
+          mkdir -p bin/before
+          git archive "$SINCE" src rt tests | tar -x -C bin/before
+      - name: break what is new
+        run: bin/ore --break part ${{ matrix.part }} 10

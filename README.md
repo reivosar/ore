@@ -21,6 +21,7 @@ page open big
 
 - **Everything is a message.** An object gets one and answers with an object, so the next message can follow.
 - **Values never change.** Only the database and files do. What only reads runs at the same time by itself.
+- **Memory is safe.** An app has no way to touch a wrong place in it, and nothing has to be marked for that. [How, and what is not guaranteed](docs/memory.md).
 - **Failures travel by themselves.** `else` takes one where something can be done about it. There is no `null`.
 - **Everything is there.** Database, API, pages, input checks, batches, logs, tests, and a debugger. An app is ore and its own files.
 - **A folder is closed.** Only its `index.ore` is seen from outside.
@@ -52,6 +53,7 @@ ore is young. It runs on a Mac with Apple silicon only, and nobody but its maker
 | [Policies](docs/policies.md) | which values are allowed |
 | [Failures](docs/failures.md) | `fail`, `else`, where it failed, and what runs at the same time |
 | [Folders](docs/folders.md) | `index.ore`, interfaces, `@share` and `@use` |
+| [Memory](docs/memory.md) | what cannot go wrong, and what is not guaranteed |
 
 | To make an app | |
 |---|---|

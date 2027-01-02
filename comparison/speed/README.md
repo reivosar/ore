@@ -1,99 +1,62 @@
-# Ten standard programs, and how long they take
+# ore and Python: ten standard programs
 
-These are the ten tasks of [The Computer Language Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/). The rules, the input, and the right answers are theirs. The ore programs in this folder were written for this page.
+**ore takes less time and less memory than Python in all ten.** It is well behind Rust and Go.
 
-**ore is faster than Python in all ten.** It is well behind Rust and Go. `python/` holds the same ten tasks in short, plain Python, to compare how much there is to write.
-
-| Program | What it does | Size | ore | Python | Python / ore |
+| Program | What it does | Time: ore | Python | Memory: ore | Python |
 |---|---|---|---|---|---|
-| [nbody](nbody.ore) | planets pulling at each other | 50,000,000 | 63.3 s | 100.8 s | 1.6 |
-| [fannkuchredux](fannkuchredux.ore) | turning over the front of a list, for every order of 12 things | 12 | 36.6 s | 44.1 s | 1.2 |
-| [spectralnorm](spectralnorm.ore) | a very large table times a list, again and again | 5,500 | 2.25 s | 24.4 s | 10.8 |
-| [mandelbrot](mandelbrot.ore) | a picture of 16,000 by 16,000 points | 16,000 | 9.62 s | 27.4 s | 2.8 |
-| [pidigits](pidigits.ore) | digits of pi, with very long whole numbers | 10,000 | 0.87 s | 2.54 s | 2.9 |
-| [regexredux](regexredux.ore) | finding and replacing with patterns | 5,000,000 | 0.88 s | 2.00 s | 2.3 |
-| [fasta](fasta.ore) | writing long made-up DNA | 25,000,000 | 5.99 s | 10.2 s | 1.7 |
-| [knucleotide](knucleotide.ore) | counting pieces of text | 25,000,000 | 1.44 s | 7.49 s | 5.2 |
-| [revcomp](revcomp.ore) | turning long texts around | 25,000,000 | 0.19 s | 0.26 s | 1.4 |
-| [binarytrees](binarytrees.ore) | making and dropping many small objects | 21 | 4.47 s | 6.02 s | 1.3 |
+| [nbody](nbody.ore) | planets pulling at each other | 69.8 s | 97.3 s | 14 MB | 18 MB |
+| [fannkuchredux](fannkuchredux.ore) | every order of 12 things, turned over from the front | 26.4 s | 41.8 s | 18 MB | 131 MB |
+| [spectralnorm](spectralnorm.ore) | a very large table times a list, again and again | 2.42 s | 25.8 s | 18 MB | 69 MB |
+| [mandelbrot](mandelbrot.ore) | a picture of 16,000 by 16,000 points | 9.55 s | 27.3 s | 37 MB | 135 MB |
+| [pidigits](pidigits.ore) | 10,000 digits of pi | 0.91 s | 2.35 s | 15 MB | 19 MB |
+| [regexredux](regexredux.ore) | finding and replacing with patterns | 0.85 s | 1.90 s | 424 MB | 1,115 MB |
+| [fasta](fasta.ore) | writing long made-up DNA | 5.88 s | 10.1 s | 133 MB | 1,419 MB |
+| [knucleotide](knucleotide.ore) | counting pieces of text | 1.47 s | 6.75 s | 557 MB | 1,289 MB |
+| [revcomp](revcomp.ore) | turning long texts around | 0.22 s | 0.26 s | 521 MB | 735 MB |
+| [binarytrees](binarytrees.ore) | making and dropping many small objects | 3.38 s | 5.56 s | 1,156 MB | 1,186 MB |
 
-Lower is better. Every answer was compared with the one from Python, and they are the same, byte for byte.
+- The tasks are those of [The Computer Language Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/). The Python programs are fast ones from there. Every answer is the same as Python's, byte for byte.
+- Memory is the most that was in use at one moment. ore is one process that uses all cores. Most of the Python programs start several processes, and those are added up. What they share is counted in each of them.
+- The largest single process of Python takes less than all of ore in 4 of the ten: `mandelbrot`, `knucleotide`, `revcomp`, `binarytrees`.
 
 ## How much there is to write
 
-The Python programs above are written to be fast, and most of them are long because of that. So each one is counted here next to a short Python program that does the same in the plainest way.
+Lines, without empty ones and notes. The [short Python programs](python) do the same in the plainest way. The fast ones above have 795 lines in all.
 
-| Program | Lines: ore | Short Python | Fast Python | Words and symbols: ore | Short Python | Fast Python |
-|---|---|---|---|---|---|---|
-| nbody | 45 | 55 | 89 | 703 | 721 | 907 |
-| fannkuchredux | 16 | 21 | 85 | 244 | 190 | 710 |
-| spectralnorm | 17 | 13 | 42 | 203 | 199 | 282 |
-| mandelbrot | 8 | 15 | 59 | 223 | 183 | 426 |
-| pidigits | 18 | 19 | 43 | 185 | 141 | 235 |
-| regexredux | 14 | 15 | 37 | 330 | 321 | 385 |
-| fasta | 27 | 33 | 162 | 398 | 392 | 1288 |
-| knucleotide | 13 | 13 | 156 | 160 | 190 | 1502 |
-| revcomp | 11 | 8 | 88 | 105 | 112 | 522 |
-| binarytrees | 15 | 13 | 34 | 210 | 201 | 304 |
-| all ten | 184 | 205 | 795 | 2761 | 2650 | 6561 |
-
-- ore needs fewer lines than short Python, 184 against 205, and about as many words and symbols, 2761 against 2650.
-- ore takes fewer words where the work is a chain of steps, as in `knucleotide` and `revcomp`. Python takes fewer where one number is changed again and again, as in `pidigits` and `fannkuchredux`: ore has no loop that writes over a value, so an operation hands the new one on.
-- The fast Python programs have four times as many lines as the ones in ore, and more than twice as many words and symbols.
-- For everyday work the difference is larger. In [seven small tasks](../languages/README.md), such as listing files, opening an API, or a batch, ore takes 47 lines and 242 words and symbols. Python takes 74 and 605.
-- Empty lines and notes are not counted. A word, a number, or a single symbol counts as one.
-
-This is how long ore and the short Python programs take. The sizes are smaller, because short Python takes long:
-
-| Program | Size | ore | Short Python |
-|---|---|---|---|
-| nbody | 500,000 | 0.65 s | 1.49 s |
-| fannkuchredux | 9 | 0.03 s | 0.34 s |
-| spectralnorm | 500 | 0.05 s | 0.62 s |
-| mandelbrot | 1,000 | 0.04 s | 1.05 s |
-| pidigits | 5,000 | 0.22 s | 0.58 s |
-| regexredux | 5,000,000 | 0.88 s | 4.85 s |
-| fasta | 2,500,000 | 0.62 s | 3.00 s |
-| knucleotide | 250,000 | 0.04 s | 0.47 s |
-| revcomp | 25,000,000 | 0.22 s | 1.00 s |
-| binarytrees | 16 | 0.11 s | 0.62 s |
+| Program | ore | Short Python |
+|---|---|---|
+| nbody | 45 | 55 |
+| fannkuchredux | 16 | 21 |
+| spectralnorm | 17 | 13 |
+| mandelbrot | 11 | 15 |
+| pidigits | 18 | 19 |
+| regexredux | 14 | 15 |
+| fasta | 27 | 33 |
+| knucleotide | 13 | 13 |
+| revcomp | 11 | 8 |
+| binarytrees | 15 | 13 |
+| all ten | 187 | 205 |
 
 ## Next to other languages
 
-Five of the tasks were also measured in other languages. All numbers are seconds.
+Seconds, for five of the tasks.
 
 | Program | ore | Python | Erlang | Java | Go | Rust |
 |---|---|---|---|---|---|---|
-| fannkuchredux | 36.6 | 44.1 | 9.27 | 2.04 | 3.32 | 1.64 |
-| fasta | 5.99 | 10.2 | 5.78 | 0.73 | 0.68 | 0.69 |
-| knucleotide | 1.44 | 7.49 | more than 300 | 1.67 | 1.26 | 0.58 |
-| revcomp | 0.19 | 0.26 | 41.1 | 0.24 | 0.09 | 0.08 |
-| binarytrees | 4.47 | 6.02 | 0.97 | 0.78 | 2.13 | 0.24 |
-
-## Memory
-
-ore keeps a value until it is worth cleaning up, so it takes more memory than Python in nine of the ten. Where Python runs as several processes, the number is the largest one of them, not all together.
-
-| Program | ore | Python |
-|---|---|---|
-| nbody | 34 MB | 17 MB |
-| fannkuchredux | 73 MB | 23 MB |
-| spectralnorm | 74 MB | 24 MB |
-| mandelbrot | 347 MB | 23 MB |
-| pidigits | 36 MB | 19 MB |
-| regexredux | 656 MB | 550 MB |
-| fasta | 229 MB | 1.2 GB |
-| knucleotide | 941 MB | 277 MB |
-| revcomp | 2.3 GB | 393 MB |
-| binarytrees | 4.7 GB | 292 MB |
+| fannkuchredux | 26.4 | 41.8 | 9.27 | 2.04 | 3.32 | 1.64 |
+| fasta | 5.88 | 10.1 | 5.78 | 0.73 | 0.68 | 0.69 |
+| knucleotide | 1.47 | 6.75 | more than 300 | 1.67 | 1.26 | 0.58 |
+| revcomp | 0.22 | 0.26 | 41.1 | 0.24 | 0.09 | 0.08 |
+| binarytrees | 3.38 | 5.56 | 0.97 | 0.78 | 2.13 | 0.24 |
 
 ## How it was measured
 
-- One Mac with an Apple M6 processor, 12 cores, on 2026-12-31. The programs ran one after another. Each one ran three times or more, except `nbody` in ore, which ran twice in its last version. The fastest run counts.
-- The time is from starting the program to its end. For ore that includes turning the program into machine code, which happens every time.
-- Python 3.15.2, Erlang 27, Java 21.0.6, Go 1.22.4, and Rust 1.75.0, with programs from the Benchmarks Game. There may be faster ones. The Python programs are among those that need nothing besides Python, which leaves out the ones with `numpy` and `gmpy2`. The Rust programs use libraries from outside. Python 3.15 starts new processes in another way than these programs were written for, so they were run with the old way, `fork`.
-- ore uses all cores where the program says `map` or `sum`. Most of the Python programs use several processes for the same reason. In `nbody`, `pidigits`, and `fasta`, ore uses one core.
-- This is one computer and ten small programs. It says nothing about a whole app, where most of the time goes to waiting for a database or a network.
+- One Mac with an Apple M6 processor and 12 cores. ore and Python on 2027-01-02, the others on 2026-12-31.
+- The programs ran one after another. The fastest run counts, and the run that took the most memory. Short programs ran three times or more. In ore, `fannkuchredux` and `nbody` ran twice. In Python, these two, `spectralnorm`, and `mandelbrot` ran once.
+- Other programs were open and took part of the processor, for ore and for Python.
+- The time includes starting the program. For ore that includes turning it into machine code.
+- Python 3.15.2, Erlang 27, Java 21.0.6, Go 1.22.4, and Rust 1.75.0. The Python programs need nothing besides Python, which leaves out those with `numpy` and `gmpy2`. Python starts its processes with `fork`, as these programs expect.
+- These are ten small programs on one computer. They say nothing about a whole app, which mostly waits for a database or a network.
 
 ## Try it
 

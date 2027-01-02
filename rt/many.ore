@@ -31,6 +31,10 @@ many {
     set(w, core world("young"), rooms each_core)
     set(w, core world("other"), 0)
     set(w, core world("lazies"), 0)
+    set(w, core world("longs"), 0)
+    # each has its own list of what is to be looked at later (see squeeze.ore)
+    set(w, core world("later"), 0)
+    set(w, core world("later room"), 0)
     own(w)
     attributes: core c_calloc(1, 256)
     core c_pthread_attr_init(attributes)
@@ -52,6 +56,20 @@ many {
     set(w, core world("said room"), 0)
     set(w, core world("patterns"), tables new(16)) # no test: it grows when it is full
     set(w, core world("go on"), core c_dispatch_semaphore_create(0))
+  }
+  # what the work of a core has filled is given back, when it is much. Only the first thread does this, while nobody works
+  given_back(k): if k != 0 {
+    w: core load(core g("workers"), 8 * k - 8)
+    apart taken(get(w, core world("longs")))
+    set(w, core world("longs"), 0)
+    if get(w, core world("free")) - get(w, core world("begin")) > 33554432 { # no test: what is given back later takes only room
+      core c_munmap(get(w, core world("begin")), get(w, core world("dict_literal")))
+      p: heap dict(least)
+      set(w, core world("begin"), p)
+      set(w, core world("free"), p)
+      set(w, core world("dict_literal"), least)
+    }
+    given_back(k - 1)
   }
   # the same place in the notes w
   set(w, at, v): core store(w + at - core world(), 0, v)
@@ -104,7 +122,11 @@ many {
   worth(a): {
     i: prims whole(prims v(a, 1))
     free: core g("worker") = 0 && core g("count") = 1
-    if i = 0 { make truth(free && long(prims v(a, 2), 0) && long(prims v(a, 2), 1)) } else {
+    if i = 0 {
+      in_turn: core g("in turn")
+      core s("in turn", 0)
+      make truth(not in_turn && free && long(prims v(a, 2), 0) && long(prims v(a, 2), 1))
+    } else {
       e: core ticks() - prims whole(prims v(a, 0))
       left: core load(prims v(a, 2), 8) - i
       least_of_it: core tick_rate() / 4000 # no test: it changes only the time
@@ -123,6 +145,7 @@ many {
       # the room is for the answers. What comes after them is cleaned as often as before
       core s("end", core g("free") + core g("young")) # no test: it changes only when the memory is cleaned
     }
+    apart tidied
     l: prims v(a, 0)
     n: core load(l, 8)
     from: prims whole(prims v(a, 2))
@@ -151,6 +174,7 @@ many {
     r: core c_calloc(n - from + 1, 8)
     room: core g("begin") + core g("dict_literal") - core g("free") - 8 * (n - from) - 65536 # no test: what is not copied is worked out again
     if size(k, 0) < room { copied(k, r - 8 * from) } # no test: what is not copied is worked out again
+    given_back(k)
     m: counted(r, 0)
     b: heap take(16 + 8 * m, m * 256 + 7)
     core store(b, 8, m) # no test: when it is wrong, the list is copied before something is added

@@ -142,7 +142,7 @@ Lowerer {
       "send" -> send(n, e)
       "own" -> own_call(n, e)
       "prim" -> { all: exprs(n kids, e)
-        gather(all, irs of("prim", n text, irs_of(all)), "unknown") }
+        gather(all, irs of("prim", n text, irs_of(all)), if n text = "in_turn" { all _at 0 kind } else { "unknown" }) }
       "num" -> if n text = "" { piece(irs number(n n, n d), "Number") } else { piece(irs of("prim", "number_read", [irs of("str", n text, [])]), "Number") }
       "woven" -> {
         all: exprs(n kids, e)
