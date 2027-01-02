@@ -60,14 +60,14 @@ Stock(id: 1, name: "tea")
 base: "db tables\ndb orders add {code: \"a\"} | code\ndb orders add {} | else(e) e\n"
 files write("myapp/index.ore", "Order {\n  code String\n}\n" + base) | size
 --- file more.ore
-base: "db tables\ndb orders map(o -> o memo | else \"-\")\ndb orders add {memo: \"x\"} | memo\n"
-files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optional[String]\n}\n" + base) | size
+base: "db tables\ndb orders map(o -> o memo | else \"-\")\ndb orders add {code: \"b\", memo: \"x\"} | memo\n"
+files write("myapp/index.ore", "Order {\n  code String\n  memo Optional[String]\n}\n" + base) | size
 --- file needed.ore
-files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optional[String]\n  paid Bool\n}\ndb tables\ndb orders size\n") | size
+files write("myapp/index.ore", "Order {\n  code String\n  memo Optional[String]\n  paid Bool\n}\ndb tables\ndb orders size\n") | size
 --- file changed.ore
 files write("myapp/index.ore", "Order {\n  code Number\n  memo Optional[String]\n}\ndb tables\ndb orders size\n") | size
 --- file later.ore
-files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optional[String]\n  late Optional[String]\n}\nDesk { count() Number }\ndesk {\n  @use(db)\n  count: db orders size\n}\ndb tables\ndb orders size\n") | size
+files write("myapp/index.ore", "Order {\n  code String\n  memo Optional[String]\n  late Optional[String]\n}\nDesk { count() Number }\ndesk {\n  @use(db)\n  count: db orders size\n}\ndb tables\ndb orders size\n") | size
 --- file myapp/keep.txt
 --- ore first.ore
 96
@@ -75,12 +75,12 @@ files write("myapp/index.ore", "Order {\n  code Optional[String]\n  memo Optiona
 "a"
 "code is required"
 --- ore more.ore
-139
+140
 --- ore myapp
 ["-"]
 "x"
 --- ore needed.ore
-95
+85
 --- ore myapp
 myapp/index.ore line 1: the table orders has 2 records without paid. Write paid Optional[Bool] in Order, or add the column with db run
 (exit 2)
@@ -90,7 +90,7 @@ myapp/index.ore line 1: the table orders has 2 records without paid. Write paid 
 myapp/index.ore line 1: the column code of the table orders keeps text, and Order says Number. ore does not change a column that is there: change it with db run
 (exit 2)
 --- ore later.ore
-175
+165
 --- ore myapp desk count
 myapp/index.ore line 1: the table orders has no column late. Run the app once, and db tables adds it
 (exit 2)
@@ -98,6 +98,32 @@ myapp/index.ore line 1: the table orders has no column late. Run the app once, a
 2
 --- ore myapp desk count
 2
+
+=== what had to be there may be left out now, where the SQLite of this macOS knows how to change that. Otherwise it is told
+--- file version.sql
+select sqlite_version() as v
+--- file index.ore
+Order {
+  name String
+  code Optional[String]
+}
+db run "create table orders (id text primary key, name text not null, code text not null)"
+db run "insert into orders values ('1', 'a', 'x')"
+# since 3.53
+knows: {
+  v: db version | first | v split "." | map(x -> x number)
+  v first > 3 || v at 2 >= 53
+}
+told: {
+  db tables
+  "nothing"
+} | else(e) { e }
+after: db orders add {name: "b"} | code | else(e) "none"
+if knows { told = "nothing" && after = "none" && db orders size = 2 } else { told has "the column code of the table orders cannot be empty" && db orders size = 1 }
+db orders first | code
+--- ore .
+true
+"x"
 
 === tables.sql adds what a type cannot say
 --- file tables.sql

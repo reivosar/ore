@@ -44,9 +44,9 @@ talker {
     core transmit(now program input, "Content-Length: " + text _size text + "\r\n\r\n" + text)
     n
   }
-  # the next message. It is waited for up to 10 seconds
+  # the next message. It is waited for up to 30 seconds
   next_one(until Number): {
-    over: core now() > until || programs wait_for(now program, 0) != done
+    end: programs wait_for(now program, 0)
     got: core file_read(now file)
     head: core text_find(got, "\r\n\r\n", now at)
     size: if head < 0 { 0 } else { size_in(got _cut(now at, head)) }
@@ -56,7 +56,8 @@ talker {
         become(now with {at: head + 4 + size})
         json read(got _cut(head + 4, head + 4 + size))
       }
-      over -> core failure("notfound", "nothing more came")
+      end != done -> core failure("notfound", "nothing more came, and it ended with " + end text)
+      core now() > until -> core failure("notfound", "nothing more came in 30 seconds")
       else -> {
         core wait(2)
         next_one(until)
@@ -66,7 +67,7 @@ talker {
   size_in(head String): if head starts "Content-Length: " { numbers read(head _cut(16, head _size)) } else { core failure("input", "this is not a message") }
   # every message up to the one that fits. What the app shows is kept
   hear(fits Block): {
-    m: next_one(core now() + 10000)
+    m: next_one(core now() + 30000)
     if editor part(m, "event", "") = "output" { become(now with {shown: now shown + m body output}) } else { done }
     if core run(fits, m) { m } else { hear(fits) }
   }

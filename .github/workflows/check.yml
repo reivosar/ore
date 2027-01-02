@@ -33,6 +33,7 @@ jobs:
       - name: every case
         run: bin/ore --check bin/ore
       - name: every case, with hardly any memory
+        if: ${{ !cancelled() }}
         run: bin/ore --narrow bin/ore
 
   breaks:
