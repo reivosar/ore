@@ -600,9 +600,9 @@ Shop {
   put(id String) String
 }
 shop {
-  @use(db)
-  fib(n Number): if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
-  look(n Number): "$(db items size) $(fib n) $(db items size)"
+  @use(db, clock)
+  busy(until Date): if clock now > until { "then" } else { busy until }
+  look(n Number): "$(db items size) $(busy(clock now + (if n > 1 { 1500 ms } else { 1 ms }))) $(db items size)"
   put(id String): db items add Item(id: id) | id
 }
 db tables
@@ -613,17 +613,17 @@ api open shop
 there: (files find "data.db") read
 [there has "the first", there has "the second", there has "the third"]
 --- serve .
---- gone GET /shop/look?n=40
+--- gone GET /shop/look?n=1500
 --- wait 100
 --- ask POST /shop/put {"id": "the second"}
 200 "the second"
 --- ore .look
 [true, false, false]
---- wait 2000
+--- wait 3000
 --- ore .look
 [true, true, false]
 --- ask GET /shop/look?n=1
-200 "2 1 2"
+200 "2 then 2"
 --- ask POST /shop/put {"id": "the third"}
 200 "the third"
 --- ore .look

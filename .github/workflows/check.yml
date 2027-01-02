@@ -28,7 +28,10 @@ jobs:
           bin/ore --make src rt "$RUNNER_TEMP/ore"
           cmp bin/ore "$RUNNER_TEMP/ore"
       - name: the databases that some cases are asked with
-        run: brew install --quiet postgresql@17 mysql@8.4 mariadb@11.4
+        run: |
+          brew install --quiet postgresql@17 mysql@8.4
+          # what it does at the end is for the place where MySQL is already, and nobody needs it here
+          brew install --quiet --skip-post-install mariadb@11.4
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
       - name: start them
@@ -82,7 +85,10 @@ jobs:
           git archive "$SINCE" src rt tests | tar -x -C bin/before
       - name: the databases that some cases are asked with
         if: ${{ steps.open.outputs.left != '0' }}
-        run: brew install --quiet postgresql@17 mysql@8.4 mariadb@11.4
+        run: |
+          brew install --quiet postgresql@17 mysql@8.4
+          # what it does at the end is for the place where MySQL is already, and nobody needs it here
+          brew install --quiet --skip-post-install mariadb@11.4
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
       - name: start them

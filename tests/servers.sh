@@ -1,7 +1,7 @@
 #!/bin/sh
 # The real databases for the cases with --- servers.
 #
-#   brew install postgresql@17 mysql@8.4 mariadb@11.4
+#   brew install postgresql@17 mysql@8.4 && brew install --skip-post-install mariadb@11.4
 #   export $(tests/servers.sh start FOLDER)      they keep all they have in this new folder, and listen only to this computer
 #   ./make.sh                                    or bin/ore --check bin/ore 36-servers.case
 #   tests/servers.sh stop FOLDER                 the folder can go after that
